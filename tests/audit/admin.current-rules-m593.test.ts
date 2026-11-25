@@ -66,8 +66,8 @@ test("This week: calendar.json is valid, names only real cards, and a broken fil
   assert.equal(error, ""); assert.ok(calendar.items.length >= 10);
   for (const it of calendar.items) if (it.card) assert.ok(A(it.card), `calendar names card ${it.card}`);
   const txt = JSON.stringify(calendar);
-  for (const re of [/apply 8/, /9:35 AM/, /7:10 to 7:15 PM/, /RPC_SPARE/, /CONFIRM_MAINNET/, /Before 8 PM/, /payout freeze/i, /apply 18/]) assert.match(txt, re);
-  assert.doesNotMatch(txt, /_WIF|--send/, "the calendar names cards; it carries no keys and no send commands");
+  for (const re of [/apply 8/, /9:35 AM/, /Start 7:10 PM, Deploy 7:13 to 7:16 PM/, /RPC_SPARE/, /CONFIRM_MAINNET/, /Before 8 PM/, /payout freeze/i, /apply 18/]) assert.match(txt, re);
+  assert.doesNotMatch(txt, /\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}\b|--send/, "the calendar names cards and key slots (e.g. NEW_OWNER_WIF); it carries no key values and no send commands");
   assert.match(checkCalendar({ updated: "x", items: [{ date: "25 Nov", time: "1", what: "hello", kind: "info" }] }), /date must look like/);
   assert.match(checkCalendar({ updated: "x", items: [{ date: "2026-11-25", time: "1", what: "hello", kind: "party" }] }), /kind must be one of/);
   assert.match(checkCalendar({ items: [] }), /updated/);
@@ -152,7 +152,7 @@ test("the server: nothing sends without the same preview first (every send card)
     assert.deepEqual(st, { lastnode: "ok", combo: "none", race: "late", blockx: "ok" });
     const site = await get(port, "/api/site", key); assert.equal(site.status, 200); assert.equal(site.body.prizesRead, true);
     assert.equal(site.body.rows.find((r: any) => r.id === "overunder").game, 16);
-    assert.doesNotMatch(JSON.stringify([cal.body, h.body, site.body]), /_WIF|PRIVATE|password/i, "no key or secret in any answer");
+    assert.doesNotMatch(JSON.stringify([cal.body, h.body, site.body]), /\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}\b|PRIVATE KEY|password/i, "no key value or secret in any answer");
   } finally { child.kill(); fake.close(); }
 });
 
