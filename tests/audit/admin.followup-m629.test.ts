@@ -37,3 +37,18 @@ test("M-629 (b), (e) and Q4: the calendar's new lines", () => {
   assert.equal(worker.time, "Start 7:10 PM, Deploy 7:13 to 7:16 PM");
   for (const it of calendar.items) if (it.card) assert.ok(A(it.card), it.card);
 });
+
+test("M-655: Combo's switches are a guide in the Combo area (variables, not a command) and a past calendar line", async () => {
+  const { AREAS } = await import("../../ops/admin/actions.ts");
+  const g = AREAS.find((a) => a.id === "combo")!.guides![0];
+  assert.match(g.title, /done Wed 25 Nov; kept as the record/);
+  assert.match(g.intro!, /GitHub variables, not a command/);
+  const steps = g.steps.join(" ");
+  for (const re of [/COMBO_RULER_FROM_WEEK = 6/, /RACE_RULER_FROM_WEEK = 4/, /COMBO_ENABLED = true/, /Combo Card recorder/, /COMBO_ENABLED = false/, /Never change COMBO_RULER_FROM_WEEK/]) assert.match(steps, re);
+  assert.equal(g.link.url, "https://github.com/bawcejawn/KnodeGames2/settings/variables/actions");
+  assert.ok(!ACTIONS.some((a) => a.area === "combo" && a.sends), "no send card for the switches");
+  const { calendar } = readCalendar(".");
+  const line = calendar.items.find((x: any) => /Combo's switches/.test(x.what));
+  assert.deepEqual([line.date, line.kind, line.card], ["2026-11-25", "github", undefined]);
+  assert.match(line.what, /done; kept as the record/);
+});

@@ -6,6 +6,7 @@
 
     { "date": "2026-11-25", "time": "From ~9:35 AM", "kind": "chain", "card": "picks-apply", "what": "Picks apply 8 (Combo Card). Dry run to Vault, then send." },
     { "date": "2026-11-25", "time": "After apply 8", "kind": "chain", "card": "picks-upgrade-clear", "what": "Picks upgrade-clear (clears the v2 announcement). Dry run to Vault, then send." },
+    { "date": "2026-11-25", "time": "~10 AM to noon", "kind": "github", "what": "Combo's switches (done; kept as the record): check COMBO_RULER_FROM_WEEK = 6 and RACE_RULER_FROM_WEEK = 4, add COMBO_ENABLED = true, run the Combo Card recorder once. Steps: the guide in the Combo area (claude/combo/OWNER-STEPS-WED25.md)." },
     { "date": "2026-11-25", "time": "By 2 PM", "kind": "merge", "what": "Merge #109 (sponsor rows and pick batching) if it has its GO and a green ci. Otherwise it waits for Mon 30." },
     { "date": "2026-11-25", "time": "~4 PM", "kind": "check", "card": "bot-mana", "what": "Bot wallet Mana: send the last line of the status to Vault. Vault says if a KOIN top-up is needed before 7 PM." },
     { "date": "2026-11-25", "time": "Before 6:30 PM", "kind": "merge", "what": "The UI merge batch (D-793), one at a time, green ci between each." },

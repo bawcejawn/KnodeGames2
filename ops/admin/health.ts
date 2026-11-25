@@ -19,7 +19,7 @@ export const LATE_MIN = 90;
 /** Each recorder and the public file it rewrites when it publishes (its "updated" field is the time it was written). */
 export const RECORDERS = [
   { id: "lastnode", name: "Last Node Standing", file: "games-data/lastnode/index.json", runs: "3 times an hour, started by the Worker at :07, :22 and :37 once #103 is live; until then by hand (D-799)" },
-  { id: "combo", name: "Combo Card", file: "games-data/combo/index.json", runs: "hourly at :22, once COMBO_ENABLED is on (by Sun 29 Nov)" },
+  { id: "combo", name: "Combo Card", file: "games-data/combo/index.json", runs: "hourly at :22 once COMBO_ENABLED is on (set Wed 25 Nov)" },
   { id: "race", name: "Producer Race", file: "race-data/index.json", runs: "hourly at :37" },
   { id: "blockx", name: "Who Signs Block X", file: "games-data/blockx/board.json", runs: "hourly at :47" },
 ] as const;
