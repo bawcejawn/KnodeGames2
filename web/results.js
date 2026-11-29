@@ -68,7 +68,9 @@
   // ───────────────── Producer Race ─────────────────
   const race = {
     weeks: null, files: new Map(), ruler: new Map(), rulerFrom: null, rulerFailed: new Set(), rtried: new Set(), week: null, day: null, mine: false, q: "",
-    tfiles: new Map(), truler: new Map(), tfailed: new Set(), ttried: new Set(), type: null,
+    // type: the race length shown. 0 = the 6-hour races (the default: only W and R are needed), 1 to 4 = one length,
+    // null = "All". Speed (M-906): a length's files are asked for only when it is opened (need()).
+    tfiles: new Map(), truler: new Map(), tfailed: new Set(), ttried: new Set(), trtried: new Set(), tprom: new Map(), pending: new Set(), type: 0,
     async open(box) {
       this.box = box;
       if (!this.weeks) {
@@ -81,10 +83,10 @@
       if (!this.weeks.length) { box.replaceChildren(el("div", { class: "empty", text: "No races recorded yet." })); return; }
       if (this.week == null || !this.weeks.includes(this.week)) this.week = this.weeks[0];
       await this.load(this.week);
-      this.typedThenDraw(this.week);   // starts the other lengths' files and marks them as loading, then the first draw
+      this.need(this.week, this.type);   // the shown length's files, if it isn't the 6-hour races; then the first draw
       this.draw();
     },
-    /** The week's 6-hour races and their Ruler file. The other lengths come after the first draw (typedThenDraw). */
+    /** The week's 6-hour races and their Ruler file (W and R). Other lengths load only when opened (need()). */
     async load(w) {
       if (this.files.has(w) && this.rtried.has(w)) return;
       // The two files are asked for at once (Speed PR 3: one wait on a slow phone, not two); handled as before.
@@ -102,35 +104,45 @@
         if (j && j.v === 1 && j.week === w && Array.isArray(j.races)) { this.rulerFailed.delete(w); if (Number.isInteger(j.rulerFrom)) this.rulerFrom = j.rulerFrom; if (j.mode !== "off") this.ruler.set(w, j); }
       } catch (e) { if (String(e && e.message) !== "404") { this.rulerFailed.add(w); this.rtried.delete(w); } /* 404: no ruler file this week */ }
     },
-    /** Speed PR 3: the 6-hour races show first (2 small files); the 1-hour, 2-hour, daily and weekly races (T and R-1 to
-     *  R-4: about 1.2 MB to read on a phone) load after that, then the page draws again with them. Same files, same
-     *  checks, same results; only the order. While they load, the band says so and their tabs aren't there yet. */
-    typedThenDraw(w) {
-      if (!typesOnFor(w) || this.ttried.has(w) || this.typing === w) return;
-      this.typing = w;
-      this.loadTyped(w).catch(() => {}).finally(() => {
-        if (this.typing === w) this.typing = null;
+    /** Speed (M-906): the files a race length needs, asked for only when that length is opened. The 6-hour races need
+     *  W and R (loaded first) plus T (the typed races, shared by every length, ~60 KB on the wire) after the first draw,
+     *  so the length tabs show when the week has typed races. One length adds R-<t>; "All" adds R-1 to R-4. The big
+     *  files are the R-<t> ones (R-1 can be 1.7 MB). Each file once a week; while a length's files load the band says
+     *  so, then the page draws again. Same files, same checks, same results. */
+    need(w, t) {
+      if (!typesOnFor(w)) return;
+      const ts = t === 0 ? [] : t == null ? [1, 2, 3, 4] : [t];
+      if (this.tfiles.has(w) && ts.every((x) => this.trtried.has(`${w}:${x}`))) return;
+      const key = `${w}:${t}`;
+      if (this.pending.has(key)) return;
+      this.pending.add(key);
+      this.loadTyped(w, ts).catch(() => {}).finally(() => {
+        this.pending.delete(key);
         if (this.week === w && this.box) this.draw();
       });
     },
-    /** The typed races of an ON week: T<www>.json (the races and picks) and R<www>-<t>.json (the Ruler's places, t = 1 to 4). Nothing before the types' week. */
-    async loadTyped(w) {
-      if (!typesOnFor(w) || this.ttried.has(w)) return;
-      this.ttried.add(w);
+    /** this.need()'s files for an ON week: T<www>.json (the typed races and picks, shared by the four lengths) and
+     *  R<www>-<t>.json (the Ruler's places for length t). Nothing before the types' week. */
+    async loadTyped(w, ts = [1, 2, 3, 4]) {
+      if (!typesOnFor(w)) return;
       const p3 = String(w).padStart(3, "0");
-      // All five files at once (the T and R-1 files can be 1 to 2 MB each).
-      const tp = (async () => {
-        try {
-          const f = await fetchJson(RAW + `race-data/T${p3}.json`);
-          if (f && f.v === 1 && f.week === w && Array.isArray(f.races)) this.tfiles.set(w, f);
-        } catch (e) { if (String(e && e.message) !== "404") this.ttried.delete(w); /* 404: no typed races recorded yet */ }
-      })();
-      await Promise.all([tp, ...[1, 2, 3, 4].map(async (t) => {
+      if (!this.tprom.has(w)) {
+        this.ttried.add(w);
+        this.tprom.set(w, (async () => {
+          try {
+            const f = await fetchJson(RAW + `race-data/T${p3}.json`);
+            if (f && f.v === 1 && f.week === w && Array.isArray(f.races)) this.tfiles.set(w, f);
+          } catch (e) { if (String(e && e.message) !== "404") { this.ttried.delete(w); this.tprom.delete(w); } /* 404: no typed races recorded yet */ }
+        })());
+      }
+      await Promise.all([this.tprom.get(w), ...ts.map(async (t) => {
         const key = `${w}:${t}`;
+        if (this.trtried.has(key)) return;
+        this.trtried.add(key);
         try {
           const j = await fetchJson(RAW + `race-data/R${p3}-${t}.json`);
           if (j && j.v === 1 && j.week === w && Array.isArray(j.races)) { this.tfailed.delete(key); if (j.mode === "on" && j.shadow !== true) this.truler.set(key, j); }
-        } catch (e) { if (String(e && e.message) !== "404") { this.tfailed.add(key); this.ttried.delete(w); } }
+        } catch (e) { if (String(e && e.message) !== "404") { this.tfailed.add(key); this.trtried.delete(key); } }
       })]);
     },
     /** Every race of the week the page can show: the 6-hour races, then the typed ones (each with its type, start and end). */
@@ -174,7 +186,9 @@
       const weekStart = M.weekStart(this.week), now = Date.now();
       const everything = (f ? this.racesOf(this.week) : []).map((r) => this.facts(r)).filter((x) => x.status !== "up");
       const hasTyped = everything.some((x) => x.type > 0);
-      if (this.type != null && !everything.some((x) => x.type === this.type)) this.type = null;
+      // A length with no races this week (its files are in) falls back to the 6-hour races.
+      if (this.type !== 0 && !this.pending.has(`${this.week}:${this.type}`) && (this.type == null || this.trtried.has(`${this.week}:${this.type}`)) && this.tfiles.has(this.week)
+        && !everything.some((x) => (this.type == null ? x.type > 0 : x.type === this.type))) this.type = 0;
       const all = this.type == null ? everything : everything.filter((x) => x.type === this.type);
       const dayOf = (x) => Math.floor((x.r.start - weekStart) / M.DAY);
       const ended = all.filter((x) => x.status !== "live");
@@ -187,7 +201,7 @@
         : el("p", { class: "rband-score", text: `${ended.filter((x) => x.status === "final").length} races final this week` });
       const weeks = el("div", { class: "rweeks", role: "group", "aria-label": "Week" }, ...this.weeks.map((w) => {
         const b = el("button", { type: "button", "aria-pressed": String(w === this.week), text: w === M.weekOf(now) ? `This week (${WS(w)})` : `${WL(w)}` });
-        b.addEventListener("click", async () => { this.week = w; this.day = null; await this.load(w); this.typedThenDraw(w); this.draw(); });
+        b.addEventListener("click", async () => { this.week = w; this.day = null; await this.load(w); this.need(w, this.type); this.draw(); });
         return b;
       }));
       const days = el("div", { class: "rdays", role: "group", "aria-label": "Day" }, ...DAYS.map((d, i) => {
@@ -200,10 +214,11 @@
       // The race lengths (only in a week that has typed races): all of them, or one length.
       const lengths = hasTyped ? el("div", { class: "rdays rtypes", role: "group", "aria-label": "Race length" }, ...[[null, "All"], ...[1, 2, 0, 3, 4].map((t) => [t, M.TYPES[t].name])].map(([t, label]) => {
         const b = el("button", { type: "button", "aria-pressed": String(this.type === t), text: label });
-        b.addEventListener("click", () => { this.type = t; this.day = null; this.draw(); });
+        b.addEventListener("click", () => { this.type = t; this.day = null; this.need(this.week, t); this.draw(); });
         return b;
       })) : null;
-      const typing = this.typing === this.week ? el("p", { class: "muted rband-wait", text: "Loading the 1-hour, 2-hour, daily and weekly races…" }) : null;
+      const typing = this.type !== 0 && this.pending.has(`${this.week}:${this.type}`)
+        ? el("p", { class: "muted rband-wait", text: this.type == null ? "Loading every race length…" : `Loading the ${M.TYPES[this.type].name} races…` }) : null;
       const band = el("div", { class: "rband" }, el("div", { class: "rband-top" }, el("h1", { text: "Race results" }), score), weeks, lengths, typing, days);
 
       // Tools: search the week, only mine.
