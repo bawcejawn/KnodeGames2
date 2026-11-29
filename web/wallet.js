@@ -494,7 +494,7 @@
     for (const op of ops) await tx.pushOperation(op);
     const prepared = await tx.prepare({ payer: sp.address, payee: W.address, rcLimit, chainId: W.chainId });
     checkGuestTx(prepared, { sponsor: sp.address, payee: W.address, chainId: W.chainId, game, race, picks, rcLimit });
-    W.status && W.status(`Sending “${label}” (free: the Mana sponsor pays)…`);
+    progress("signing", `Sending “${label}” (free: the Mana sponsor pays)…`);
     tx.transaction = await tx.sign();
     checkGuestTx(tx.transaction, { sponsor: sp.address, payee: W.address, chainId: W.chainId, game, race, picks, rcLimit });
     let receipt;
@@ -508,9 +508,9 @@
     }
     if (receipt && receipt.reverted) throw new Error(JSON.stringify(receipt.logs || "the contract refused it"));
     const id = tx.transaction && tx.transaction.id;
-    W.status && W.status("Sent. Waiting for the next block…");
-    guestNudge();
-    if (id) { try { await W.provider.wait(id, "byBlock", 90000); return id; } catch { return null; } }
+    progress("sent", "Sent. Waiting for the next block…");
+    // M-903 W1: the "Save your progress" box waits until the block is confirmed, so it never covers the first pick's result.
+    if (id) { try { await W.provider.wait(id, "byBlock", 90000); guestNudge(); return id; } catch { return null; } }
     return null;
   }
   /** Audit (guest) M-2: once, after a guest's first answer, ask them to back the key up. */
@@ -564,11 +564,31 @@
     forgetAcct(address); notify();
   }
 
+  /** M-903 W1: one place for the progress line. The page's own status line (W.status) works as before, and every step is
+   *  also announced as a window event "kwallet:status" with detail { phase, text }: phase is "signing" (asking the wallet or
+   *  sending), "sent" (it is out, waiting for a block), "done" (in a block) or "failed". UI Hub shows the progress from it. */
+  function progress(phase, text) {
+    if (phase !== "done" && phase !== "failed" && W.status) W.status(text);
+    try { window.dispatchEvent(new CustomEvent("kwallet:status", { detail: { phase, text: String(text || "") } })); } catch { /* no events here (a test) */ }
+  }
+
   const MAINNET_CHAIN_ID = "EiBZK_GGVP0H_fXVAM3j6EAuz3-B-l3ejxRSewi7qIBfSA==";
 
   /** Sign and send. Returns the transaction id once the network has it in a block (or null when it isn't seen yet).
    *  Throws on rejection or failure, with a readable message. */
+  /** M-903 W1: every send ends with one "done" or "failed" event, whichever wallet signed it. */
   async function send(label, ops, opts = {}) {
+    try {
+      const id = await sendInner(label, ops, opts);
+      progress("done", id ? "Done. It is in a block." : "Sent. It can take a minute to show.");
+      return id;
+    } catch (e) {
+      progress("failed", String((e && e.message) || e));
+      throw e;
+    }
+  }
+
+  async function sendInner(label, ops, opts = {}) {
     if (!W.address) throw new Error("Connect a wallet first.");
     // Audit Info: pin the chain. The chain id comes from the RPC; when the page knows the expected one (deployment.json
     // "chainId", confirmed with "npm run bot -- chain-check"), nothing is signed for any other chain.
@@ -590,7 +610,7 @@
     let sp = !opts.gamePays && !opts.noSponsor ? sponsorFor(ops) : null;
     // Sponsor v4 (owner, 13 Nov): a wallet with its own Mana (selfPayMin in deployment.json "sponsor", 25 by the spec) pays for
     // itself, with no sponsor. Off until that setting is present, so v3 behaves exactly as before.
-    if (sp && await hasOwnMana(sp)) { sp = null; W.status && W.status(OWN_MANA_NOTE); }
+    if (sp && await hasOwnMana(sp)) { sp = null; progress("signing", OWN_MANA_NOTE); }
     // A transaction made only of game answers is sponsored for any wallet (free play), within the sponsor's caps.
     // Free play (game answers, race picks, KnodeGames picks with sponsor v3) is sponsored for any wallet, within the sponsor's caps.
     const answerOnly = !!sp && ops.every((o) => o.call_contract && ((o.call_contract.contract_id === sp.covers[0] && Number(o.call_contract.entry_point) === ANSWER)
@@ -600,7 +620,7 @@
     // (approve, transfer, burn, stake), so they ask for rcLimitOther (audit SP-17: the sponsor's per-transaction cap, 1 Mana).
     const rcLimit = sp ? rcFor(sp, ops, String(answerOnly ? (sp.rcLimit || "100000000") : (sp.rcLimitOther || "100000000"))) : null;
     const said = sp ? await sponsorAnswer(sp, rcLimit, gamesOfOps(sp, ops), answerOnly) : null;
-    if (said && said.low === true) W.status && W.status(LOW_MANA_NOTE);
+    if (said && said.low === true) progress("signing", LOW_MANA_NOTE);
     if (said && said.ok) {
       try { return await sendKondorWith(label, ops, { ...opts, sponsor: sp.address, rcLimit }); }
       catch (e) {
@@ -608,7 +628,7 @@
         // charged), or the sponsor refused: offer the same action with the player's own Mana. A cancel in Kondor, or a
         // transaction that was included and then reverted, is never retried.
         if (!(e && (e.sponsorSend || /SPONSOR/i.test(String(e.message || e))))) throw e;
-        W.status && W.status("The Mana sponsor couldn't cover this one. Confirm again in Kondor to use your own Mana.");
+        progress("signing", "The Mana sponsor couldn't cover this one. Confirm again in Kondor to use your own Mana.");
       }
     }
     // Not sponsored: the player's own Mana, always named as payer (owner, 2026-10-28: the game contract pays for no one,
@@ -628,7 +648,7 @@
     const options = opts.sponsor ? { payer: opts.sponsor, payee: W.address, rcLimit: opts.rcLimit, ...chain } : opts.ownMana ? { payer: W.address, ...(opts.rcLimit ? { rcLimit: opts.rcLimit } : {}), ...chain } : null;
     const tx = new lib.Transaction({ signer, provider: W.provider, ...(options ? { options } : {}) });
     for (const op of ops) await tx.pushOperation(op);
-    W.status && W.status(`Confirm “${label}” in Kondor…`);
+    progress("signing", `Confirm “${label}” in Kondor…`);
     if (opts.ownMana || opts.sponsor) {
       const signed = await tx.sign();
       if (!signed || !Array.isArray(signed.signatures) || !signed.signatures.length) {
@@ -653,7 +673,7 @@
     catch (e) { if (opts.sponsor) { const err = e instanceof Error ? e : new Error(String(e)); err.sponsorSend = true; throw err; } throw e; }
     if (receipt && receipt.reverted) throw new Error(JSON.stringify(receipt.logs || "the contract refused it"));
     const id = tx.transaction && tx.transaction.id;
-    W.status && W.status("Sent. Waiting for the next block…");
+    progress("sent", "Sent. Waiting for the next block…");
     if (id) { try { await W.provider.wait(id, "byBlock", 90000); return id; } catch { return null; } }
     return null;
   }
@@ -876,7 +896,7 @@
         if (r.status === "failed") throw new Error(r.error || "KOIN Vault couldn't send it.");
         if (r.status === "approved") {
           status.textContent = "Sent. Waiting for the next block…";
-          W.status && W.status("Sent. Waiting for the next block…");
+          progress("sent", "Sent. Waiting for the next block…");
           close();
           if (r.txid) { try { await W.provider.wait(r.txid, "byBlock", 90000); return r.txid; } catch { /* not seen in a block yet */ } }
           return null;
@@ -929,7 +949,11 @@
     W.inited = true;
   }
 
+  /** M-903 W1: a guest starts with no popup. Returns the address, or null. */
+  const startGuest = () => (guestReady() ? connectGuest() : connect());
+
   window.KWallet = {
+    startGuest,
     init, setGuestConfig, connect, disconnect, send, sendBatch, batchReady: batchReady, isPhone, manageGuest, guestInfo: () => { guestCant([]); }, switchTo, forget,
     accounts: () => remembered(), subscribe: (f) => { listeners.add(f); return () => listeners.delete(f); },
     get address() { return W.address; }, get kind() { return W.kind; },
