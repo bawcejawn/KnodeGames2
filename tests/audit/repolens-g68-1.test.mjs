@@ -258,3 +258,27 @@ test("G68 / CI (#G-66 lesson): unsetting BRACKET_RULER_FROM_WEEK during a live o
   assert.ok(held.includes(`bracket/W00${W}.json`) && held.includes("!alert"), JSON.stringify(held));
   assert.match(out, /the ruler switch moved from 3 to unset: week 3 has started/);
 });
+
+test("M-894 (Sun 29 Nov): the next week's new file, made before that week starts, is published although the ruler switch is on", async () => {
+  const field = fieldOf(17), dir = tmp();
+  const o = { raceDir: raceDir(field), picksContract: addr(60), nodeOf: nodeOf(signerFn(field)), picksOf: picksOf([{ player: P(1), number: 5, time: 1 }]), dayCardOf: realCards, rulerFrom: String(W) };
+  await quiet(() => run({ p: "main", check: "check", prev: dir, out: dir, head: headAt(B.seedTime(W) + H), ...o }));
+  await runUntil(B.seedTime(W + 1) - H, o, dir, 60);
+  const pub = tmp(); fs.cpSync(dir, pub, { recursive: true });            // published: week W ruled, no next-week file yet
+  const next = `W${String(W + 1).padStart(3, "0")}.json`;
+  assert.ok(!fs.existsSync(path.join(pub, next)), "setup: no next-week file yet");
+  // the hourly loop as in production: record, check against what is published, publish when nothing is held
+  const outs = [];
+  for (let k = 0; k < 6; k++) {
+    const t = B.seedTime(W + 1) + k * H;
+    assert.ok(t + H < B.weekStart(W + 1), "setup: before week W+1 starts");
+    await quiet(() => run({ p: "main", check: "check", prev: pub, out: dir, head: headAt(t), ...o }));
+    const hf = path.join(tmp(), "held"); fs.writeFileSync(hf, "");
+    const out = checkRun(dir, { pub, now: t + H / 2, ruler: String(W), held: hf, tl: rulerTL().file }); outs.push(out);
+    const held = fs.readFileSync(hf, "utf8").split("\n").filter((h) => h.startsWith("bracket/"));
+    if (!held.length) { fs.rmSync(pub, { recursive: true, force: true }); fs.cpSync(dir, pub, { recursive: true }); }
+  }
+  assert.ok(!outs.some((x) => /the ruler switch moved/.test(x)), outs.find((x) => /the ruler switch moved/.test(x)));
+  assert.ok(fs.existsSync(path.join(pub, next)), "the next week's file got published:\n" + outs.at(-1));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(pub, next), "utf8")).rulerFrom, W, "it carries the owner's switch");
+});
