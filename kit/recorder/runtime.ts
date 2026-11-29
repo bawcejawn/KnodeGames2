@@ -365,7 +365,10 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
         alerts.notes.push(`round ${id}: its schedule file was made (starts ${new Date(start).toISOString()})`);
       } catch (e) {
         if (!(isNotYet(e) || e instanceof Disagree || e instanceof OutOfBudget || e instanceof ReadFailed)) throw e;
-        alerts.errors.push(`round ${id}'s schedule file couldn't be made this run (${(e as Error).message}): without one by ${new Date(c.cancelAt(n)).toISOString()} the round is cancelled for everyone (D-344)`);
+        // M-828 / M-905 (Sun 29 Nov): "the ruler's data isn't there yet" is the designed wait and usually clears on a later
+        // run, so it is a warning (no email). A disagreement or a failed read stays an error. The owner is emailed when a
+        // round is actually cancelled (below, in the week's rounds).
+        (isNotYet(e) ? alerts.warnings : alerts.errors).push(`round ${id}'s schedule file couldn't be made this run (${(e as Error).message}): without one by ${new Date(c.cancelAt(n)).toISOString()} the round is cancelled for everyone (D-344)`);
         // R5-17: a window wider than one slot holds several starts. A later start's file is never made while an earlier
         // start whose window is still open has none: it would carry the queue without that start, and the earlier file,
         // made on a later run, would fork the queue. The later starts wait for the next run; once the earlier window
@@ -604,6 +607,7 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   // The published (pending) copy's rounds by id, by wallet address: a round that can't be re-read keeps them.
   // #G-69 G69-1: the final copy's too, so a round this run can't decide keeps its published result (below).
   const pubRounds = new Map<string, any[]>();
+  const newlyCancelled: string[] = [];
   if (pw) for (const r of pw.rounds) pubRounds.set(r[0], resolveRound(pw, r));
   let keptPublished = false;
   // #G-69 G69-1 (the Ruler chat): vhp-data only grows at its end, so data that ends before the published copy's is a
@@ -636,7 +640,9 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
     // Rolling rounds (D-344): no published schedule file by its cancel time = cancelled for everyone (void); the queue
     // is unchanged (the game reads only the schedules that exist). The publish check refuses a later schedule file.
     const cancelled = !!cfg.rolling && rollingCancelled(cfg, rollingNo(r.id)!, now, !!prev.schedule(r.id));
-    if (cancelled) { status = "v"; if (now >= r.resolvesAt && !pubRounds.get(r.id)) alerts.notes.push(`round ${r.id}: cancelled (no schedule file was published by its cancel time, D-344)`); }
+    // M-905: a cancel is what the owner hears about: one error line per run naming the rounds this run first records as
+    // cancelled (see newlyCancelled below the loop).
+    if (cancelled) { status = "v"; if (now >= r.resolvesAt && !pubRounds.get(r.id)) newlyCancelled.push(r.id); }
     else if (now >= r.resolvesAt) {
       try {
         const same = m.same ?? sameJson;
@@ -700,6 +706,7 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
       dispRows.set(r.id, new Map(rows.map(([a]) => [a, m.partCols!.row(pm.get(a) ?? null, st?.get(a) ?? null)])));
     }
   }
+  if (newlyCancelled.length) alerts.errors.push(`${newlyCancelled.length} round(s) cancelled for everyone (no schedule file was published by the cancel time, D-344): ${newlyCancelled.slice(0, 12).join(", ")}${newlyCancelled.length > 12 ? ", …" : ""}`);
   const body: any = { v: KIT_FILE_VERSION, game: cfg.game, week: w, start: span.start, end: span.end, min: ra.min, state: "pending", seen: { hash: "", at: 0 }, rounds: roundsOut, players };
   if (inputsHash) body.inputs = inputsHash;
   if (carry) { body.carry = stateList(carry); body.next = stateList(next as States<any>); }

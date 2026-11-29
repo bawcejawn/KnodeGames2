@@ -129,6 +129,14 @@ test("rolling: each schedule file is made once inside its window (213–183 min 
   h = await run(rp, wd, at(6, 0, 13));
   assert.equal(h.error, undefined, h.error);
   assert.deepEqual(h.held, [], JSON.stringify(h.held));
+  // M-905: the owner hears about cancels: one error line counting and naming them (here every round without a schedule:
+  // 336 rounds, 3 scheduled; the first 12 ids are named)
+  const cancelLine = (h.result!.alerts.errors as string[]).filter((e) => /cancelled for everyone/.test(e));
+  assert.equal(cancelLine.length, 1, JSON.stringify(h.result!.alerts.errors));
+  assert.match(cancelLine[0], /^333 round\(s\) cancelled for everyone \(no schedule file was published by the cancel time, D-344\): r\d{5}, /);
+  // ... once: the next run reads them from the published copy and says nothing again
+  const again = await run(rp, wd, at(6, 1, 13));
+  assert.ok(!(again.result?.alerts.errors as string[] ?? []).some((e) => /cancelled for everyone/.test(e)), JSON.stringify(again.result?.alerts.errors));
   const wk = rp.read("W005.json");
   const st = new Map(wk.rounds.map((r: any) => [r[0], r[3]]));
   assert.equal(st.get(rollingId(N0)), "s");

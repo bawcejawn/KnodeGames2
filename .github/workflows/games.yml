@@ -3664,7 +3664,11 @@ jobs:
             commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "games: record")
             git push -q "$remote" "$commit:refs/heads/games-data"
           fi
-          if grep -qxF '!alert' "$HELD"; then echo "::error::A file was held, or a published file needs your check (see the errors above); everything else was published."; exit 1; fi
+          # M-905: the email names the game(s) whose files were held, so the owner sees which page is stuck.
+          if grep -qxF '!alert' "$HELD"; then
+            names=$(grep -vxF '!alert' "$HELD" | cut -d/ -f1 | sort -u | sed 's/^blockx$/Who Signs Block X/; s/^bracket$/Producer Bracket/; s/^questions$/Daily Questions/' | paste -sd, - | sed 's/,/, /g')
+            echo "::error::${names:+$names: }a file was held, or a published file needs your check (see the errors above); everything else was published."; exit 1
+          fi
           echo "Games files published."
 
   # Repo Lens E4-7: a held week fails the run (so GitHub emails the owner), but only after publishing, so the hour's
