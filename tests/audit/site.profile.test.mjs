@@ -74,3 +74,34 @@ test("the page: no inline script, only this site's scripts, plain words and no g
   assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|document\.write/);
   assert.match(js, /ADDR\.test\(a\)/, "?a= is checked before use");
 });
+
+// M-890 B2: look up any player by address or name.
+test("isKoinosAddress: a real address passes; a mistyped one, a wrong shape and junk fail", async () => {
+  const K = boot({});
+  assert.equal(await K.isKoinosAddress("1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr"), true);
+  assert.equal(await K.isKoinosAddress("1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR"), true);
+  assert.equal(await K.isKoinosAddress("1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1ss"), false, "one letter changed");
+  assert.equal(await K.isKoinosAddress("1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1s"), false, "too short");
+  assert.equal(await K.isKoinosAddress("hello"), false);
+  assert.equal(await K.isKoinosAddress(null), false);
+});
+
+test("findByName: Knode Games names and @nicknames match (case and lookalikes ignored); hidden and unknown do not", () => {
+  const win = {};
+  new Function("window", "fetch", read("web/player-data.js"))(win, async () => ({ ok: false }));
+  const fold = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+  win.KNames = { rules: { fold }, db: () => ({ names: { [ME]: "Sam Fox", [OTHER]: "Hidden One" }, nicknames: { [THIRD]: "koinfan" }, hidden: { [OTHER]: 1 } }) };
+  assert.equal(win.KPlayers.findByName("sam fox"), ME);
+  assert.equal(win.KPlayers.findByName("@KoinFan"), THIRD);
+  assert.equal(win.KPlayers.findByName("Hidden One"), "");
+  assert.equal(win.KPlayers.findByName("nobody"), "");
+  assert.equal(win.KPlayers.findByName(""), "");
+});
+
+test("the lookup box: the address is checked before use, the box is plain text, and the URL keeps only ?a=", () => {
+  const html = read("web/me.html"), js = read("web/me.js");
+  assert.match(html, /id="me-q"[^>]*aria-label/);
+  assert.match(js, /P\.isKoinosAddress\(q\)/);
+  assert.match(js, /history\.replaceState\(null, "", `\?a=\$\{a\}`\)/);
+  assert.doesNotMatch(js, /innerHTML/);
+});

@@ -42,6 +42,7 @@
     .me .lede { color: var(--muted); margin: 0 0 18px; }
     .me .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
     .me .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .me input { flex: 1 1 220px; min-width: 0; padding: 11px 14px; font: inherit; font-size: 15px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
     .me .chip { font: inherit; font-size: 13px; padding: 7px 13px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
     .me .lvl { display: flex; align-items: center; gap: 14px; }
     .me .lvl-n { flex: none; width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 28px; background: var(--sun); color: #14161F; }
@@ -126,6 +127,16 @@
         <button class="chip" id="me-share" type="button" hidden>Share my profile</button>
       </div>
       <p class="msg" id="me-msg" role="status"></p>
+    </section>
+    <section class="card" id="me-find">
+      <h2>Look up a player</h2>
+      <p class="muted">Type a name, an @name or a wallet address. Everything here is public on the Koinos chain.</p>
+      <div class="row" style="margin-top:10px">
+        <input id="me-q" placeholder="Name, @name or address" autocomplete="off" spellcheck="false" aria-label="Name, @name or wallet address">
+        <button class="btn" id="me-go" type="button">Look up</button>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="chip" id="me-back" type="button" hidden>Back to my profile</button></div>
+      <p class="msg" id="me-find-msg" role="status"></p>
     </section>
     <section class="card" id="me-level" hidden>
       <div class="lvl"><div class="lvl-n" id="me-lvl-n" aria-hidden="true">1</div>
