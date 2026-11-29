@@ -468,7 +468,7 @@ test("the page says what the contract and recorder do (sizes, lock, scoring, tie
     "32 or more play Tuesday to Saturday, 16 to 31 Wednesday to Saturday, 8 to 15 Thursday to Saturday", "Under 8, there is no bracket that week", "an exact tie goes to the lower seed",
     "1 point in the first round, then 2, 4, 8 (and 16 in a 32-producer bracket), plus 2 for the right champion", "ties go to a right champion, then more right picks",
     "the lower of that average and its average at the last seeding (a producer that wasn't there counts zero)", "No rule can stop a producer from losing on purpose", "averaged over its round's day, is less than half its seeding VHP", "If both seeds are under half, the blocks decide",
-    "Brackets sent in the same block share a place", "On the Free play board, 1st and 2nd at the end of the week win 2 and 1 VHP, from Week 5",
+    "Brackets sent in the same block share a place", "On the Free play board, 1st and 2nd at the end of the week win 2 and 1 VHP, with at least 1 point",
     "it never forfeits, and it is judged on a rate that no deposit or withdrawal can move"]) assert.ok(page.includes(s), s);
   assert.match(page, /Disclosure: a Knode Games node is in this bracket/);
   const main = page.slice(page.indexOf("<main"), page.indexOf("</main>"));

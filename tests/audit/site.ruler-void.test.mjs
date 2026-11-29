@@ -49,7 +49,7 @@ test("results.js reads race-data R<week>.json by week number, draws with textCon
   assert.ok(home.indexOf("ruler-void.js") > 0 && home.indexOf("ruler-void.js") < home.indexOf("results.js") && home.includes('ruler-void.js"></script>\n  <script src="race-math.js"'), "the helper loads before results.js");
 });
 test("the Ruler page: from Week 4, the limits, picks, and the whole-void line; no banned words", () => {
-  assert.match(page, /from Week 4 \(Monday 16 November\)/);
+  assert.match(page, /The Producer Race is scored this way\./);   // UI Hub M-889 item 5: no stale start week
   assert.match(page, /no pick in it scores\. Picks are never returned/); assert.doesNotMatch(page, /given back|gives picks back/);
   for (const t of ["5%", "25%", "10%", "12%", "50%", "15%", "100%"]) assert.ok(page.includes(t), t);
   const text = page.replace(/<[^>]+>/g, " ");
@@ -80,9 +80,9 @@ test("the Ruler page says which games use it (Race live from Week 4; the others 
   // Knode Games VS: the Ruler chat's row (M-228), TEST marked, no prizes yet; "no producer voids" is not said until VS pays (D-309).
   assert.match(text, /Knode Games VS\s+Sets who wins each matchup against the pool node, from one 24-hour card a day\.\s+TEST only, no prizes yet\./);
   assert.doesNotMatch(text, /no producer voids/i);
-  assert.match(text, /6-hour races: live from Week 4 \(Mon 16 Nov\)/);
-  assert.match(text, /From Week 5 \(Mon 23 Nov\)\. Week 4 is a practice week for the Ruler\./);
-  assert.match(text, /From its first week, Week 5 \(from Mon 23 Nov\)\./);
+  assert.match(text, /Live for every race: 1-hour, 2-hour, 6-hour, daily and weekly\./);
+  assert.doesNotMatch(text, /Week 4 is a practice week|from Week [45] \(Mon/);
+  assert.match(text, /Decides who is knocked out each hour\.\s*Live\./);
   assert.match(text, /From Sun 29 Nov, 7 PM ET \(practice week 6\)\./);
   assert.doesNotMatch(text, /Planned:|next kit version/);
   assert.match(text, /luck against its own size/);
@@ -95,5 +95,5 @@ test("the Race page keeps a short Ruler line and one results table; its Rules ta
   assert.ok((h.match(/id="ruler-box"[\s\S]*?<\/section>/)[0].length) < 700, "a short box");
   assert.match(js, /rulerHidesHistory = cur\.mode === "on" && rows\.length > 0;/, "the older Results table is hidden once the Ruler scores the race");
   assert.match(js, /class: "pk-list rl"/);
-  assert.match(idx, /Scored by the VHP Ruler<\/b> from Week 4/);
+  assert.match(idx, /Scored by the VHP Ruler<\/b>: each producer/);
 });
