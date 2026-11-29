@@ -1,0 +1,76 @@
+// M-890 B1: the profile page (me.html, me.js) and the shared player data (player-data.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const read = (f) => fs.readFileSync(new URL("../../" + f, import.meta.url), "utf8");
+const A = (n) => "1" + String(n).padStart(33, "A");   // a well-formed fake address
+const ME = A(1), OTHER = A(2), THIRD = A(3);
+
+function boot(boards) {
+  const win = {};
+  const fetchJson = async (url) => {
+    if (url === "games.json") return { games: Object.entries(boards).map(([id, b]) => ({ id, name: id.toUpperCase(), icon: "🏇", status: "live", href: id + ".html", board: { data: `games-data/${id}/board.json`, scale: b.scale, columns: [{ key: "pts", label: "Points" }] } })) };
+    const id = /games-data\/([a-z]+)\/board\.json/.exec(url)[1];
+    if (!boards[id].data) throw new Error("404");
+    return boards[id].data;
+  };
+  new Function("window", "fetch", read("web/player-data.js"))(win, async (u) => ({ ok: true, json: async () => fetchJson(u) }));
+  return win.KPlayers;
+}
+const row = (a, o = {}) => ({ a, ranked: false, place: 1, boardPlace: 1, pts: 0, picks: 0, ...o });
+const data = (week, allTime = week) => ({ v: 1, week: { rows: week }, today: { rows: [] }, lastWeek: { rows: [] }, allTime: { rows: allTime } });
+
+test("statsFor: points, place and staked/free per game; not-played games say so", async () => {
+  const K = boot({
+    race: { data: data([row(ME, { ranked: true, place: 2, pts: 12 }), row(OTHER, { ranked: true, place: 1, pts: 20 })]) },
+    blockx: { scale: 100, data: data([row(ME, { pts: 250, boardPlace: 3, picks: 7 })]) },
+    golf: { data: data([row(OTHER, { pts: 4 })]) },
+  });
+  const s = await K.statsFor(ME);
+  const by = Object.fromEntries(s.games.map((g) => [g.id, g]));
+  assert.equal(by.race.staked, true); assert.equal(by.race.weekPoints, 12); assert.equal(by.race.weekPlace, 2); assert.equal(by.race.weekPlayers, 2);
+  assert.equal(by.blockx.staked, false); assert.equal(by.blockx.weekPoints, 2.5, "Block X points are in hundredths"); assert.equal(by.blockx.weekPlace, 3);
+  assert.equal(by.golf.played, false);
+  assert.equal(s.gamesPlayed, 2);
+  assert.equal(s.totalPoints, 14.5);
+  assert.equal(s.level, 2);
+});
+
+test("a game whose board can't be read is marked, not counted as 'not played'", async () => {
+  const K = boot({ race: { data: null }, golf: { data: data([row(ME, { pts: 1 })]) } });
+  const s = await K.statsFor(ME);
+  assert.equal(s.games.find((g) => g.id === "race").readable, false);
+  assert.equal(s.gamesPlayed, 1);
+});
+
+test("levels step at 10, 50, 150, 400 and 1000 points and say how far the next is", async () => {
+  const K = boot({});
+  assert.deepEqual([0, 9.9, 10, 49, 50, 150, 400, 999, 1000, 5000].map((p) => K.levelOf(p).level), [1, 1, 2, 2, 3, 4, 5, 5, 6, 6]);
+  assert.equal(K.levelOf(8).toNext, 2);
+  assert.equal(K.levelOf(2000).next, null);
+});
+
+test("counts: each wallet once in the totals; staked and free are this week's; under 10 reads 'Be one of the first'", async () => {
+  const K = boot({
+    race: { data: data([row(ME, { ranked: true }), row(OTHER)], [row(ME), row(OTHER), row(THIRD)]) },
+    golf: { data: data([row(ME)], [row(ME)]) },
+  });
+  const c = await K.counts();
+  const race = c.games.find((g) => g.id === "race");
+  assert.equal(race.week, 2); assert.equal(race.staked, 1); assert.equal(race.free, 1); assert.equal(race.all, 3);
+  assert.equal(c.totalAll, 3); assert.equal(c.totalWeek, 2); assert.equal(c.totalStaked, 1); assert.equal(c.totalFree, 1);
+  assert.equal(K.countText(9), "Be one of the first");
+  assert.equal(K.countText(12), "12");
+  assert.equal(K.countText(1234), "1,234");
+});
+
+test("the page: no inline script, only this site's scripts, plain words and no gambling words", () => {
+  const html = read("web/me.html"), js = read("web/me.js") + read("web/player-data.js");
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/);
+  assert.match(html, /<script src="player-data\.js"><\/script>\s*<script src="me\.js"><\/script>/);
+  assert.match(html, /Share my profile/);
+  for (const bad of [/\b(earn|earnings|returns|APY|guaranteed|bet|bets|odds|wager|gamble|parlay)\b/i]) { assert.doesNotMatch(html, bad); assert.doesNotMatch(js, bad); }
+  assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|document\.write/);
+  assert.match(js, /ADDR\.test\(a\)/, "?a= is checked before use");
+});
