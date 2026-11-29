@@ -74,3 +74,14 @@ test("the page: no inline script, only this site's scripts, plain words and no g
   assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|document\.write/);
   assert.match(js, /ADDR\.test\(a\)/, "?a= is checked before use");
 });
+
+// M-890 B3: the players strip.
+test("players strip: on the Games page, loaded after player-data.js, real numbers, 'Be one of the first' under 10, text only", () => {
+  const html = read("web/games.html"), js = read("web/players-strip.js");
+  assert.match(html, /<div data-players-strip><\/div>/);
+  assert.match(html, /<script src="player-data\.js"><\/script>\s*<script src="players-strip\.js"><\/script>\s*<script src="names\.js">/);
+  assert.match(js, /g\.week >= 10 \? g\.week\.toLocaleString\("en-US"\) : "Be one of the first"/);
+  assert.match(js, /c\.totalAll >= 10 \? plural\(c\.totalAll, "player"\) : P\.countText\(c\.totalAll\)/);
+  assert.doesNotMatch(js, /innerHTML/);
+  assert.doesNotMatch(js, /\b(earn|earnings|bet|bets|odds|wager|gamble|guaranteed)\b/i);
+});
