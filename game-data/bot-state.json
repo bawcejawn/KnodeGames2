@@ -3,7 +3,7 @@
   "orphans": [],
   "lastCompound": 41503077,
   "warnings": [],
-  "lastProduced": 41526237,
+  "lastProduced": 41527132,
   "producedByDay": {
     "1433": 46,
     "1434": 55,
@@ -13,25 +13,23 @@
     "1438": 48,
     "1439": 58,
     "1440": 59,
-    "1441": 50
+    "1441": 53
   },
-  "producerScannedTo": 41526286,
+  "producerScannedTo": 41527471,
   "settings": "{\"min_stake\":\"100000000\",\"min_stake_next\":\"0\",\"min_stake_next_week\":\"0\",\"max_sponsor_rc\":\"0\",\"min_sponsor_rc\":\"0\",\"paused\":false}",
-  "sealedAt": 41526280,
+  "sealedAt": 41527450,
   "desk": {
     "settings": "{\"fee_bps\":1000,\"min_swap\":\"100000000\",\"max_swap\":\"0\",\"paused\":false,\"timelock\":\"172800000\"}",
-    "koin": "119611592419",
+    "koin": "120888819815",
     "koinOut": "825796065935",
-    "at": 1796072937610
+    "at": 1796076598070
   },
   "deskProducerKey": "AzCYCDLDa49PPVHKk60xQbOErS6XY1TcEA8bkSo8Sk6E",
-  "notified": [
-    "games:[[1,true,true,true,0,0,0],[2,true,true,true,1,3,0],[4,true,true,true,1,6,0],[6,false,true,true,1,5,5],[7,true,true,true,1,3,0],[8,true,true,true,1,7,0],[9,true,true,true,1,5,0],[13,true,true,true,1,6,0],[16,true,true,true,1,7,0]]"
-  ],
+  "notified": [],
   "vhpLists": {
     "fcad0b211241069db64b8b631ebb8eeaa51ea8fd36212879d48cd18e82f9442e": {
-      "n": 9,
-      "last": 41526341
+      "n": 10,
+      "last": 41527510
     },
     "9147437d9d518dbfb365f1b957a4442716546808b17959a6f5396203e47a5e0f": {
       "n": 9,
@@ -42,8 +40,8 @@
       "last": 41526341
     },
     "ca1ed0ddff7b32b9bacbafd0fe82e43248d1c2a6becaa6462d93677c3e9c42fb": {
-      "n": 9,
-      "last": 41526341
+      "n": 10,
+      "last": 41527510
     }
   },
   "manaByDay": {
@@ -78,7 +76,7 @@
     "2026-11-27": "953036898",
     "2026-11-28": "792422745",
     "2026-11-29": "160524646",
-    "2026-11-30": "932166095"
+    "2026-11-30": "1014460639"
   },
   "games": "[[1,true,true,true,0,0,0],[2,true,true,true,1,3,0],[4,true,true,true,1,6,0],[6,false,true,true,1,5,5],[7,true,true,true,1,3,0],[8,true,true,true,1,7,0],[9,true,true,true,1,5,0],[13,true,true,true,1,6,0],[16,true,true,true,1,7,0]]",
   "vault": {
@@ -114,8 +112,6 @@
     }
   },
   "ownResolves": [
-    1795240106351,
-    1795255769378,
     1795255790439,
     1795284547477,
     1795284561422,
@@ -173,7 +169,9 @@
     1795934338472,
     1795934362773,
     1795948735085,
-    1795948755754
+    1795948755754,
+    1796076549656,
+    1796076570479
   ],
-  "seal": "7be118652513d1aacd6019dce5c3ce6e7ebd94569c4612ef50822db6552a744d"
+  "seal": "0c10232056c4f2452d0f0e870808662ea60f9715821fbb5a69773dcde0d81af1"
 }
