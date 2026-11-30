@@ -325,3 +325,20 @@ test("M-933: the running week never published 2 h after it started → a loud al
   const done = (() => { try { return checkRun(dir, { pub, now: B.weekStart(W + 1) + 3 * H, ruler: String(W), tl: rulerTL().file }); } catch (e) { return String(e.stdout || ""); } })();
   assert.doesNotMatch(done, /has never been published/, "published: quiet");
 });
+
+test("M-962: next week seeded but not published more than 2 h later → an earlier alert with the hours left before it turns void; quiet within 2 h, once published, or after the week starts", async () => {
+  const field = fieldOf(17), dir = tmp();
+  const o = { raceDir: raceDir(field), picksContract: addr(60), nodeOf: nodeOf(signerFn(field)), picksOf: picksOf([{ player: P(1), number: 5, time: 1 }]), dayCardOf: realCards, rulerFrom: String(W) };
+  await quiet(() => run({ p: "main", check: "check", prev: dir, out: dir, head: headAt(B.seedTime(W) + H), ...o }));
+  await runUntil(B.seedTime(W + 1) - H, o, dir, 60);
+  const pub = tmp(); fs.cpSync(dir, pub, { recursive: true });            // published: week W (the running week); W+1 never
+  const next = `W${String(W + 1).padStart(3, "0")}.json`;
+  const out = (now) => { try { return checkRun(dir, { pub, now, ruler: String(W), tl: rulerTL().file }); } catch (e) { return String(e.stdout || ""); } };
+  assert.equal(B.seedTime(W + 1), B.weekStart(W + 1) - 24 * H, "seeding is 24 h before the week starts");
+  const at = B.seedTime(W + 1) + 5 * H;
+  assert.match(out(at), new RegExp(`::error::Producer Bracket: week ${W + 1} was seeded 5 h ago and still isn't published \\(no ${next.replace(".", "\\.")} in games-data\\): players can't see or pick it, and it turns void at its start, Monday 00:00 UTC, in 19 h`));
+  assert.ok(heldOf(dir, { pub, now: at, ruler: String(W), tl: rulerTL().file }).includes("!alert"), "it emails (an alert)");
+  assert.doesNotMatch(out(B.seedTime(W + 1) + H), /still isn't published/, "within 2 h of the seeding: quiet");
+  fs.writeFileSync(path.join(pub, next), fs.readFileSync(path.join(pub, `W${String(W).padStart(3, "0")}.json`)));   // any published copy
+  assert.doesNotMatch(out(at), /still isn't published/, "published: quiet");
+});
