@@ -30,5 +30,5 @@ test("AB-070: a first-week staker that withdrew (voided) stays on the Staked boa
   assert.equal(v.stakesUnread, false);
   const open = weekFromFile({ week: 6, start: 0, state: "open", min: MIN, players: [[A, "0", "0", 0]], rounds: [["d1", 0, null, "s", [[0, pts]]]], stakesUnread: true });
   assert.equal(seasonView([open]).stakesUnread, true);
-  assert.match(STAKES_UNREAD, /Stakes are read when this week ends/);
+  assert.match(STAKES_UNREAD, /^Stakes show after the week ends/);
 });

@@ -130,7 +130,7 @@ export function seasonView(weeks) {
 /** The Picks contract's limits for game 3 (bot/picks.ts SURVIVOR_GAME maxChanges, picksPerDay; pinned by picks-pin.test.ts). */
 export const MAX_CHANGES = 5, PICKS_PER_DAY = 20;
 /** Shown while the season's first week is still open (kit B3 stakesUnread). Repo Lens 3 checks the words. */
-export const STAKES_UNREAD = "Stakes are read when this week ends, so until then everyone shows on the Free play board.";
+export const STAKES_UNREAD = "Stakes show after the week ends: until then everyone is on the Free play board.";
 
 /** The play days a pick can be offered for at time `t` (ms): only season play days (so nothing before Season 1's day 1,
  *  Mon 30 Nov 2026, even while the contract already takes picks for earlier days), open on the contract (7 days ahead,
