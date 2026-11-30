@@ -83,6 +83,39 @@ test("a right call says so; Call again reloads the choices", async () => {
   await until(() => d.querySelector(".qc-pick") && !d.querySelector(".qc-pick").disabled);
 });
 
+test("L-1 (Repo Lens 4): picking a producer that did NOT build the next block says \"Not this time.\"", async () => {
+  const w = page({ who: (h) => (h > 1000 ? B : A) }), d = w.document;   // A built the last 40; B builds the next one
+  await until(() => d.querySelectorAll(".qc-pick").length === 1);
+  assert.equal(d.querySelector(".qc-pick").title, A);
+  d.querySelector(".qc-pick").click();
+  await until(() => d.querySelector(".qc-win, .qc-miss"));
+  assert.equal(d.querySelector(".qc-win"), null, "a wrong call never says You called it");
+  assert.equal(d.querySelector(".qc-miss").textContent, "Not this time.");
+  assert.match(d.getElementById("qc-out").textContent, /was built by 1BBBB/);
+});
+
+test("L-2 (Repo Lens 4): two quick taps start only one watch; the other buttons are disabled", async () => {
+  const w = page(), d = w.document;
+  await until(() => d.querySelectorAll(".qc-pick").length === 3);
+  const [p0, p1] = d.querySelectorAll(".qc-pick");
+  p0.click(); p1.click(); p0.click();
+  await until(() => /You picked/.test(d.getElementById("qc-out").textContent));
+  assert.equal((d.getElementById("qc-out").textContent.match(/You picked/g) || []).length, 1);
+  assert.ok([...d.querySelectorAll(".qc-pick")].every((b) => b.disabled), "all choices locked during the watch");
+  assert.ok(p0.classList.contains("on") && !p1.classList.contains("on"), "the first tap is the pick");
+  await until(() => d.querySelector(".qc-win, .qc-miss"));
+});
+
+test("fix A (Repo Lens 3): \"You called it!\" has a dark-mode colour of 4.5:1 or more", () => {
+  const css = read("web/quick-call.css");
+  assert.match(css, /@media \(prefers-color-scheme: dark\) \{ :root:not\(\[data-theme="light"\]\) \.qc-win \{ color: #5CCB9A; \} \}/);
+  assert.match(css, /:root\[data-theme="dark"\] \.qc-win \{ color: #5CCB9A; \}/);
+  const L = (h) => [0, 2, 4].map((i) => parseInt(h.slice(i + 1, i + 3), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [x, y] = [L(a), L(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  assert.ok(ratio("#5CCB9A", "#1B1C22") >= 4.5, "dark card");
+  assert.ok(ratio("#137a4b", "#FFFFFF") >= 4.5, "light card");
+});
+
 test("network down: a plain message and Retry, never a raw error", async () => {
   const w = page({ fail: true }), d = w.document;
   await until(() => d.querySelector(".qc-retry"));

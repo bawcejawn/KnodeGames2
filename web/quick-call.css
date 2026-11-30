@@ -10,8 +10,12 @@
 .qc-pick.on { border-color: #1F5AE6; }
 .qc-pick:disabled { cursor: default; }
 .qc-pick:disabled:not(.on) { opacity: .55; }
-.qc-out { min-height: 120px; margin-top: 10px; }
-.qc-win { font-weight: 900; font-size: 1.2rem; color: #137a4b; }
+.qc-out { min-height: 200px; margin-top: 10px; }
+@media (max-width: 400px) { .qc-out { min-height: 270px; } }   /* holds the result at 320 px (Repo Lens 3, R3-53) */
+.qc-win { font-weight: 900; font-size: 1.2rem; color: #137a4b; }   /* 5.37:1 on the light card */
+/* Dark card (#1B1C22): mint #5CCB9A is 8.47:1 (Repo Lens 3 fix A, R3-53: #137a4b was 3.17:1). */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .qc-win { color: #5CCB9A; } }
+:root[data-theme="dark"] .qc-win { color: #5CCB9A; }
 .qc-miss { font-weight: 800; font-size: 1.1rem; }
 .qc-err { color: var(--rose, #B4432F); }
 .qc-bar { height: 6px; margin-top: 8px; border-radius: 999px; background: linear-gradient(90deg, #1F5AE6 0 30%, var(--line, #E2E4EA) 30%); background-size: 200% 100%; animation: qc-run 1.2s linear infinite; }
