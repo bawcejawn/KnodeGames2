@@ -112,7 +112,7 @@ function fnSrc(name) {
 
 test("D-278: KWallet sendKondor with noSponsor never asks the sponsor and names the player as payer", async () => {
   const seen = { sponsorFor: 0, with: [] };
-  const make = new Function("env", `const { W, ANSWER, PICK } = env; const sponsorFor = (...a) => env.sponsorFor(...a);
+  const make = new Function("env", `const { W, ANSWER, PICK } = env; const progress = () => {}; const sponsorFor = (...a) => env.sponsorFor(...a);
     const hasOwnMana = async () => false, rcFor = (s, o, d) => d, gamesOfOps = () => [], sponsorAnswer = async () => ({ ok: true });
     const sendKondorWith = async (label, ops, opts) => { env.with.push(opts); return "id"; };
     ${fnSrc("sendKondor")}; return sendKondor;`);
@@ -131,7 +131,7 @@ test("D-278: KWallet sendKondor with noSponsor never asks the sponsor and names 
 });
 
 test("D-278: KWallet send refuses noSponsor for a guest, and sendBatch refuses a change in a batch", async () => {
-  const sendSrc = fnSrc("send");
+  const sendSrc = fnSrc("sendInner");
   assert.match(sendSrc, /if \(opts\.noSponsor && W\.kind === "guest"\) throw/);
   assert.ok(sendSrc.indexOf("opts.noSponsor && W.kind") < sendSrc.indexOf("return sendGuest"), "refused before the guest path");
   assert.match(fnSrc("sendBatch"), /if \(opts\.noSponsor\) throw/);
@@ -248,7 +248,7 @@ test("D-256 allowance: none left (Survivor's follow-up PR moved web/survivor.js 
 test("Vault page fallback (D-294 §2): the sponsor turns a sponsored send down -> one retry with the player's own Mana; a cancel is never retried", async () => {
   const mk = (first) => {
     const env = { with: [] };
-    const make = new Function("env", `const { W, ANSWER, PICK } = env; const sponsorFor = () => ({ address: "1Sponsor", covers: ["v"], picks: "1LmgqBGctL9F2YkyjTXgieTXwnYHh8Y6Pm" });
+    const make = new Function("env", `const { W, ANSWER, PICK } = env; const progress = () => {}; const sponsorFor = () => ({ address: "1Sponsor", covers: ["v"], picks: "1LmgqBGctL9F2YkyjTXgieTXwnYHh8Y6Pm" });
       const hasOwnMana = async () => false, rcFor = (s, o, d) => d, gamesOfOps = () => [], sponsorAnswer = async () => ({ ok: true });
       const sendKondorWith = async (label, ops, opts) => { env.with.push(opts); if (env.with.length === 1) throw env.first; return "id"; };
       ${fnSrc("sendKondor")}; return sendKondor;`);

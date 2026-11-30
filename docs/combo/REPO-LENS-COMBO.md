@@ -5,7 +5,7 @@ by the Combo Card chat on Thu 12 Nov 2026 for the Combo pull request and its Rep
 and decisions: `docs/games/ComboCard.md`. Audit history: `docs/history/AUDIT-2026-10-30-combo-repolens.md`.
 
 ## 1. What it is
-A parlay game for points, never money. A card holds 2 to 10 legs (owner, D-180) from two other games:
+A card game for points, never money. A card holds 2 to 10 legs (owner, D-180) from two other games:
 - **Race legs:** Win, Show (top 3) and Top half on a 6-hour Producer Race.
 - **Block X legs:** "producer P signs target block T" (T a multiple of 2,400).
 

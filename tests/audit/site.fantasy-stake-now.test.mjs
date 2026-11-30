@@ -12,14 +12,13 @@ test("Fantasy page: no 'no stakes' wording left", () => {
   assert.doesNotMatch(h, /take no stakes|no stakes are taken|with no stakes/i);
 });
 
-test("Fantasy page: 'Stake now: it counts from week 6 (Sun 29 Nov, 7 PM ET)' in the note, the league note and Prizes", () => {
-  const line = "Stake now: it counts from week 6 (Sun 29 Nov, 7 PM ET).";
-  assert.equal(h.split(line).length - 1, 3, "test-weeks note, league note, Prizes");
+// UI Hub M-917 (a): week 6 has started, so the three week-4/5/6 lines use Vault's M-910 §4 words.
+test("Fantasy page: Vault's after-rollover words in the league note, How do I win and Prizes (M-910 §4)", () => {
   const at = (id) => h.slice(h.indexOf(`id="${id}"`), h.indexOf("</p>", h.indexOf(`id="${id}"`)));
-  assert.ok(at("fx-testweeks").includes(line + " Weeks 4 and 5 are free play."), "the note uses Vault's sentence");
-  assert.ok(at("league-note").includes("are free play: everyone plays on the Free play board. " + line));
-  assert.match(h, /<p><b>Prizes\.<\/b> Weeks 4 and 5 \(to Sun 29 Nov, 7 PM ET\) are free play: everyone plays on the Free play board\. Stake now: it counts from week 6 \(Sun 29 Nov, 7 PM ET\)\. From week 6,/);
-  assert.match(h, /Fantasy is a staked game from week 6 \(Sun 29 Nov, 7 PM ET; weeks 4 and 5 are free play, and a stake made now counts from week 6\):/);
+  assert.ok(at("league-note").includes("Staked: wallets with at least 1 VHP staked in Fantasy all week. The top 30% with at least 1 point share Fantasy's part of the vault's weekly reward. Staking is open: a stake added during a week counts from the next week."));
+  assert.ok(h.includes("Fantasy is a staked game: see Prizes below.</p>"));
+  assert.ok(h.includes("<p><b>Prizes.</b> Wallets with at least 1 VHP staked in Fantasy all week share Fantasy's part of the weekly reward: the top 30% with at least 1 point. Staking is open: a stake counts from the next week. Free play: your points count on the Free play board. This week it pays no VHP prize."));
+  for (const id of ["league-note"]) assert.doesNotMatch(at(id), /Week [456]|week [456]|Sun 29 Nov/, id);
 });
 
 test("Fantasy page: the wording follows the site's rules", () => {
@@ -31,12 +30,12 @@ test("Fantasy page: the wording follows the site's rules", () => {
 
 // Repo Lens #R4-4: the same claim was also in the test-week banner (nav.js, shown on the Fantasy page to Sun 29 Nov), the
 // All games card (games.json) and the Home rules panel (index.html). None may still say weeks 4 and 5 take no stakes.
-test("the All games card and the Home rules say 'Stake now', not 'no stakes' (the nav.js banner is gone, #51)", () => {
+test("the All games card and the Home rules say staking is open, not 'no stakes' and no past week (the nav.js banner is gone, #51)", () => {
   assert.doesNotMatch(fs.readFileSync(`${APP}/web/nav.js`, "utf8"), /no stakes|Fantasy Producers: free play/);
-  const SN = "Stake now: it counts from week 6 (Sun 29 Nov, 7 PM ET).";
   for (const f of ["web/games.json", "web/index.html"]) {
     const s = fs.readFileSync(`${APP}/${f}`, "utf8");
     assert.doesNotMatch(s, /take no stakes|no stakes are taken|with no stakes/i, f);
-    assert.ok(s.includes(SN), `${f} has Vault's sentence`);
+    assert.doesNotMatch(s, /Stake now: it counts from week 6/, `${f}: week 6 has started (M-917)`);
+    assert.match(s.replace(/<[^>]+>/g, ""), /Staking is open:? a stake (added during a week )?counts from the next week\./i, `${f} says staking is open`);
   }
 });

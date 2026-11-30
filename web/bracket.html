@@ -190,7 +190,8 @@
       .bk-rounds { position: sticky; top: calc(60px + env(safe-area-inset-top, 0px)); z-index: 6; background: var(--surface); padding: 6px 0; margin: -6px 0 8px; }
       .bk-rounds button { font-size: 12px; padding: 7px 4px; }
       .bk-hero { padding: 14px 16px 12px; border-radius: 18px; }
-      .bk-actions { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+      /* the send bar stays above the sticky round tabs when both are stuck (they met where the bracket comes into view) */
+      .bk-actions { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 7; }
       #week-box .bx-head { font-size: 16px; }
       /* Game page standard (2.5 screens at 390 px): a tighter matchup card on phones. Same content and order, tap
          targets stay 44 px or more; the decorative "vs" between the two buttons is dropped (they are already apart). */
@@ -200,7 +201,9 @@
       .bk-vs { display: none; }
       .bk-side { min-height: 44px; padding: 3px 8px; }
       #own-note { font-size: 13px; margin: 8px 0 0; }
-      .bk-name small { font-size: 11px; }
+      /* owner M-662: each producer's stats line (VHP share, blocks a day, form) is hidden on phones; the seed number,
+         Follow and Quick fill stay, and the line shows on wider screens */
+      .bk-name small { display: none; }
     }
   </style>
   <link rel="stylesheet" href="page-box.css">
@@ -309,7 +312,7 @@
       <div class="fold-body">
         <p class="note" id="bk-ruler" hidden></p>
         <h3>How to play</h3><p><b>1. Pick every winner</b> by Monday night. <b>2. One round a day</b> through Saturday, on real blocks. <b>3. Score points</b> for every right pick. Block producers go head to head, March Madness style.</p>
-        <h3>The leaderboard</h3><p>Ranked by points; ties go to a right champion, then more right picks, then whoever sent their bracket first (the time of its last change). Brackets sent in the same block share a place, so a copy sent in the same block as the original ties it. The all-time board shares ties. Two boards: <b>Staked</b> (wallets with at least the vault's minimum stake, 1 VHP today, in the Bracket for the week; a wallet that withdrew during the week stays on this board but gets no share) and <b>Free play</b> (everyone else, guests too). The week's rewards go to the Staked board by the standard Knode Games rules: the top 30% with at least 1 point. On the Free play board, 1st and 2nd at the end of the week win 2 and 1 VHP, from Week 5 (the week of Mon 23 Nov), with at least 1 point; ties share the place.</p>
+        <h3>The leaderboard</h3><p>Ranked by points; ties go to a right champion, then more right picks, then whoever sent their bracket first (the time of its last change). Brackets sent in the same block share a place, so a copy sent in the same block as the original ties it. The all-time board shares ties. Two boards: <b>Staked</b> (wallets with at least the vault's minimum stake, 1 VHP today, in the Bracket for the week; a wallet that withdrew during the week stays on this board but gets no share) and <b>Free play</b> (everyone else, guests too). The week's rewards go to the Staked board by the standard Knode Games rules: the top 30% with at least 1 point. On the Free play board, 1st and 2nd at the end of the week win 2 and 1 VHP, with at least 1 point; ties share the place.</p>
         <h3>The week</h3><p>Sunday is review day: results are checked and paid from Monday. Seeding on Sunday 00:00 UTC, picks until Monday 23:55 UTC, one round a day, the final on Saturday. Sunday is the review day: the week's results are checked on chain and go final from Monday 00:00 UTC, and rewards can be claimed from Monday evening (Pacific time).</p>
         <h3>The field</h3><p>At seeding, every producer's exact VHP is averaged over the day before (about 28,800 blocks), read from the chain on two nodes. A producer's seeding VHP is the lower of that average and its average at the last seeding (a producer that wasn't there counts zero), so VHP lent to a producer, or moved to a new address, for one day buys nothing. The producers expected to sign at least 10 blocks in a 6-hour race make the field, biggest first. The bracket is the largest of 8, 16 or 32 that fits: 32 or more play Tuesday to Saturday, 16 to 31 Wednesday to Saturday, 8 to 15 Thursday to Saturday. Under 8, there is no bracket that week.</p>
         <h3>Your pick</h3><p>Fill in every winner, from the first round to the champion, between Sunday 00:00 and Monday 23:55 UTC. The whole bracket goes to the chain as one number in one transaction; you can change it until the lock.</p>
@@ -389,12 +392,14 @@
   <script src="wallet.js"></script>
   <script src="header-wallet.js"></script>
   <script src="nav.js"></script>
+  <script src="send-progress.js"></script>
   <script src="names.js"></script>
   <script src="stake-panel.js"></script>
   <script src="vhp-standard.js"></script>
   <script src="bracket-math.js"></script>
   <script src="board.js"></script>
   <script src="bracket.js"></script>
+  <script src="who-pays.js"></script>
   <script src="vendor/posthog-1.438.13.js"></script>
   <script src="analytics.js"></script>
 </body>
