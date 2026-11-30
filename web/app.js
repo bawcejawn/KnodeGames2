@@ -370,13 +370,20 @@
       }
       return sendCall(method, params);
     };
+    // M-890 (A): a read that gets no answer in 15 s is dropped (the next try goes to the other node), so one stuck request
+    // never holds one of the 4 places in line for good.
+    const READ_MS = 15000;
+    const timed = (p) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error("network timeout: the node did not answer")), READ_MS); p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); });
     const sendCall = async (method, params) => {
+      // M-890 (A): sending a transaction goes straight out. It never waits in line behind page reads, is never timed out
+      // and never resent (a lost reply may hide one that went through).
+      if (/submit|send/i.test(String(method))) return call(method, params);
       await new Promise((go) => { waiting.push(go); next(); });
       try {
         for (let attempt = 0; ; attempt++) {
-          try { return await call(method, params); }
+          try { return await timed(call(method, params)); }
           catch (e) {
-            const netFail = e instanceof TypeError || /fetch|network|load failed/i.test(String(e?.message ?? e));
+            const netFail = e instanceof TypeError || /fetch|network|load failed|timeout/i.test(String(e?.message ?? e));
             // never resend a transaction (a lost reply may hide one that went through)
             if (!netFail || attempt >= 4 || /submit|send/i.test(String(method))) throw e;
             await new Promise((r) => setTimeout(r, 700 * (attempt + 1) + Math.random() * 300));
@@ -392,15 +399,47 @@
     return result || {};
   }
 
+  // Speed (PR 2): this week's question files are loaded and checked on chain first, so the page and the board can show;
+  // the older weeks (up to 42 files back, as before) follow in the background and the page redraws when they are in.
+  // Before: all 42 files and ~160 on-chain checks (4 at a time) before anything showed. Nothing else changes: the same
+  // files, the same checks, the same numbering; only the order in which they arrive.
+  const Q2 = { cur: [], older: [], olderBusy: false };
+  const qFileWeek = (f) => { const m = /^questions\/W(\d+)-/.exec(f); return m ? Number(m[1]) : null; };
+  const fetchFiles = (list) => Promise.all(list.map((f) => fetchJson(DATA + f).then((d) => ({ f, d })).catch(() => null))).then((a) => a.filter(Boolean));
+  function setQuestions() {
+    S.files = [...Q2.older, ...Q2.cur];
+    numberQuestions(S.files);
+    S.questions = S.files.flatMap(({ f, d }) => (d.questions || []).filter((q) => q.chainId !== undefined).map((q) => ({ ...q, chainId: Number(q.chainId), file: f })));
+  }
   async function loadQuestions() {
     const idx = await fetchJson(DATA + "index.json").catch(() => ({ days: [] }));
     // Only plain question files from game-data/questions/ (index.json is a published file; never follow other paths).
-    const days = (idx.days || []).filter((f) => typeof f === "string" && /^questions\/[A-Za-z0-9_-]+\.json$/.test(f));
-    const files = await Promise.all(days.slice(-42).map((f) => fetchJson(DATA + f).then((d) => ({ f, d })).catch(() => null)));
-    S.files = files.filter(Boolean);
-    await checkFiles(S.files);
-    numberQuestions(S.files);
-    S.questions = S.files.flatMap(({ f, d }) => (d.questions || []).filter((q) => q.chainId !== undefined).map((q) => ({ ...q, chainId: Number(q.chainId), file: f })));
+    const days = (idx.days || []).filter((f) => typeof f === "string" && /^questions\/[A-Za-z0-9_-]+\.json$/.test(f)).slice(-42);
+    // This week's files by name (W005-…), each confirmed by the week inside it; anything else counts as older.
+    // (Only once the chain has told us the week: before that, or without a chain, everything loads at once as before.)
+    const thisWeek = S.st && Number.isInteger(S.week) ? days.filter((f) => qFileWeek(f) === S.week) : days;
+    const got = await fetchFiles(thisWeek);
+    const cur = got.filter(({ d }) => num(d.week) === S.week || thisWeek === days);
+    await checkFiles(cur);
+    Q2.cur = cur;
+    const curNames = new Set(cur.map(({ f }) => f));
+    if (thisWeek === days) Q2.older = [];
+    else Q2.older = Q2.older.filter(({ f }) => !curNames.has(f) && days.includes(f));   // keep the last older pass until the next one is in
+    setQuestions();
+    if (thisWeek !== days && !Q2.olderBusy) loadOlderQuestions(days.filter((f) => !curNames.has(f)), got.filter(({ f }) => !curNames.has(f)));
+  }
+  async function loadOlderQuestions(names, already) {
+    Q2.olderBusy = true;
+    try {
+      const have = new Set(already.map(({ f }) => f));
+      const older = [...await fetchFiles(names.filter((f) => !have.has(f))), ...already];
+      older.sort((a, b) => names.indexOf(a.f) - names.indexOf(b.f));
+      await checkFiles(older);
+      Q2.older = older;
+      setQuestions();
+      renderAll();
+      if (!$("#view-results").hidden) renderResults();
+    } catch { /* tried again on the next refresh */ } finally { Q2.olderBusy = false; }
   }
 
   /** Each question file must hash to the params_hash posted on chain for its id, or the page will not offer it for
@@ -415,6 +454,29 @@
   // every 10 minutes. Before this, every question of the last nine days was re-read every minute (~70-100 node reads a
   // minute per open tab, measured with tools/capacity-harness/pages.mjs). The file-vs-chain hash check is unchanged.
   const chainReadAt = new Map(), SLOW_REREAD_MS = 600000;
+  /** One on-chain read of a question, kept for the file check and the leaderboard (Speed PR 2: the board used to read
+   *  every answered question again right after this). Returns { ok: false } when the chain has no params_hash for it
+   *  (nothing kept then, as before), else { ok: true }; `outcome` is the chain's outcome either way. */
+  async function readQuestion(id) {
+    const onChain = (await read("get_question", { id })).question || {};
+    chainReadAt.set(id, Date.now());
+    const h = String(onChain.params_hash || "").replace(/^0x/, "").toLowerCase();
+    if (!h) return { ok: false, outcome: num(onChain.outcome) };
+    chainHashes.set(id, h);
+    chainOutcomes.set(id, num(onChain.outcome));
+    chainDataHashes.set(id, String(onChain.data_hash || "").replace(/^0x/, "").toLowerCase());
+    // What the contract enforces must be what the file shows: answers close at the chain's lock time, and the
+    // chain's window and number of options decide the result (audit W1-04).
+    chainFacts.set(id, { lock: num(onChain.lock_time), ws: num(onChain.window_start), we: num(onChain.window_end), k: num(onChain.k) });
+    return { ok: true, outcome: num(onChain.outcome) };
+  }
+  /** A question's outcome for the leaderboard: the one read in the last minute if there is one (the board was re-read
+   *  every minute before too), else a fresh read. Same number either way: num(question.outcome). */
+  const BOARD_REUSE_MS = 60000;
+  async function outcomeFor(id) {
+    if (chainOutcomes.has(id) && Date.now() - (chainReadAt.get(id) || 0) < BOARD_REUSE_MS) return chainOutcomes.get(id);
+    return (await readQuestion(id)).outcome;
+  }
   async function checkFiles(files) {
     const qs = files.flatMap(({ d }) => (d.questions || []).filter((q) => q.chainId !== undefined));
     // Nothing is added to a question before it is hashed (any extra key would change its hash).
@@ -429,16 +491,7 @@
         const known = chainFacts.get(id), waiting = !chainOutcomes.get(id) && !!known && nowMs() >= known.lock;
         const due = !chainReadAt.has(id) || waiting || Date.now() - chainReadAt.get(id) >= SLOW_REREAD_MS;
         if (!chainHashes.has(id) || ((recent || !chainOutcomes.get(id)) && due)) {
-          const onChain = (await read("get_question", { id })).question || {};
-          chainReadAt.set(id, Date.now());
-          const h = String(onChain.params_hash || "").replace(/^0x/, "").toLowerCase();
-          if (!h) { q.hashOk = null; return; }
-          chainHashes.set(id, h);
-          chainOutcomes.set(id, num(onChain.outcome));
-          chainDataHashes.set(id, String(onChain.data_hash || "").replace(/^0x/, "").toLowerCase());
-          // What the contract enforces must be what the file shows: answers close at the chain's lock time, and the
-          // chain's window and number of options decide the result (audit W1-04).
-          chainFacts.set(id, { lock: num(onChain.lock_time), ws: num(onChain.window_start), we: num(onChain.window_end), k: num(onChain.k) });
+          if (!(await readQuestion(id)).ok) { q.hashOk = null; return; }
         }
         const f = chainFacts.get(id);
         const same = !f || (f.lock === num(q.lockTime) && f.ws === num(q.windowStart) && f.we === num(q.windowEnd) && f.k === (q.options || []).length);
@@ -637,7 +690,7 @@
       note: P.Gerr ? "couldn't read it just now; this page tries again every minute"
         : noResults ? "no results for this week: its share rolls over to next week"
         : !G.closed ? `waiting for the weekly close, ${now < closeAt ? `about ${dayTime(closeAt)}` : "within about an hour"}`
-        : !G.sealed ? `Daily Questions' share; results posted by ${dayTime(due)}`
+        : !G.sealed ? `this game's share; results posted by ${dayTime(due)}`
           : !G.finalized ? `results posted; final ${finalAt ? dayTime(finalAt) : "24 hours after posting"}`
           : G.rolled_over ? "final: no staked winners, so the stakers' share rolls over; free prizes: collect on the Stake page"
           : "final: collect on the Stake page",
@@ -741,7 +794,7 @@
     }
     const ids = new Set(rows.flatMap((r) => r.answers.map((a) => num(a.question_id))));
     const outcomes = new Map();
-    await Promise.all([...ids].map(async (id) => outcomes.set(id, num(((await read("get_question", { id })).question || {}).outcome))));
+    await Promise.all([...ids].map(async (id) => outcomes.set(id, await outcomeFor(id))));
     if (isTestWeek(week)) for (const q of S.questions || []) { const p = practiceOf(q); if (p && outcomes.has(Number(q.chainId))) outcomes.set(Number(q.chainId), p); }
     const res = score(rows, outcomes, week);
     if (isTestWeek(week)) { res.practice = true; return res; }   // practice standings: no pots, no rewards
@@ -789,7 +842,22 @@
     return new lib.Contract({ id: S.dep.contract, abi: S.abi, provider: S.provider });
   }
 
-  /** Send one or more operations in one transaction, signed in the player's wallet. */
+  // M-891: one send at a time (web/send-queue.js). Answers tapped quickly wait in line instead of being built with the
+  // same nonce, and a send refused for its nonce is tried once more with a fresh one. S.sending[key] is what the
+  // question card shows while it goes: "waiting", "sending", "retrying" or "done".
+  S.sending = {};
+  const SQ = window.KGSendQueue || null;
+  const sendQ = SQ ? SQ.create({ onState: (key, state) => {
+    if (key === undefined || key === null) return;
+    if (state === "failed") delete S.sending[key]; else S.sending[key] = state;
+    if (state === "done") setTimeout(() => { if (S.sending[key] === "done") { delete S.sending[key]; renderPlay(); } }, 8000);
+    renderPlay();
+  } }) : null;
+  const SEND_STATE = { waiting: "Waiting for your last answer to finish…", sending: "Sending…", retrying: "The network was still saving your last answer. Trying again…", done: "Done ✓" };
+  const sendingNow = (key) => key !== undefined && key !== null && ["waiting", "sending", "retrying"].includes(S.sending[key]);
+
+  /** Send one or more operations in one transaction, signed in the player's wallet. opts.key: what the send is for
+   *  (a question's chain id), so its card can show "Sending… / Done". */
   async function send(label, build, opts = {}) {
     if (S.demo) { toast(`Demo: this would ask your wallet to confirm “${label}”.`); return false; }
     if (!S.account) { await connect(); if (!S.account) return false; }
@@ -799,7 +867,12 @@
         ? " This one must use your own Mana: the page can't check who KOIN Vault charges, so in KOIN Vault make sure your wallet pays (not the game)."
         : " This one uses your own Mana: leave Kondor's free Mana option off.";
       toast(window.KWallet.kind === "guest" ? `Sending “${label}” from your guest wallet (free)…` : `Confirm “${label}” in ${window.KWallet.label()}…${ownMana}`, 20000);
-      const id = await window.KWallet.send(label, ops, opts);
+      const key = opts.key;   // (KWallet ignores it)
+      const go = (attempt) => {
+        if (attempt > 1 && window.KWallet.kind !== "guest") toast(`The network was still saving your last answer. Confirm “${label}” again in ${window.KWallet.label()}…`, 20000);
+        return window.KWallet.send(label, ops, opts);
+      };
+      const id = sendQ ? await sendQ.run(key, go) : await go(1);
       toast(id ? `Done: ${label}` : `Sent: ${label}. It may take a minute to show; the page refreshes by itself.`, 8000);
       await loadLive().catch(() => {});
       renderAll();
@@ -813,8 +886,13 @@
   const opOf = async (contract, fn, args) => (await contract.functions[fn](args, { onlyOperation: true })).operation;
 
   function friendlyError(msg) {
+    const plain = typeof window !== "undefined" && window.KGSendQueue ? window.KGSendQueue.plainError(msg) : null;   // (friendlyError also runs alone in a test, with no window)
+    if (plain) return plain;
     const m = msg.match(/"([^"]{6,140})"/);
     const text = m ? m[1] : msg;
+    // KOIN Vault's own refusal says what it needs and why (it is KOIN Vault's text, not ours): show it, never our guess about
+    // free Mana, which a KOIN Vault send does not use (the Knode sponsor is not part of that path).
+    if (window.KWallet && window.KWallet.kind === "vault") return `KOIN Vault says: ${text.slice(0, 240)}`;
     if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(text)) return `not enough Mana. Today's free Mana may be used up, so this one needs your own: hold a little KOIN in your wallet (its Mana refills by itself), or try again after 00:00 UTC. (${text.slice(0, 90)})`;
     return text.slice(0, 160);
   }
@@ -822,9 +900,12 @@
   // Every player action, answers included, asks the Mana sponsor first (site/wallet.js); when its caps are used up the
   // player's own Mana pays. The game contract no longer pays for anyone (owner, 2026-10-28): its Mana is kept for
   // burning block rewards back into VHP.
-  const answer = (q, option) => send(`answer ${optName(q, option)}`, async () => [
-    await opOf(writer(), "answer", { player: S.account, question_id: q.chainId, option }),
-  ]);
+  const answer = (q, option) => {
+    if (sendingNow(q.chainId)) return Promise.resolve(false);   // one tap per question: this one is already on its way
+    return send(`answer ${optName(q, option)}`, async () => [
+      await opOf(writer(), "answer", { player: S.account, question_id: q.chainId, option }),
+    ], { key: q.chainId });
+  };
 
   const claim = (week) => send(`collect ${WL(week)} reward`, async () => [
     await opOf(writer(), "claim", { player: S.account, week: String(week) }),
@@ -1144,7 +1225,7 @@
       if (mine === o.index) cls += " picked";
       if (oc && oc !== 1000 && oc === o.index + 1) cls += " correct";
       else if (oc && oc !== 1000 && mine === o.index) cls += " wrong";
-      const canAnswer = mode === "open" && mine === null && q.hashOk !== false && (S.demo || q.hashOk === true) && (S.demo || wordingHashed(q));
+      const canAnswer = mode === "open" && mine === null && q.hashOk !== false && (S.demo || q.hashOk === true) && (S.demo || wordingHashed(q)) && !sendingNow(q.chainId);
       return el("button", {
         class: cls, type: "button", disabled: !canAnswer,
         "aria-label": yn ? optionWords(q, o) : `Option ${optName(q, o.index)}: ${optionWords(q, o)}`,
@@ -1154,7 +1235,8 @@
     const act = oc && oc !== 1000 && (S.demo || q.result?.option + 1 === oc) ? actualText(q) : null;   // only once decided on chain
     const foot = el("div", { class: "q-foot" },
       el("span", { class: "q-where" }, qWhere(q, false)),
-      mine !== null ? el("span", { class: `q-done${oc && oc !== 1000 ? (mine + 1 === oc ? " ok" : " miss") : ""}` }, outcomeNote(q, mine, oc)) : null);   // D-730: the "Tap an answer" hint shows once, above the first open question (renderPlay)
+      mine !== null ? el("span", { class: `q-done${oc && oc !== 1000 ? (mine + 1 === oc ? " ok" : " miss") : ""}` }, outcomeNote(q, mine, oc))
+        : S.sending[q.chainId] ? el("span", { class: `q-sending q-${S.sending[q.chainId]}`, role: "status" }, SEND_STATE[S.sending[q.chainId]]) : null);   // D-730: the "Tap an answer" hint shows once, above the first open question (renderPlay)
     return el("article", { class: `q q-${(q.tier || "Medium")}${mine !== null ? " q-answered" : ""}` }, top,
       el("h3", { title: q.text }, el("span", { class: "qno" }, qTag(q)), " ", ...headline(q)), qHint(q), groupView(q),
       el("div", { class: "q-facts" }, ...windowFacts(q, mode)),
@@ -1168,6 +1250,14 @@
     if (!oc) return `✓ Answered: ${L(mine)}`;
     if (oc === 1000) return "Void: nobody scores";
     return mine + 1 === oc ? `✓ Right (${L(mine)})` : `✗ Missed: answer was ${L(oc - 1)} (you: ${L(mine)})`;
+  }
+  /** M-891: a round has opened in the last 20 minutes and its questions aren't on the page yet (and it wasn't skipped). */
+  const FAST_CHECK_MS = 20000, FAST_FOR_MS = 20 * 60000;
+  function roundAwaited(now) {
+    const { current: r } = roundsAt(now);
+    if (!r || now >= r.releaseAt + FAST_FOR_MS) return false;
+    if ((S.files || []).some(({ d }) => d && d.date === r.label && d.skipped)) return false;
+    return !S.questions.some((q) => num(q.lockTime) === r.lockTime);
   }
   /** Final: the chain recorded an outcome and the window's blocks are past (the same test as Results). */
   const isFinal = (q) => !!outcomeOf(q) && S.height > q.windowEnd;
@@ -1798,8 +1888,12 @@
       try { await loadLive(); } catch (e) { toast(`Couldn't reach the Koinos network: ${e.message}`, 8000); }
       // Capacity (owner, 11 Nov): a hidden tab asks the public node nothing; it catches up once when it is shown again.
       let liveAt = Date.now();
-      const liveTick = async () => { liveAt = Date.now(); try { await loadLive(); S.board[S.week] = undefined; renderPlay(); } catch {} await updateLive(); renderPlay(); if (!$("#view-results").hidden) renderResults(); };
+      // M-891: a failed state read no longer holds back new questions: they are loaded on their own.
+      const liveTick = async () => { liveAt = Date.now(); try { await loadLive(); S.board[S.week] = undefined; renderPlay(); } catch { try { await loadQuestions(); renderPlay(); } catch {} } await updateLive(); renderPlay(); if (!$("#view-results").hidden) renderResults(); };
       setInterval(() => { if (!document.hidden) liveTick(); }, 60000);
+      // M-891: for 20 minutes after a round opens, until its questions are here, look for them every 20 s (not every
+      // minute), so they show as soon as the published file has them. Only the question files are read.
+      setInterval(async () => { if (document.hidden || !roundAwaited(nowMs())) return; try { await loadQuestions(); renderPlay(); } catch {} }, FAST_CHECK_MS);
       document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - liveAt > 15000) liveTick(); });
       updateLive().then(() => { renderPlay(); if (!$("#view-results").hidden) renderResults(); });
     }
@@ -1811,7 +1905,7 @@
       const at = (r) => `${localHour(r.hour)} (answers close ${localHour((r.hour + 12) % 24)})`;
       return `Your time: new questions Monday to Saturday at ${now.map(at).join(" and ")}.` +
         later.map((r) => ` From ${day(r.from)} also at ${at(r)}.`).join("") +
-        (sharedWeek(S.week) ? " Each week's results are posted by Thursday and final 24 hours later." : ` Winners are final Tuesdays at ${localHour(12)}.`);
+        (sharedWeek(S.week) ? " Each week's results are posted by Thursday and are final 24 hours after they're posted." : ` Winners are final Tuesdays at ${localHour(12)}.`);
     })();
     renderAll();
     loadAds();

@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <!-- Only these sources may run scripts, load data or be framed. 'unsafe-eval' is needed by koilib (its protobuf
        encoder builds functions at run time); CDN scripts are pinned by their integrity hash. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinos.io https://api.koinosblocks.com https://raw.githubusercontent.com/bawcejawn/KnodeGames2/blocks-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/names-data/ https://koinvault.app https://us.i.posthog.com https://data.knodegames.com/ https://live.knodegames.com/live.json; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinos.io https://api.koinosblocks.com https://raw.githubusercontent.com/bawcejawn/KnodeGames2/blocks-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/names-data/ https://koinvault.app https://us.i.posthog.com https://data.knodegames.com/ https://live.knodegames.com/live.json; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Combo Card · Build a parlay of Koinos producer calls</title>
+  <title>Combo Card · Build a card of Koinos producer picks</title>
   <!-- seo:start (written by tools/site-seo.mjs; edit there) -->
-  <meta name="description" content="Build a card of 2 to 10 calls on Koinos producers: race wins, top-3 finishes, top half and who signs a block. Every leg must hit; harder legs pay more.">
+  <meta name="description" content="Build a card of 2 to 10 picks on Koinos producers: race finishes and who signs a block. Score points and climb the weekly board. Free to play.">
   <link rel="canonical" href="https://knodegames.com/combo.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Knode Games">
   <meta property="og:title" content="Combo Card">
-  <meta property="og:description" content="Build a card of 2 to 10 calls on Koinos producers: race wins, top-3 finishes, top half and who signs a block. Every leg must hit; harder legs pay more.">
+  <meta property="og:description" content="Build a card of 2 to 10 picks on Koinos producers: race finishes and who signs a block. Score points and climb the weekly board. Free to play.">
   <meta property="og:url" content="https://knodegames.com/combo.html">
   <meta property="og:image" content="https://knodegames.com/media/og-knode.png">
   <meta property="og:image:width" content="1200">
@@ -22,7 +22,7 @@
   <meta property="og:image:alt" content="Combo Card">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Combo Card">
-  <meta name="twitter:description" content="Build a card of 2 to 10 calls on Koinos producers: race wins, top-3 finishes, top half and who signs a block. Every leg must hit; harder legs pay more.">
+  <meta name="twitter:description" content="Build a card of 2 to 10 picks on Koinos producers: race finishes and who signs a block. Score points and climb the weekly board. Free to play.">
   <meta name="twitter:image" content="https://knodegames.com/media/og-knode.png">
   <!-- seo:end -->
   <link rel="icon" href="media/icon.svg?v=2" type="image/svg+xml">
@@ -101,7 +101,7 @@
     .px .who a { color: var(--ink); text-decoration: none; font-weight: 700; font-size: 14px; }
     .px .who a:hover { text-decoration: underline; }
     .px .who small { font-size: 12px; color: var(--muted); }
-    /* a price: the leg's worth large, its chance small. Picked: the slip's orange. */
+    /* a pick button. Picked: the card's orange. */
     .price { font: inherit; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 72px; min-height: 46px; padding: 4px 8px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; transition: transform .1s ease, background-color .12s ease, border-color .12s ease; }
     .price b { font-family: var(--num); font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; font-stretch: 112%; }
     .price small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -145,7 +145,7 @@
     .slot:disabled { cursor: default; opacity: .6; }
     .slot:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
     .legs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-    .legs li { display: grid; grid-template-columns: minmax(0, 1fr) auto 32px; gap: 10px; align-items: center; padding: 9px 10px 9px 12px; border-radius: 12px; background: var(--navy-2); }
+    .legs li { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 10px; align-items: center; padding: 9px 10px 9px 12px; border-radius: 12px; background: var(--navy-2); }
     .legs li.fresh { animation: pop .35s ease-out; }
     @keyframes pop { from { transform: scale(.96); background: color-mix(in srgb, var(--tang) 45%, var(--navy-2)); } to { transform: none; } }
     .legs .what { min-width: 0; }
@@ -292,14 +292,14 @@
   </header>
 
   <main class="pr">
-    <aside class="page-box" data-game="combo"><p>Build a card of 2 to 10 calls from races and Block X. Every leg has to hit. Free to play.</p></aside>
+    <aside class="page-box" data-game="combo"><p>Build a card of 2 to 10 picks from the races and Block X. Get every pick right to score. Free to play.</p></aside>
     <h1>Combo Card</h1>
     <p class="cb-links"><a href="#rules" id="rules-link">Rules</a> · <a href="ruler.html">Ruler</a></p>
     <p class="soon" id="practice-note" hidden><b>Practice week.</b> Practice weeks run until Sun 6 Dec, 7 PM ET: free play only, nothing is paid. Staking starts that evening. A first card is free (Knode pays the Mana); a change to a card is paid with your own Mana.</p>
     <p class="status" id="status" role="status">Reading the chain…</p>
 
     <div class="cb" id="build">
-      <section aria-label="Pick your legs">
+      <section aria-label="Choose your picks">
         <div class="games" role="group" aria-label="Games" id="games"></div>
         <div id="board"></div>
         <p class="note" id="price-note"></p>
@@ -311,16 +311,14 @@
         </button>
         <div class="ticket" id="ticket">
           <div class="t-top">
-            <div class="t-h"><h2>Your card</h2><span id="t-count">0 legs</span></div>
+            <div class="t-h"><h2>Your card</h2><span id="t-count">0 picks</span></div>
             <div class="slots" id="slots" role="group" aria-label="Today's cards" hidden></div>
             <ol class="legs" id="legs"></ol>
           </div>
-          <div class="perf" aria-hidden="true"></div>
           <div class="t-pay">
             <div class="chain" id="chain" aria-hidden="true"></div>
-            <div class="pays"><b id="pays">–</b><span id="pays-unit">if every leg hits</span></div>
+            <div class="pays"><b id="pays">–</b><span id="pays-unit">points if every pick is right</span></div>
             <div class="facts">
-              <span>Chance every leg hits</span><b id="chance">–</b>
               <span>Card locks</span><b id="locks">–</b>
             </div>
             <div class="ladder" id="ladder" aria-hidden="true"></div>
@@ -330,7 +328,7 @@
             <p class="note" id="which-board" role="status"></p>
             <div class="acts">
               <button class="go" type="button" id="send" disabled>Send card (soon)</button>
-              <button class="sm" type="button" id="quick">🎲 Quick card</button>
+              <button class="sm" type="button" id="quick">Quick card</button>
               <button class="sm" type="button" id="clear">Clear</button>
               <a class="sm" href="#share" id="to-share">Share</a>
             </div>
@@ -342,7 +340,7 @@
     <section class="card" id="share">
       <h2>Share your card</h2>
       <img class="share-img" id="share-img" alt="Your Combo Card" width="1200" height="630" hidden>
-      <p class="note" id="share-empty" style="margin-top:0">Add 2 legs and your card's image shows here.</p>
+      <p class="note" id="share-empty" style="margin-top:0">Add 2 picks and your card's image shows here.</p>
       <div class="share-acts">
         <button class="btn btn-primary" type="button" id="share-native" hidden>Share…</button>
         <a class="btn btn-ghost" id="share-dl" download="combo-card.png" hidden>Download image</a>
@@ -353,25 +351,20 @@
 
     <section class="card" id="board-box" hidden>
       <div id="combo-board"></div>
-      <p class="note">A week is the sum of your best 10 cards. Ties go to more cards that hit, then the earlier last hit. The top 30% of staked players with at least 1 point share the Combo Card bucket. The Free play board ranks everyone else; <b>it pays no VHP for now</b>. A week is final 12 hours after it ends, once every leg is final.</p>
+      <p class="note">A week is the sum of your best 10 cards. Ties go to more cards that were right, then the earlier last right card. The top 30% of staked players with at least 1 point share the Combo Card bucket. The Free play board ranks everyone else; <b>it gives no VHP for now</b>. A week is final 12 hours after it ends, once every pick is final.</p>
     </section>
 
     <details class="card explain fold" id="rules">
       <summary><h2 style="color:var(--ink);display:inline">Rules and how points work</h2></summary>
-      <p>Stack 2 to 10 calls on one card from the next day's races and Block X targets. Every leg has to hit. Harder legs and longer cards pay more points. Anyone can play: staked players (at least 1 VHP staked in the Combo Card) rank on the Staked board, everyone else on the Free play board.</p>
-      <p class="soon" id="cards-soon"><b>Preview.</b> Build and share cards now. Sending them opens with practice play, about Wed 25 Nov.</p>
-      <p>Up to 3 legs a race (one Win, one Show, one Top half) and one per block. Each producer can be on your card once. Races lock 25 minutes before the start, Block X 500 blocks (about 25 minutes) before the block. 3 cards a day, each changeable up to 3 times before it locks, and only on the UTC day you made it. A leg's worth can drop (never rise) if its producer's chance rises by more than 10% before the leg locks.</p>
-      <p><b>The legs.</b> <b>Win</b>: the horse wins the race. <b>Show</b>: it finishes in the top 3. <b>Top half</b>: it finishes in the top half of the field. <b>Block X</b>: the producer signs that block (every 2,400th block). A horse must sign at least one block to count. More games add their own legs as they launch.</p>
-      <p><b>What a leg is worth.</b> Each leg is priced from its chance, using the Producer Race's latest handicap card when your card is sent:</p>
-      <p><span class="formula">race leg worth = 0.5 ÷ chance, from ×0.25 to ×3</span></p>
-      <p><span class="formula">Block X leg worth = 0.25 ÷ chance, from ×0.25 to ×6</span></p>
-      <p>A leg keeps the worth it had when you sent the card. Only if the leg's chance has risen by more than 10% by the time it locks (for example because VHP moved to its producer) does it take the lower worth from the race card in force at the lock. Worths can drop, never rise, so a long shot can't keep its top worth after its producer gets bigger.</p>
-      <p>A race leg that hits half the time is worth ×1. An easy leg, like a big producer finishing in the top half, is worth less than ×1; a hard one up to ×3. A Block X leg starts lower and reaches higher: the biggest producer (about 18% of VHP) is worth about ×1.40, and a small one (about 4% of VHP or less) ×6. Race chances come from 16,000 simulated races on the card; Block X from each producer's share of VHP.</p>
-      <p><b>The card.</b> Points = the base for its number of legs × every leg's worth. There's no cap: if you can build it, you can win it.</p>
+      <p>Put 2 to 10 picks on one card from the next day's races and Block X blocks. A card scores only if every pick on it is right. Anyone can play: staked players (at least 1 VHP staked in the Combo Card) rank on the Staked board, everyone else on the Free play board.</p>
+      <p class="soon" id="cards-soon"><b>Preview.</b> Build and share cards now. Sending opens when practice play is on.</p>
+      <p><b>The picks.</b> <b>Finishes 1st</b>: the producer wins the race. <b>Top 3</b>: it finishes in the top 3. <b>Top half</b>: it finishes in the top half of the field. <b>Signs block</b>: the producer signs that Block X block (every 2,400th block). A producer must sign at least one block in the race to count. More games add their own picks as they launch.</p>
+      <p><b>Limits.</b> Up to 3 picks a race (one of each kind) and one per block. Each producer can be on your card once. Races lock 25 minutes before the start, Block X 500 blocks (about 25 minutes) before the block. 3 cards a day, each changeable up to 3 times before it locks, and only on the UTC day you made it.</p>
+      <p><b>Points.</b> A card's points come from its number of picks (the base below) and each pick's points value. Each value is set by the Producer Race's handicap card (the same for everyone) when you send the card, and can only go down, never up, if its producer grows a lot before the lock. Your card shows its points before you send it. Every value and the base are in the open scoring file the page and the recorder share.</p>
       <table class="base" id="base-table"></table>
-      <p><b>Fair rules.</b> A race takes up to 3 legs, one of each type, on different horses; a block takes one. Each producer can be on your card only once, since one good day would carry all its legs together. If a race or block is void, that leg is dropped and the card scores on the rest (with at least 2 legs). On the VHP ruler (below), a leg on a producer the ruler voids for that race counts as a loss, as it does in the Producer Race. A card is final when every leg is final; results come from irreversible blocks that match on two independent nodes.</p>
-      <p id="ruler-rules"><b>The VHP ruler.</b> Race legs are decided the way the Producer Race decides its 6-hour races. On the ruler, a race's places come from the shared VHP ruler: each producer's blocks measured against what its own VHP should give, so big and small producers are judged on the same yardstick. A producer whose VHP jumps or falls too far during the race is void for that race, and a leg on it counts as a loss. Block X legs don't change: who signed a block is a fact. Worths are still priced from the handicap card. <span id="ruler-from">The date the ruler starts is shown here once it is set.</span></p>
-      <p><b>The week.</b> Your best 10 cards count. The page and the recorder run the same scoring file, so the points shown are the points paid.</p>
+      <p><b>Fair rules.</b> A race takes up to 3 picks on different producers; a block takes one. If a race or block is void, that pick is dropped and the card scores on the rest (with at least 2 picks). A pick on a producer the VHP ruler voids for that race counts as not right.</p>
+      <p id="ruler-rules"><b>The VHP ruler.</b> Race picks are decided the way the Producer Race decides its 6-hour races. On the ruler, a race's places come from the shared VHP ruler: each producer's blocks measured against what its own VHP should give, so big and small producers are judged on the same yardstick. A producer whose VHP jumps or falls too far during the race is void for that race, and a pick on it counts as not right. Block X picks don't change: who signed a block is a fact. Points values still come from the handicap card. <span id="ruler-from">The date the ruler starts is shown here once it is set.</span></p>
+      <p><b>The week.</b> Your best 10 cards count. The page and the recorder run the same scoring file, so the points shown are the points counted.</p>
     </details>
   </main>
 
@@ -442,6 +435,7 @@
   <script src="blockx-math.js"></script>
   <script src="combo-math.js"></script>
   <script type="module" src="combo.js"></script>
+  <script src="who-pays.js"></script>
   <script src="vendor/posthog-1.438.13.js"></script>
   <script src="analytics.js"></script>
 </body>
