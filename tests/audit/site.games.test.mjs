@@ -233,6 +233,22 @@ test("friendlyError (app.js, swap.js): a KOIN Vault wallet gets the real error t
   }
 });
 
+// FAILURES-HUB causes 1-3 and 9: plain words, and the word "nonce" never reaches a player; KOIN Vault keeps its own text.
+test("friendlyError (app.js, swap.js): plain words for network, too-fast, and locked-round failures", () => {
+  for (const f of ["web/app.js", "web/swap.js"]) {
+    const src = read(f);
+    const i = src.indexOf("function friendlyError(");
+    const body = src.slice(i, src.indexOf("\n  }\n", i));
+    const fe = new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}")({ KWallet: { kind: "kondor" } });
+    assert.equal(fe("invalid nonce, expected 5"), "Your last action is still being added. Wait a few seconds, then try again.");
+    assert.equal(fe("TypeError: Failed to fetch"), "We couldn't reach the network just now. Nothing was sent. Tap again in a moment.");
+    assert.equal(fe('[{"msg":"round is locked"}]'), "This round has locked, so your pick didn't go in.");
+    assert.doesNotMatch(fe("nonce mismatch"), /nonce/i);
+    const vault = new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}")({ KWallet: { kind: "vault" } });
+    assert.equal(vault("invalid nonce"), "KOIN Vault says: invalid nonce");
+  }
+});
+
 // M-836 (Repo Lens 4 follow-up to #166): the Producer page's element helper must also skip empty attributes, or a
 // disabled/hidden attribute passed as undefined would be written as the text "undefined" and switch the control off.
 test("node-page.js: the element helper skips empty attributes", () => {
