@@ -98,12 +98,12 @@ test("the switch is read strictly: empty = off; a plain week number; week N − 
   assert.equal(BR.modeOf(9, null), "off");
 });
 
-test("page: the ruler's box is hidden until a day file says shadow or on; it says ×120, the 1-hour void line, that a pick on a voided producer is a miss, and from which Monday", async () => {
+test("page: the ruler's box is hidden until a day file says shadow or on; it says at most 120 points (D-957: plain points, no ×), the 1-hour void line, that a pick on a voided producer is a miss, and from which Monday", async () => {
   const fs = await import("node:fs");
   const html = fs.readFileSync(path.join(APP, "web/blockx.html"), "utf8"), js = fs.readFileSync(path.join(APP, "web/blockx.js"), "utf8");
   assert.match(html, /<section class="bx-sec bx-panel" id="ruler-box" hidden>/);
-  assert.match(html, /min\(120, the biggest full-signing producer's size ÷ your producer's size\)/);
-  assert.match(html, /<b>Capped at ×120\.<\/b>/);
+  assert.match(html, /the biggest full-signing producer's size ÷ your producer's size<\/span> in points, at most 120/);
+  assert.match(html, /<b>At most 120 points\.<\/b>/);
   assert.match(html, /more than 5% below, or more than 25% above, its size on the card is void for that target only/);
   assert.deepEqual(R.voidBand(BR.VOID_BLOCKS).map(Number), [50000, 250000], "the page's 5% / 25% is the ruler's 1-hour band");
   assert.match(html, /A pick on a voided producer counts as a miss\./);
@@ -111,6 +111,6 @@ test("page: the ruler's box is hidden until a day file says shadow or on; it say
   assert.match(js, /if \(curMode === "off" \|\| !Number\.isInteger\(from\)\) \{ \$\("ruler-box"\)\.hidden = true/, "hidden while off (G49-3: by the recorded switch)");
   assert.match(js, /rulerFromIdx = ix\.rulerFrom/, "the switch as the recorder last used it, from index.json");
   assert.match(js, /M\.weekStart\(from\)/, "the calendar Monday from the switch's week");
-  assert.match(js, /if \(curMode === "on"\) for \(const e of document\.querySelectorAll\('\[data-bx="capx"\]'\)\) e\.textContent = "×120"/);
+  assert.match(js, /if \(curMode === "on"\) for \(const e of document\.querySelectorAll\('\[data-bx="capx"\]'\)\) e\.textContent = "120 points"/);
   assert.doesNotMatch(html + js, /mode [ABCD]\b|modes A/, "players are never told about the ruler's modes");
 });

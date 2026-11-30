@@ -4,7 +4,7 @@
 //
 // 1. Data mirror (A3). GET or HEAD /<branch>/<file>.json returns the same file, byte for byte, from
 //    https://raw.githubusercontent.com/bawcejawn/KnodeGames2/<branch>/<file>.json, kept for 5 minutes (the same 5 minutes
-//    GitHub's raw server keeps it). Players' pages read game files from here, so GitHub sees about one request per file
+//    GitHub's raw server keeps it); the question files (game-data) 60 seconds (see FAST). Players' pages read game files from here, so GitHub sees about one request per file
 //    per 5 minutes per Cloudflare location however many players there are. It never changes a file: pages still show
 //    exactly what the recorders published (scores, cards and voids only from the published game files).
 // 2. Live chain file (A4). PUT /_live/live.json with "Authorization: Bearer <LIVE_TOKEN>" stores a small "latest
@@ -16,6 +16,12 @@
 const BRANCHES = new Set(["games-data", "race-data", "blocks-data", "names-data", "stats-data", "prize-settings", "game-data"]);   // game-data: the question files (KnodeGames2)
 const ORIGIN = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/";
 const TTL = 300;               // seconds a mirrored file is kept
+// M-907 / M-921 (Mon 30 Nov): the question files (game-data) are kept 60 s, so a new question or result shows within
+// about a minute. GitHub's raw server keeps files ~5 minutes too, so for these the GitHub read carries a per-minute
+// "?kg=<minute>" (a new minute is a new address for GitHub's cache). At most one GitHub read per file per minute per
+// Cloudflare location. Every other branch stays at 5 minutes.
+const FAST = new Map([["game-data", 60]]);
+const ttlOf = (branch) => FAST.get(branch) ?? TTL;
 const LIVE_MAX = 32 * 1024;    // bytes; a real live file is about 3 KB
 const LIVE_CACHE = "public, max-age=4";
 const HEADERS = { "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff" };
@@ -71,13 +77,15 @@ async function mirror(request, ctx) {
   if (!m || !BRANCHES.has(m[1]) || m[2].includes("..") || m[2].startsWith("/") || m[2].includes("//")) return text("not found\n", 404);
   // One cache entry per file: the query string is ignored, so "?t=..." can't make every visit go to GitHub.
   const key = new Request(ORIGIN + m[1] + "/" + m[2], { method: "GET" });
+  const ttl = ttlOf(m[1]);
   const cache = caches.default;
   let res = await cache.match(key);
   if (!res) {
     let up = null;
-    try { up = await fetch(key, { cf: { cacheTtl: TTL, cacheEverything: true } }); } catch { up = null; }
+    const src = ttl < TTL ? new Request(key.url + "?kg=" + Math.floor(Date.now() / 60000), { method: "GET" }) : key;
+    try { up = await fetch(src, { cf: { cacheTtl: ttl, cacheEverything: true } }); } catch { up = null; }
     if (!up || !up.ok) return up && up.status === 404 ? text("not found\n", 404) : text("GitHub didn't answer; try again shortly\n", 502);
-    res = new Response(up.body, { status: 200, headers: { ...HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": `public, max-age=${TTL}`, "X-KG-Mirror": "kg-data" } });
+    res = new Response(up.body, { status: 200, headers: { ...HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": `public, max-age=${ttl}`, "X-KG-Mirror": "kg-data" } });
     ctx.waitUntil(cache.put(key, res.clone()));
   }
   return request.method === "HEAD" ? new Response(null, { status: res.status, headers: res.headers }) : res;

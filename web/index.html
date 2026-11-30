@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="vault-card.css">
   <link rel="stylesheet" href="board.css">
   <link rel="stylesheet" href="page-box.css">
+  <link rel="stylesheet" href="quick-call.css">
   <!-- Speed (Tue 24 Nov): start every script download now, all at once. The CSP tag above stops the browser looking
        ahead, so without these lines the 23 scripts at the end of the page download one after another (~15 s on a slow
        phone, ~5.5 s with them). These are only hints: the script tags at the end of the page still load and run each file in the same
@@ -57,6 +58,7 @@
   <link rel="preload" as="script" href="nav.js">
   <link rel="preload" as="script" href="stake-panel.js">
   <link rel="preload" as="script" href="weeks.js">
+  <link rel="preload" as="script" href="send-queue.js">
   <link rel="preload" as="script" href="app.js">
   <link rel="preload" as="script" href="board.js">
   <link rel="preload" as="script" href="leaders.js">
@@ -68,6 +70,7 @@
   <link rel="preload" as="script" href="start-sheet.js">
   <link rel="preload" as="script" href="vendor/posthog-1.438.13.js" fetchpriority="low">
   <link rel="preload" as="script" href="analytics.js" fetchpriority="low">
+  <link rel="preload" as="script" href="quick-call.js">
   <link rel="stylesheet" href="hub-ui.css">
 </head>
 <body class="play-wait">
@@ -151,13 +154,23 @@
           </div>
           <img class="stage-blocky" src="media/blocky-happy.svg" alt="" width="260" height="260">
         </div>
+        <!-- Quick Call (UI Hub, M-889 item 3): one practice call, no wallet, real chain data. Hidden until quick-call.js runs. -->
+        <section class="qc" id="quick-call" aria-labelledby="qc-h" hidden>
+          <h2 id="qc-h">Quick Call <span class="qc-tag">practice</span></h2>
+          <p>Who builds the next block? A few computers take turns building Koinos blocks, about one every 3 seconds. They're called producers.</p>
+          <p class="muted">Tap one. No wallet needed. Nothing is sent.</p>
+          <div class="qc-picks" id="qc-picks"></div>
+          <div class="qc-out" id="qc-out" role="status" aria-live="polite"></div>
+        </section>
         <section class="how-strip" aria-labelledby="how-h">
           <h2 id="how-h">How it works</h2>
           <ol class="how-steps">
-            <li><span>1</span><div><b>Play free.</b> Make a pick as a guest, no wallet needed. <a href="games.html">Pick a game</a></div></li>
-            <li><span>2</span><div><b>See your results.</b> Check the weekly board for how your picks did. <a href="#leaderboard">Leaderboards</a></div></li>
-            <li><span>3</span><div><b>Stake if you want.</b> It's optional, and you can withdraw any time. <a href="stake.html">Stake</a></div></li>
+            <li><span>1</span><div><b>Pick</b> which computer builds the next block.</div></li>
+            <li><span>2</span><div><b>See the result</b> in seconds.</div></li>
+            <li><span>3</span><div>Play free: in <a href="games.html">games with a free prize</a>, the top 2 free players each week win VHP (2 and 1), guests included.</div></li>
+            <li><span>4</span><div>A guest collects a prize after moving its wallet to Kondor.</div></li>
           </ol>
+          <p class="how-gloss">VHP is the Koinos token the prizes are paid in. Kondor is a Koinos wallet app.</p>
           <ul class="how-links">
             <li><a href="games.html"><b>Play</b><span>Pick a game and make your first call.</span></a></li>
             <li><a href="#leaderboard"><b>Leaders</b><span>See who is on top this week in each game.</span></a></li>
@@ -178,7 +191,7 @@
           <a class="also-card gtile" href="lastnode.html" data-game="lastnode"><span class="gi acc-violet" aria-hidden="true">🏁</span><div><b>Last Node Standing</b><p>Every hour the unluckiest node is knocked out. Ride the last one standing.</p></div></a>
           <a class="also-card gtile" href="vs.html" data-game="vs"><span class="gi acc-mint" aria-hidden="true">🆚</span><div><b>Knode Games VS</b><p>Pick which producers beat our node. One call a day.</p></div></a>
           <a class="also-card gtile" href="overunder.html" data-game="overunder"><span class="gi acc-sun" aria-hidden="true">↕️</span><div><b>More or Fewer</b><p>Call whether a producer signs more or fewer blocks than the number shown. A new game every 30 minutes.</p></div></a>
-          <a class="also-card gtile" href="combo.html" data-game="combo"><span class="gi acc-hot" aria-hidden="true">🎟️</span><div><b>Combo Card</b><p><span class="tile-tag">Preview</span> Build a card of 2 to 10 calls. Every leg must hit. Practice play is open.</p></div></a>
+          <a class="also-card gtile" href="combo.html" data-game="combo"><span class="gi acc-hot" aria-hidden="true">🎟️</span><div><b>Combo Card</b><p><span class="tile-tag">Preview</span> Build a card of 2 to 10 picks. Every pick must be right. Practice play now.</p></div></a>
           <a class="also-card gtile" href="survivor.html" data-game="survivor"><span class="gi acc-blue" aria-hidden="true">🛡️</span><div><b>Survivor</b><p><span class="tile-tag">Practice</span> One producer a day, two lives. Season 1 starts Mon 30 Nov.</p></div></a>
           <a class="also-more" href="games.html">See every game and your standing →</a>
           <h2 class="game-head">More from Knode Games</h2>
@@ -561,6 +574,7 @@
   <script src="nav.js"></script>
   <script src="stake-panel.js"></script>
   <script src="weeks.js"></script>
+  <script src="send-queue.js"></script>
   <script src="app.js"></script>
   <script src="board.js"></script>
   <script src="leaders.js"></script>
@@ -570,6 +584,7 @@
   <script src="stats.js"></script>
   <script src="vault-card.js"></script>
   <script src="start-sheet.js"></script>
+  <script src="quick-call.js"></script>
   <script src="vendor/posthog-1.438.13.js" defer></script>
   <script src="analytics.js" defer></script>
 </body>
