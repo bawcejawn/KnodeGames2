@@ -91,6 +91,8 @@
   const rulesLink = $("rules-link");
   if (rulesLink) rulesLink.addEventListener("click", (e) => { const d = $("how"); if (!d) return; e.preventDefault(); d.open = true; d.scrollIntoView({ block: "start" }); });
   /** Testnet: one button per game in the settings (the real settings, and the fast test game). */
+  /** D-963 (UI Hub): the next recorder run, at :22 or :51 past the hour, in the player's own clock. */
+  const nextRunText = (now) => { for (let i = 1; i <= 60; i++) { const t = new Date(now + i * 60000); const m = t.getUTCMinutes(); if (m === 22 || m === 51) return t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } return ""; };
   function renderGameTabs() {
     const box = $("game-tabs");
     if (!box || !NET.games) return;
@@ -283,7 +285,7 @@
     if (!card && ps.length) whoLine.append("Showing the producers signing right now. Points appear with the first handicap card (the recorder takes one within the hour).");
     if (!card && !TESTNET && picksContract && rounds.length) whoLine.append("Picks open when the next handicap card is published (within the hour).");
     // Late-card rule: the producers come from a card more than 2 hours old (the race recorder is late).
-    if (card && !TESTNET && Date.now() - card.at > X.CARD_LATE_MS) whoLine.append(el("span", { class: "bx-late", text: `Producers from the last handicap card (${dayTime(card.at)}); the next card is late. ` }));
+    if (card && !TESTNET && Date.now() - card.at > X.CARD_LATE_MS) whoLine.append(el("span", { class: "bx-late", text: `Producers from the last handicap card (${dayTime(card.at)}). Updating. ${nextRunText(Date.now()) ? `Next update about ${nextRunText(Date.now())}. ` : ""}` }));
     if (funs) whoLine.append(el("span", { class: "bx-rest", text: " Sunday is review day: results are checked and paid from Monday. Sunday (UTC) targets are fun rounds: they count on Today and All time, not the week." }));
     // R-BX-25: once the every-2-hours game's last target has passed, point to the hourly game.
     const ended = PERIOD.to !== Infinity && about(head.height) >= PERIOD.to - 10 * 60000 - G.LEAD * X.BLOCK_MS;

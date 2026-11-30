@@ -16,9 +16,12 @@ test("an old board.json means 'results behind', checked before the ruler-late no
   const js = read("lastnode.js");
   const a = js.indexOf("  const RULER_LATE"), b = js.indexOf("  function renderRuler(");
   const lateNote = new Function(`${js.slice(a, b)}; return lateNote;`)();
-  assert.match(lateNote(6 * 3600000, 6.6 * 3600000), /results were last updated about 7 hours ago \(normally every 20 minutes\)\. Nothing is lost/);
-  assert.doesNotMatch(lateNote(6 * 3600000, 6.6 * 3600000), /called off|cancel|is late/);
-  assert.match(lateNote(45 * 60000, 10 * 60000), /waiting for the ruler's data/);
-  assert.match(lateNote(4 * 3600000, 10 * 60000), /data for this hour is late/);
-  assert.match(js, /lateNote\(now - nextCut, board && board\.updated \? now - Date\.parse\(board\.updated\) : 0\)/);
+  // D-963 (UI Hub): results not updated read calm, with the next run (:22 or :51) in the player's clock.
+  const at = Date.UTC(2026, 10, 30, 20, 5);
+  const next = new Date(Date.UTC(2026, 10, 30, 20, 22)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  assert.equal(lateNote(6 * 3600000, 6.6 * 3600000, at), ` · Updating. Next update about ${next}. Nothing is lost.`);
+  assert.doesNotMatch(lateNote(6 * 3600000, 6.6 * 3600000, at), /called off|cancel|is late|behind/);
+  assert.match(lateNote(45 * 60000, 10 * 60000, at), /waiting for the ruler's data/);
+  assert.match(lateNote(4 * 3600000, 10 * 60000, at), /Updating: the cut waits for this hour's ruler data\./);
+  assert.match(js, /lateNote\(now - nextCut, board && board\.updated \? now - Date\.parse\(board\.updated\) : 0, now\)/);
 });
