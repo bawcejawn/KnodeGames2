@@ -16,12 +16,12 @@ test("the page status line is only called from the one progress helper", () => {
   const calls = src.match(/W\.status\(/g) || [];
   assert.equal(calls.length, 1);
   assert.match(src, /function progress\(phase, text, extra\) \{\s*if \(phase !== "done" && phase !== "failed" && W\.status\) W\.status\(text\);/);
-  assert.match(src, /new CustomEvent\("kwallet:status", \{ detail: \{ phase, text: String\(text \|\| ""\), \.\.\.extra \} \}\)/);
+  assert.match(src, /new CustomEvent\("kwallet:status", \{ detail \}\)/);
 });
 
 test("all four phases are used, and every send ends in done or failed", () => {
   for (const p of ["signing", "sent", "done", "failed"]) assert.ok(src.includes(`progress("${p}"`), p);
-  assert.match(src, /async function send\(label, ops, opts = \{\}\) \{\s*try \{[\s\S]*?const id = await sendInner\(label, ops, opts\);/);
+  assert.match(src, /async function sendOne\(label, ops, opts = \{\}\) \{\s*try \{[\s\S]*?id = await sendInner\(label, ops, opts\);/);
   assert.match(src, /progress\("failed", failText\(e\)\);\s*throw e;/);
 });
 
@@ -62,6 +62,6 @@ test("R4-89 L-2: the nudge also shows when the block does not show in 90 s and w
 
 test("R4: the done event says whether the block was seen (inBlock), so the page can be honest", () => {
   assert.match(src, /function progress\(phase, text, extra\)/);
-  assert.match(src, /detail: \{ phase, text: String\(text \|\| ""\), \.\.\.extra \}/);
+  assert.match(src, /const detail = \{ phase, text: String\(text \|\| ""\), \.\.\.rest \};/);
   assert.match(src, /progress\("done", id \? "Done\. It is in a block\." : "Sent\. It can take a minute to show\.", \{ inBlock: !!id \}\)/);
 });

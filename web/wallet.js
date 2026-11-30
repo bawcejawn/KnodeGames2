@@ -569,9 +569,16 @@
   /** M-903 W1: one place for the progress line. The page's own status line (W.status) works as before, and every step is
    *  also announced as a window event "kwallet:status" with detail { phase, text }: phase is "signing" (asking the wallet or
    *  sending), "sent" (it is out, waiting for a block), "done" (in a block) or "failed". UI Hub shows the progress from it. */
+  let curOpts = null;   // the send now running (sends run one at a time, so this is always the right one)
   function progress(phase, text, extra) {
     if (phase !== "done" && phase !== "failed" && W.status) W.status(text);
-    try { window.dispatchEvent(new CustomEvent("kwallet:status", { detail: { phase, text: String(text || ""), ...extra } })); } catch { /* no events here (a test) */ }
+    const key = (extra && extra.key !== undefined) ? extra.key : curOpts && curOpts.key;
+    const { onState: _o, ...rest } = extra || {};
+    const detail = { phase, text: String(text || ""), ...rest };
+    if (key !== undefined) detail.key = key;
+    try { window.dispatchEvent(new CustomEvent("kwallet:status", { detail })); } catch { /* no events here (a test) */ }
+    const cb = (extra && extra.onState) || (curOpts && curOpts.onState);
+    if (typeof cb === "function") try { cb(phase); } catch { /* a page callback must never stop a send */ }
   }
 
   const MAINNET_CHAIN_ID = "EiBZK_GGVP0H_fXVAM3j6EAuz3-B-l3ejxRSewi7qIBfSA==";
@@ -607,12 +614,31 @@
     }
   }
 
-  async function send(label, ops, opts = {}) {
+  const NONCE_LINE = "Your last action is still being added. Wait a few seconds, then try again.";
+  const isNonceErr = (e) => /\bnonce\b/i.test(String((e && e.message) || e || ""));
+  async function sendOne(label, ops, opts = {}) {
     try {
       const own = W.kind !== "vault" && !!W.address;   // KOIN Vault signs and numbers its own sends
       if (own) await waitForNonce();
       const base = own ? await nonceNow() : null;
-      const id = await sendInner(label, ops, opts);
+      let id;
+      try {
+        id = await sendInner(label, ops, opts);
+      } catch (e) {
+        // D-1009: a nonce refusal never reached a block, so one more try cannot answer twice. Guest: silent. Kondor: the
+        // player confirms again. KOIN Vault numbers its own sends: no automatic retry, just plain words.
+        if (!isNonceErr(e)) throw e;
+        if (!own) throw new Error(NONCE_LINE);
+        progress("retrying", W.kind === "kondor" ? `Trying again. Confirm it again in ${label_()}.` : "Trying again…");
+        const t0 = Date.now();
+        for (;;) {   // wait for the nonce to move: at least 3 s, at most 30 s
+          const n = await nonceNow(), waited = Date.now() - t0;
+          if (waited >= NONCE_RETRY_MIN_MS && (n === null || base === null || n > base)) break;
+          if (waited >= NONCE_WAIT_MS) break;
+          await sleep(NONCE_POLL_MS);
+        }
+        try { id = await sendInner(label, ops, opts); } catch (e2) { throw isNonceErr(e2) ? new Error(NONCE_LINE) : e2; }
+      }
       lastSend = own && !id ? { address: W.address, base } : null;
       progress("done", id ? "Done. It is in a block." : "Sent. It can take a minute to show.", { inBlock: !!id });   // UI Hub #192 says "Done" only when inBlock
       return id;
@@ -620,6 +646,18 @@
       progress("failed", failText(e));
       throw e;
     }
+  }
+  const label_ = () => (window.KWallet && window.KWallet.label ? window.KWallet.label() : "your wallet");
+  const NONCE_RETRY_MIN_MS = 3000;
+  /** One line for the whole page (D-1009): a send starts only when the one before it has ended, whichever wallet and page.
+   *  A send waiting its turn says so ("waiting"); opts.key and opts.onState follow the events. */
+  let line = Promise.resolve(), queued = 0;
+  function send(label, ops, opts = {}) {
+    if (queued > 0) progress("waiting", "Waiting for your last action to finish…", { key: opts.key, onState: opts.onState });
+    queued++;
+    const run = line.then(() => { curOpts = opts; return sendOne(label, ops, opts); }).finally(() => { curOpts = null; queued--; });
+    line = run.catch(() => {});
+    return run;
   }
 
   async function sendInner(label, ops, opts = {}) {
