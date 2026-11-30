@@ -370,13 +370,20 @@
       }
       return sendCall(method, params);
     };
+    // M-890 (A): a read that gets no answer in 15 s is dropped (the next try goes to the other node), so one stuck request
+    // never holds one of the 4 places in line for good.
+    const READ_MS = 15000;
+    const timed = (p) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error("network timeout: the node did not answer")), READ_MS); p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); });
     const sendCall = async (method, params) => {
+      // M-890 (A): sending a transaction goes straight out. It never waits in line behind page reads, is never timed out
+      // and never resent (a lost reply may hide one that went through).
+      if (/submit|send/i.test(String(method))) return call(method, params);
       await new Promise((go) => { waiting.push(go); next(); });
       try {
         for (let attempt = 0; ; attempt++) {
-          try { return await call(method, params); }
+          try { return await timed(call(method, params)); }
           catch (e) {
-            const netFail = e instanceof TypeError || /fetch|network|load failed/i.test(String(e?.message ?? e));
+            const netFail = e instanceof TypeError || /fetch|network|load failed|timeout/i.test(String(e?.message ?? e));
             // never resend a transaction (a lost reply may hide one that went through)
             if (!netFail || attempt >= 4 || /submit|send/i.test(String(method))) throw e;
             await new Promise((r) => setTimeout(r, 700 * (attempt + 1) + Math.random() * 300));
