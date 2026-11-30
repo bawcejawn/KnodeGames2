@@ -16,14 +16,15 @@
       : "Free to play: Knode Games' Mana sponsor pays the Mana. Connect a wallet or play as a guest.";
     const now = state === "ok" ? "Free plays are available right now."
       : state === "low" ? "Free plays are running low today."
-      : state === "used" ? "Free plays are used up for today. They come back at 00:00 UTC (7 PM ET). " + (kind === "guest" ? "Connect a wallet to keep playing." : "Your own Mana still works.")
+      : state === "used" ? "Free plays are used up for today. They come back at 00:00 UTC. " + (kind === "kondor" || kind === "vault" ? "Your own Mana still works." : "Connect a wallet to keep playing.")
       : state === "off" ? "The free plays are switched off right now, so your wallet pays with its own Mana."
       : "";
     return { who, now };
   }
   /** The sponsor's state from its settings and today's use (all base units as strings). Free-pool wallets (guests) use the free budget too. */
   function stateOf(cfg, total, free, kind, today) {
-    if (!cfg || cfg.enabled === false) return cfg ? "off" : "unknown";
+    if (!cfg) return "unknown";
+    if (cfg.enabled !== true) return "off";   // R4-93: the chain leaves a false flag out, so "not true" means switched off
     const used = (u) => (u && String(u.day) === today ? BigInt(u.used_day || "0") : 0n);
     const checks = [[BigInt(cfg.max_mana_per_day || "0"), used(total)]];
     if (kind === "guest" || !kind) checks.push([BigInt(cfg.max_mana_free_day || "0"), used(free)]);
@@ -45,7 +46,7 @@
       if (!document.getElementById("wp-css")) {
         const s = document.createElement("style"); s.id = "wp-css";
         s.textContent = ".wp{margin:10px 0;padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--mint);border-radius:var(--r-sm);background:var(--surface);font-size:14px}"
-          + ".wp.low{border-left-color:var(--sun)}.wp.used,.wp.off{border-left-color:var(--rose)}.wp b{display:block}";
+          + ".wp{min-height:110px}.wp.low{border-left-color:var(--sun)}.wp.used,.wp.off{border-left-color:var(--rose)}.wp b{display:block}";
         document.head.append(s);
       }
       box = el("div", { class: "wp", role: "status", "aria-live": "polite" });
@@ -54,7 +55,7 @@
       else document.querySelector("main").prepend(box);
     }
     box.className = `wp ${state}`;
-    box.replaceChildren(el("b", { text: w.who }), w.now ? el("span", { text: w.now }) : null);
+    box.replaceChildren(...[el("b", { text: w.who }), w.now ? el("span", { text: w.now }) : null].filter(Boolean));   // R4-93: a null child would show the word "null"
   }
 
   async function read() {
