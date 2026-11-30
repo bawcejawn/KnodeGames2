@@ -88,12 +88,16 @@ test("(guard) wallet pages load wallet.js before their page script", () => {
 });
 
 // (guard) exact-file script-src: every CDN entry is a full, versioned file path and each one is really loaded with SRI.
+const CF_BEACON = "https://static.cloudflareinsights.com/beacon.min.js/";
 test("(guard) script-src CDN entries are exact versioned files, each loaded with SRI by the page or wallet.js", () => {
   const bad = [];
   const wallet = read("web/wallet.js");
   for (const p of pages) {
     const html = read(`web/${p}`), s = cspOf(html)["script-src"] || [];
     for (const v of s.filter((x) => /^https:/.test(x))) {
+      // M-894 / D-957: Cloudflare's own edge adds its Web Analytics beacon to every page (it isn't in our HTML, and its file
+      // name changes with each Cloudflare release, so no exact file or SRI is possible). This one folder, nothing else.
+      if (v === CF_BEACON) continue;
       if (v.endsWith("/") || !/@\d+\.\d+\.\d+\/|\/\d+\.\d+\.\d+\//.test(v) || /%|\.\.|\?|#/.test(v)) bad.push(`${p}: ${v}`);
       const inPage = new RegExp(`<script\\b[^>]*src="${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*integrity=`).test(html);
       const inWallet = /wallet\.js/.test(html) && wallet.includes(`"${v}"`) && /s\.integrity\s*=/.test(wallet);
@@ -109,4 +113,12 @@ test("(guard) node.html ignores a non-address ?a= coming from a question file's 
   assert.match(np, /const isAddr = \(a\) => \/\^1\[1-9A-HJ-NP-Za-km-z\]\{25,34\}\$\/\.test\(a\)/);
   assert.match(np, /if \(!isAddr\(a\)\) return say\(/);
   assert.doesNotMatch(read("web/app.js"), /innerHTML|insertAdjacentHTML|outerHTML/);
+});
+
+test("(guard) M-894: the Cloudflare beacon is allowed only as its one folder, only in script-src, on every page; nothing else from that host", () => {
+  for (const p of pages) {
+    const c = cspOf(read(`web/${p}`));
+    assert.deepEqual((c["script-src"] || []).filter((x) => /cloudflareinsights/.test(x)), [CF_BEACON], p);
+    for (const [k, v] of Object.entries(c)) if (k !== "script-src") assert.ok(!v.some((x) => /cloudflareinsights/.test(x)), `${p}: ${k}`);
+  }
 });

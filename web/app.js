@@ -370,13 +370,20 @@
       }
       return sendCall(method, params);
     };
+    // M-890 (A): a read that gets no answer in 15 s is dropped (the next try goes to the other node), so one stuck request
+    // never holds one of the 4 places in line for good.
+    const READ_MS = 15000;
+    const timed = (p) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error("network timeout: the node did not answer")), READ_MS); p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); });
     const sendCall = async (method, params) => {
+      // M-890 (A): sending a transaction goes straight out. It never waits in line behind page reads, is never timed out
+      // and never resent (a lost reply may hide one that went through).
+      if (/submit|send/i.test(String(method))) return call(method, params);
       await new Promise((go) => { waiting.push(go); next(); });
       try {
         for (let attempt = 0; ; attempt++) {
-          try { return await call(method, params); }
+          try { return await timed(call(method, params)); }
           catch (e) {
-            const netFail = e instanceof TypeError || /fetch|network|load failed/i.test(String(e?.message ?? e));
+            const netFail = e instanceof TypeError || /fetch|network|load failed|timeout/i.test(String(e?.message ?? e));
             // never resend a transaction (a lost reply may hide one that went through)
             if (!netFail || attempt >= 4 || /submit|send/i.test(String(method))) throw e;
             await new Promise((r) => setTimeout(r, 700 * (attempt + 1) + Math.random() * 300));
@@ -637,7 +644,7 @@
       note: P.Gerr ? "couldn't read it just now; this page tries again every minute"
         : noResults ? "no results for this week: its share rolls over to next week"
         : !G.closed ? `waiting for the weekly close, ${now < closeAt ? `about ${dayTime(closeAt)}` : "within about an hour"}`
-        : !G.sealed ? `Daily Questions' share; results posted by ${dayTime(due)}`
+        : !G.sealed ? `this game's share; results posted by ${dayTime(due)}`
           : !G.finalized ? `results posted; final ${finalAt ? dayTime(finalAt) : "24 hours after posting"}`
           : G.rolled_over ? "final: no staked winners, so the stakers' share rolls over; free prizes: collect on the Stake page"
           : "final: collect on the Stake page",
@@ -1811,7 +1818,7 @@
       const at = (r) => `${localHour(r.hour)} (answers close ${localHour((r.hour + 12) % 24)})`;
       return `Your time: new questions Monday to Saturday at ${now.map(at).join(" and ")}.` +
         later.map((r) => ` From ${day(r.from)} also at ${at(r)}.`).join("") +
-        (sharedWeek(S.week) ? " Each week's results are posted by Thursday and final 24 hours later." : ` Winners are final Tuesdays at ${localHour(12)}.`);
+        (sharedWeek(S.week) ? " Each week's results are posted by Thursday and are final 24 hours after they're posted." : ` Winners are final Tuesdays at ${localHour(12)}.`);
     })();
     renderAll();
     loadAds();
