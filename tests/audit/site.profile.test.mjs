@@ -105,3 +105,24 @@ test("the lookup box: the address is checked before use, the box is plain text, 
   assert.match(js, /history\.replaceState\(null, "", `\?a=\$\{a\}`\)/);
   assert.doesNotMatch(js, /innerHTML/);
 });
+
+// R4-91 L-1: ?a=<not an address> is ignored (falls back to "", i.e. my own profile); a real address is taken.
+function fromLinkWith(search) {
+  const src = read("web/me.js"), line = src.split("\n").find((l) => l.includes("const fromLink = "));
+  assert.ok(line, "fromLink is in me.js");
+  const P = { ADDR: /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/ };
+  return new Function("location", "URLSearchParams", "P", line + "\nreturn fromLink();")({ search }, URLSearchParams, P);
+}
+test("?a=notanaddress falls back to an empty string; a well-formed address is used", () => {
+  assert.equal(fromLinkWith("?a=notanaddress"), "");
+  assert.equal(fromLinkWith("?a="), "");
+  assert.equal(fromLinkWith(""), "");
+  assert.equal(fromLinkWith("?a=" + ME), ME);
+});
+
+test("someone else's profile says 'Share this profile' and 'Games this week'; yours says 'my' and 'Your'", () => {
+  const js = read("web/me.js");
+  assert.match(js, /mine \? "Share my profile" : "Share this profile"/);
+  assert.match(js, /mine \? "Your games this week" : "Games this week"/);
+  assert.match(read("web/me.html"), /id="me-games-h"/);
+});

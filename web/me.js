@@ -36,6 +36,8 @@
     $("me-sub").textContent = mine ? nameOf(s.address) : "A Knode Games player. Everything here is public on the Koinos chain.";
     $("me-connect").hidden = !!W.address || !mine;
     $("me-copy-addr").hidden = false; $("me-share").hidden = false;
+    $("me-share").textContent = mine ? "Share my profile" : "Share this profile";   // R4-91: someone else's profile is not "my" profile
+    $("me-games-h").textContent = mine ? "Your games this week" : "Games this week";
     $("me-level").hidden = false; $("me-games").hidden = false;
     $("me-lvl-n").textContent = String(s.level);
     $("me-lvl-t").textContent = `Level ${s.level}`;
@@ -91,7 +93,7 @@
   $("me-share").addEventListener("click", async () => {
     if (!shown) return;
     const url = link();
-    if (navigator.share) { try { await navigator.share({ title: "My Knode Games profile", url }); return; } catch { /* cancelled: fall back to copy */ } }
+    if (navigator.share) { try { await navigator.share({ title: asked() ? "A Knode Games profile" : "My Knode Games profile", url }); return; } catch { /* cancelled: fall back to copy */ } }
     copy(url, "Link copied. Anyone with it can see this profile.");
   });
   if (W && W.subscribe) W.subscribe(() => { if (!asked()) render(); });
