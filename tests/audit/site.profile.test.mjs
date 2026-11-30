@@ -48,6 +48,7 @@ test("levels step at 10, 50, 150, 400 and 1000 points and say how far the next i
   const K = boot({});
   assert.deepEqual([0, 9.9, 10, 49, 50, 150, 400, 999, 1000, 5000].map((p) => K.levelOf(p).level), [1, 1, 2, 2, 3, 4, 5, 5, 6, 6]);
   assert.equal(K.levelOf(8).toNext, 2);
+  assert.deepEqual([0, 10, 50, 150, 400, 1000, 99999].map((p) => K.levelOf(p).name), ["Rookie", "Scout", "Tracker", "Ranger", "Champion", "Legend", "Legend"], "D-976 names");
   assert.equal(K.levelOf(2000).next, null);
 });
 
