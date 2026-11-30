@@ -4,8 +4,10 @@
      window.dispatchEvent(new CustomEvent("kwallet:status", { detail: { phase, text } }))
      phase: "signing" (waiting for the wallet), "sent" (waiting for the block), "done", "failed".
      Repo Lens 4 (M-980): "done" says it's on the chain only when detail.inBlock === true, else "Sent. It can take a minute to
-     show."; a guest send (detail.guest === true, no wallet to confirm in) says "Sending…" instead of "Confirm in your wallet…".
-   Until wallet.js fires that event this file shows nothing. It touches no wallet code, reads and stores nothing, no HTML strings.
+     show."; a guest send (window.KWallet.kind === "guest", read only: no wallet to confirm in) says "Sending…" instead of
+     "Confirm in your wallet…" (Library M-997).
+   Until wallet.js fires that event this file shows nothing. It changes no wallet code (it only reads KWallet.kind), stores
+   nothing, no HTML strings.
    It shows only its own plain words for each phase, never the text the event carries (Hub, M-929). On phones it sits above the
    bottom menu (nav.tabbar, 66 px; Repo Lens 3/4, M-929).
    On "failed" it simply hides: the page's own message says what happened. */
@@ -47,13 +49,14 @@
     document.head.appendChild(css);
     document.body.appendChild(bar);
   }
+  function isGuest() { try { return !!(window.KWallet && window.KWallet.kind === "guest"); } catch (e) { return false; } }
   function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
   function hide() { stopTimer(); if (bar) bar.hidden = true; }
   function show(phase, d) {
     build();
     clearTimeout(hideT);
     bar.hidden = false;
-    textEl.textContent = phase === "signing" && d.guest === true ? WORDS.sending
+    textEl.textContent = phase === "signing" && isGuest() ? WORDS.sending
       : phase === "done" && d.inBlock !== true ? WORDS.unseen : WORDS[phase];
     if (phase === "signing") { stopTimer(); fill.style.width = "8%"; }
     else if (phase === "sent") {

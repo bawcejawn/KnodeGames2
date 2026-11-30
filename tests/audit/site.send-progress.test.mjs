@@ -66,14 +66,17 @@ test("Repo Lens 4 (M-980): \"on the chain\" only when inBlock is true; otherwise
   w.say("failed");
 });
 
-test("Repo Lens 4 (M-980): a guest send says \"Sending…\", a wallet send says \"Confirm in your wallet…\"", () => {
+test("Repo Lens 4 (M-980) + M-997: a guest send says \"Sending…\" (KWallet.kind is \"guest\"), a wallet send says \"Confirm in your wallet…\"", () => {
   const w = page(), d = w.document;
-  w.say("signing", "", { guest: true });
+  w.KWallet = { kind: "guest" };
+  w.say("signing");
   assert.equal(d.querySelector(".sp-text").textContent, "Sending…");
+  w.KWallet = { kind: "kondor" };
   w.say("signing");
   assert.equal(d.querySelector(".sp-text").textContent, "Confirm in your wallet…");
-  w.say("signing", "", { guest: "true" });
-  assert.equal(d.querySelector(".sp-text").textContent, "Confirm in your wallet…", "only a real true counts");
+  delete w.KWallet;
+  w.say("signing", "", { guest: true });
+  assert.equal(d.querySelector(".sp-text").textContent, "Confirm in your wallet…", "no wallet layer: wallet words; an event field can't fake a guest");
   w.say("failed");
 });
 
@@ -92,6 +95,7 @@ test("on phones the line sits above the bottom menu (nav.tabbar 66 px, shown at 
   assert.match(read("web/styles.css"), /@media \(max-width: 760px\) \{[^]*?\.tabbar \{ display: grid;/, "the tab bar's own breakpoint");
 });
 
-test("send-progress.js touches no wallet code, storage, network or HTML strings", () => {
-  assert.doesNotMatch(js, /KWallet|\.send\(|localStorage|sessionStorage|indexedDB|fetch\(|XMLHttpRequest|innerHTML|insertAdjacentHTML|eval\(/);
+test("send-progress.js changes no wallet code (reads KWallet.kind only), no storage, network or HTML strings", () => {
+  assert.deepEqual([...new Set(js.match(/KWallet\.\w+/g))], ["KWallet.kind"], "only KWallet.kind is read");
+  assert.doesNotMatch(js, /KWallet\.(send|connect|init|status)|KWallet\s*=|\.send\(|localStorage|sessionStorage|indexedDB|fetch\(|XMLHttpRequest|innerHTML|insertAdjacentHTML|eval\(/);
 });
