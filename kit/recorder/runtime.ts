@@ -91,6 +91,9 @@ export type RunOpts = {
   published?: Record<string, { dir: string; cfg: { game: number; genesis: number; weekMs?: number; sundayFunRound: boolean; inputsFile?: boolean } }>;
 };
 
+/** M-971: the kit runs every 30 minutes (:07 and :37); a rolling round's cancel email is sent by the run whose window
+ *  (the 30 minutes up to it) holds the round's cancel time. */
+export const CANCEL_ALERT_WINDOW_MS = 30 * 60000;
 export type RunResult = { week: number | null; state: string; alerts: Alerts; written: string[] };
 
 const HOUR = 3600000, MIN = 60000;
@@ -365,7 +368,10 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
         alerts.notes.push(`round ${id}: its schedule file was made (starts ${new Date(start).toISOString()})`);
       } catch (e) {
         if (!(isNotYet(e) || e instanceof Disagree || e instanceof OutOfBudget || e instanceof ReadFailed)) throw e;
-        alerts.errors.push(`round ${id}'s schedule file couldn't be made this run (${(e as Error).message}): without one by ${new Date(c.cancelAt(n)).toISOString()} the round is cancelled for everyone (D-344)`);
+        // M-828 / M-905 (Sun 29 Nov): "the ruler's data isn't there yet" is the designed wait and usually clears on a later
+        // run, so it is a warning (no email). A disagreement or a failed read stays an error. The owner is emailed when a
+        // round is actually cancelled (below, in the week's rounds).
+        (isNotYet(e) ? alerts.warnings : alerts.errors).push(`round ${id}'s schedule file couldn't be made this run (${(e as Error).message}): without one by ${new Date(c.cancelAt(n)).toISOString()} the round is cancelled for everyone (D-344)`);
         // R5-17: a window wider than one slot holds several starts. A later start's file is never made while an earlier
         // start whose window is still open has none: it would carry the queue without that start, and the earlier file,
         // made on a later run, would fork the queue. The later starts wait for the next run; once the earlier window
@@ -373,6 +379,18 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
         break;
       }
     }
+    // M-971 (Mon 30 Nov, Repo Lens 1 and 5): the owner hears about a cancel AT the cancel time (start − cancelAfterMin),
+    // whether or not the week is published live (liveWeek): one error line naming the rounds whose cancel time fell since
+    // the last run (one kit run every CANCEL_ALERT_WINDOW_MS, so each cancel is in exactly one run's window).
+    const late: string[] = [];
+    const D = c.start(0) - c.cancelAt(0);
+    for (let n = c.firstAtOrAfter(now - CANCEL_ALERT_WINDOW_MS + D + 1); c.cancelAt(n) <= now; n++) {
+      const id = rollingId(n);
+      if (prev.schedule(id) || scheduleBodies!.has(id)) continue;   // published, or made this run
+      if (cfg.firstWeek !== undefined && clock.weekOf(c.start(n)) < cfg.firstWeek) continue;
+      late.push(id);
+    }
+    if (late.length) alerts.errors.push(`${late.length} round(s) cancelled for everyone: no schedule file by the cancel time (D-344): ${late.join(", ")}`);
   }
 
   const w = o.live ? cw : cw - 1;
@@ -604,6 +622,7 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   // The published (pending) copy's rounds by id, by wallet address: a round that can't be re-read keeps them.
   // #G-69 G69-1: the final copy's too, so a round this run can't decide keeps its published result (below).
   const pubRounds = new Map<string, any[]>();
+  const newlyCancelled: string[] = [];
   if (pw) for (const r of pw.rounds) pubRounds.set(r[0], resolveRound(pw, r));
   let keptPublished = false;
   // #G-69 G69-1 (the Ruler chat): vhp-data only grows at its end, so data that ends before the published copy's is a
@@ -636,7 +655,8 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
     // Rolling rounds (D-344): no published schedule file by its cancel time = cancelled for everyone (void); the queue
     // is unchanged (the game reads only the schedules that exist). The publish check refuses a later schedule file.
     const cancelled = !!cfg.rolling && rollingCancelled(cfg, rollingNo(r.id)!, now, !!prev.schedule(r.id));
-    if (cancelled) { status = "v"; if (now >= r.resolvesAt && !pubRounds.get(r.id)) alerts.notes.push(`round ${r.id}: cancelled (no schedule file was published by its cancel time, D-344)`); }
+    // A cancelled round is recorded here; the owner's email went out at its cancel time (M-971, the schedule loop).
+    if (cancelled) { status = "v"; if (now >= r.resolvesAt && !pubRounds.get(r.id)) newlyCancelled.push(r.id); }
     else if (now >= r.resolvesAt) {
       try {
         const same = m.same ?? sameJson;
@@ -700,6 +720,8 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
       dispRows.set(r.id, new Map(rows.map(([a]) => [a, m.partCols!.row(pm.get(a) ?? null, st?.get(a) ?? null)])));
     }
   }
+  // The cancel email itself goes out at the cancel time (M-971, the schedule loop above); here only a note.
+  if (newlyCancelled.length) alerts.notes.push(`${newlyCancelled.length} round(s) recorded as cancelled (D-344): ${newlyCancelled.slice(0, 12).join(", ")}${newlyCancelled.length > 12 ? ", …" : ""}`);
   const body: any = { v: KIT_FILE_VERSION, game: cfg.game, week: w, start: span.start, end: span.end, min: ra.min, state: "pending", seen: { hash: "", at: 0 }, rounds: roundsOut, players };
   if (inputsHash) body.inputs = inputsHash;
   if (carry) { body.carry = stateList(carry); body.next = stateList(next as States<any>); }
