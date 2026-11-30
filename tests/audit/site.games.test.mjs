@@ -238,3 +238,13 @@ test("friendlyError (app.js, swap.js): a KOIN Vault wallet gets the real error t
 test("node-page.js: the element helper skips empty attributes", () => {
   assert.match(read("web/node-page.js"), /for \(const \[k, v\] of Object\.entries\(attrs\)\) \{ if \(v == null\) continue; e\.setAttribute\(k, v\); \}/);
 });
+
+// M-1024: Fantasy has a Results tab and a leaderboard entry (its board is games-data/fantasy/board.json, hundredths); Survivor's
+// line no longer says it is paid from Season 2 until its game-add is applied.
+test("games.json: Fantasy publishes its board; Survivor's line makes no payment promise", () => {
+  const g = JSON.parse(read("web/games.json")), by = Object.fromEntries((g.games || g).map((x) => [x.id, x]));
+  assert.equal(by.fantasy.results, true);
+  assert.equal(by.fantasy.board.data, "games-data/fantasy/board.json");
+  assert.equal(by.fantasy.board.scale, 100);
+  assert.doesNotMatch(by.survivor.line, /paid from Season 2/);
+});
