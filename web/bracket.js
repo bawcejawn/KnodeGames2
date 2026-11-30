@@ -234,7 +234,7 @@
     else if (s && !w.picks && now < BM.lockTime(view) && gameLive === false) lines.push(`${weekLabel(view)}: ${s.size}-producer bracket, seeded. Picks open as soon as the Bracket's Picks game is live on the chain (it isn't yet). Picks lock ${fullTime(BM.lockTime(view))}.`);
     else if (s && isOpen()) lines.push(`${weekLabel(view)}: ${s.size}-producer bracket. Picks lock ${dayTime(BM.lockTime(view))} (in ${dur(BM.lockTime(view) - now)}).`);
     else if (s && w.status === "final") lines.push(`${weekLabel(view)}: final.`);
-    else if (s && now >= BM.weekStart(view + 1) - BM.DAY) lines.push(`${weekLabel(view)}: in review (Sunday is review day: results are checked and paid from Monday).`);
+    else if (s && now >= BM.weekStart(view + 1) - BM.DAY) lines.push(`${weekLabel(view)}: in review. Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday).`);
     else if (s) { const r = currentRound(), d0 = BM.roundDay(view, 0, s.size); lines.push(`${weekLabel(view)}: locked. ${now < d0 ? `${BM.ROUND_NAMES[s.size][0]} starts ${dayName(d0)} 00:00 UTC.` : `${BM.ROUND_NAMES[s.size][r]} today (UTC).`}`); }
     $("week-line").textContent = lines.join(" ");
     $("week-tabs").replaceChildren(...[...weeks.keys()].sort((a, b) => b - a).filter((x) => weeks.get(x).seeding).map((x) =>
