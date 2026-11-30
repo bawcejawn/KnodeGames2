@@ -5,7 +5,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 
 const src = fs.readFileSync(`${process.env.APP || "."}/web/wallet.js`, "utf8");
-const a = src.indexOf("  let lastSend = null;"), b = src.indexOf("  /** M-903 W1: every send ends");
+const f0 = src.indexOf("  function failText(e)"), a = src.indexOf("  let lastSend = null;"), b = src.indexOf("  /** M-903 W1: every send ends");
 assert.ok(a > 0);
 const c = src.indexOf("  async function send(label", b), d = src.indexOf("  async function sendInner(");
 assert.ok(c > b && d > c);
@@ -16,10 +16,10 @@ function world({ nonces, kind = "kondor", sentId = null }) {
     W: { kind, address: "1Player", provider: { getNonce: async () => { log.reads++; const n = nonces[Math.min(i++, nonces.length - 1)]; if (n === "err") throw new Error("down"); return n; } } },
     progress: () => {}, sleep: async () => { log.slept++; },
     sendInner: async () => { log.sends++; return sentId; },
-    Date: { now: (() => { let t = 0; return () => (t += 1000); })() }, Number, Error,
+    String, JSON, Array, Date: { now: (() => { let t = 0; return () => (t += 1000); })() }, Number, Error,
   };
   vm.createContext(ctx);
-  vm.runInContext(src.slice(a, d) + "\nthis.send = send;", ctx);
+  vm.runInContext(src.slice(f0, d) + "\nthis.send = send;", ctx);
   return { log, send: (...x) => ctx.send(...x) };
 }
 
