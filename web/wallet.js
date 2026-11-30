@@ -569,9 +569,9 @@
   /** M-903 W1: one place for the progress line. The page's own status line (W.status) works as before, and every step is
    *  also announced as a window event "kwallet:status" with detail { phase, text }: phase is "signing" (asking the wallet or
    *  sending), "sent" (it is out, waiting for a block), "done" (in a block) or "failed". UI Hub shows the progress from it. */
-  function progress(phase, text) {
+  function progress(phase, text, extra) {
     if (phase !== "done" && phase !== "failed" && W.status) W.status(text);
-    try { window.dispatchEvent(new CustomEvent("kwallet:status", { detail: { phase, text: String(text || "") } })); } catch { /* no events here (a test) */ }
+    try { window.dispatchEvent(new CustomEvent("kwallet:status", { detail: { phase, text: String(text || ""), ...extra } })); } catch { /* no events here (a test) */ }
   }
 
   const MAINNET_CHAIN_ID = "EiBZK_GGVP0H_fXVAM3j6EAuz3-B-l3ejxRSewi7qIBfSA==";
@@ -614,7 +614,7 @@
       const base = own ? await nonceNow() : null;
       const id = await sendInner(label, ops, opts);
       lastSend = own && !id ? { address: W.address, base } : null;
-      progress("done", id ? "Done. It is in a block." : "Sent. It can take a minute to show.");
+      progress("done", id ? "Done. It is in a block." : "Sent. It can take a minute to show.", { inBlock: !!id });   // UI Hub #192 says "Done" only when inBlock
       return id;
     } catch (e) {
       progress("failed", failText(e));

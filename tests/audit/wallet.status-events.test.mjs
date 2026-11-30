@@ -15,8 +15,8 @@ test("startGuest is exported and returns the guest address or falls back to conn
 test("the page status line is only called from the one progress helper", () => {
   const calls = src.match(/W\.status\(/g) || [];
   assert.equal(calls.length, 1);
-  assert.match(src, /function progress\(phase, text\) \{\s*if \(phase !== "done" && phase !== "failed" && W\.status\) W\.status\(text\);/);
-  assert.match(src, /new CustomEvent\("kwallet:status", \{ detail: \{ phase, text: String\(text \|\| ""\) \} \}\)/);
+  assert.match(src, /function progress\(phase, text, extra\) \{\s*if \(phase !== "done" && phase !== "failed" && W\.status\) W\.status\(text\);/);
+  assert.match(src, /new CustomEvent\("kwallet:status", \{ detail: \{ phase, text: String\(text \|\| ""\), \.\.\.extra \} \}\)/);
 });
 
 test("all four phases are used, and every send ends in done or failed", () => {
@@ -58,4 +58,10 @@ test("R4-89 L-2: the nudge also shows when the block does not show in 90 s and w
   const tail = src.slice(i, i + 220);
   assert.match(tail, /catch \{ guestNudge\(\); return null; \}/);
   assert.match(tail, /\}\s*guestNudge\(\);\s*return null;/);
+});
+
+test("R4: the done event says whether the block was seen (inBlock), so the page can be honest", () => {
+  assert.match(src, /function progress\(phase, text, extra\)/);
+  assert.match(src, /detail: \{ phase, text: String\(text \|\| ""\), \.\.\.extra \}/);
+  assert.match(src, /progress\("done", id \? "Done\. It is in a block\." : "Sent\. It can take a minute to show\.", \{ inBlock: !!id \}\)/);
 });
