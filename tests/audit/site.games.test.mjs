@@ -45,14 +45,14 @@ test("games.js only reads and draws: no sending, no storage, no HTML from data; 
   assert.match(js, /\^\[a-z0-9-\]\+\\\.html/, "links limited to this site's pages");
 });
 
-test("games.html: no inline script or handler, pinned CDN scripts, and it reads only the race-data, names-data, stats-data and prize-settings branches besides the chain", () => {
+test("games.html: no inline script or handler, pinned CDN scripts, and it reads only the race-data, games-data, names-data, stats-data and prize-settings branches besides the chain", () => {
   const h = read("web/games.html");
   assert.doesNotMatch(h, /<script(?![^>]*\bsrc=)[^>]*>/, "no inline script");
   assert.doesNotMatch(h, /\son[a-z]+\s*=/i, "no inline handlers");
   for (const m of h.matchAll(/<script src="https:[^"]+"([^>]*)>/g)) assert.match(m[1], /integrity="sha384-/);
   const csp = h.match(/Content-Security-Policy" content="([^"]+)"/)[1];
   // KnodeGames2: the game-data branch host comes first (web/data-source.js, docs/DATA.md).
-  assert.match(csp, /connect-src 'self' https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/game-data\/ https:\/\/koinos\.armana\.io https:\/\/api\.koinos\.io https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/race-data\/ https:\/\/koinvault\.app https:\/\/us\.i\.posthog\.com https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/names-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/stats-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/prize-settings\/ https:\/\/data\.knodegames\.com\/ https:\/\/live\.knodegames\.com\/live\.json;/);
+  assert.match(csp, /connect-src 'self' https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/game-data\/ https:\/\/koinos\.armana\.io https:\/\/api\.koinos\.io https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/race-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/games-data\/ https:\/\/koinvault\.app https:\/\/us\.i\.posthog\.com https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/names-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/stats-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/prize-settings\/ https:\/\/data\.knodegames\.com\/ https:\/\/live\.knodegames\.com\/live\.json;/);
   assert.match(csp, /frame-src 'none'; object-src 'none'; base-uri 'self'/);
 });
 
@@ -84,10 +84,10 @@ test("every game card offers Free play; live cards carry a prize/practice label 
 // Combo chat, 15 Nov: Combo Card is on main as a preview (cards can be built and shared, not sent until practice play opens).
 test("Combo Card preview: linked from the home tile, the games list and the menus, marked Preview, never live", () => {
   const c = games.find((g) => g.id === "combo");
-  assert.equal(c.status, "preview"); assert.equal(c.href, "combo.html"); assert.equal(c.opens, "Practice from Wed 25 Nov");
-  assert.match(c.line, /Preview: build and share cards now; practice play from Wed 25 Nov, staking from Sun 6 Dec, 7 PM ET\.$/);
+  assert.equal(c.status, "preview"); assert.equal(c.href, "combo.html"); assert.equal(c.opens, "Practice play now");
+  assert.match(c.line, /Practice play now; staking from Sun 6 Dec, 7 PM ET\.$/);
   const h = read("web/index.html");
-  assert.match(h, /<a class="also-card gtile" href="combo\.html"( data-game="combo")?>[^]*?<b>Combo Card<\/b><p><span class="tile-tag">Preview<\/span>[^<]*Practice from Wed 25 Nov\./);
+  assert.match(h, /<a class="also-card gtile" href="combo\.html"( data-game="combo")?>[^]*?<b>Combo Card<\/b><p><span class="tile-tag">Preview<\/span>[^<]*Every pick must be right\. Practice play now\./);
   assert.doesNotMatch(h, /gtile soon" aria-disabled="true"><span aria-hidden="true">🎟️/);
   const nav = read("tools/site-nav.mjs");
   assert.equal((nav.match(/\["Combo Card · Preview", "combo\.html"/g) || []).length, 2, "Play group and Games menu");
@@ -181,10 +181,60 @@ test("the Leaderboards picker has Knode Games VS and More or Fewer, with their '
   assert.match(read("web/leaders.js"), /soon: typeof b\.soon === "string" && b\.soon\.length <= 100 \? b\.soon : "",/);
 });
 
+// Owner, 25 Nov 2026 (M-824/M-825/M-826): Daily Questions is paid and shares rewards exactly like every other staked game.
+// One shared payout section on the Rules view (Vault's Card 3 words, verbatim), nothing about "Daily Questions' part".
+test("Rules: one shared payout section for every game, Vault's exact Card 3 text, and no Questions-first payout wording", () => {
+  const home = read("web/index.html");
+  const card3 = "Each week the vault's block rewards go to the players. A flat 5% fee is taken first. Then the free prizes are paid: in each game with a free prize, 2 VHP to the best free player and 1 VHP to the second. The rest is split across the staked games by each game's share of the VHP staked that week. Inside each game, the top 30% of staked players with at least 1 point share that game's part: 40% by place and stake counted up to 10 VHP, 60% by place and full stake. The bot closes the week. Each game's results are posted by Thursday 00:00 UTC (Wednesday 7 PM ET) and are final 24 hours after they're posted. If a game has no staked winners, its part carries into that game's next week. The free prizes are still paid to its free players.";
+  assert.equal(home.split(card3).length - 1, 2, "the same paragraph in the shared section and in the Questions Good to know box");
+  assert.match(home, /<div class="rules-shared" id="rewards-all">[\s\S]*<h3>Play free, or stake VHP<\/h3>[\s\S]*<h3>Pick in any game<\/h3>[\s\S]*<h3>The week closes<\/h3>[\s\S]*<h3>Collect your reward<\/h3>/);
+  assert.match(home, /In games that pay a free prize, the 2 best free players each week win 2 VHP and 1 VHP/);
+  assert.match(home, /In a thin week the free prizes can be smaller\. An unused free prize goes back into next week's rewards\./);
+  for (const bad of [/Daily Questions' part/, /Daily Questions' share/, /works like every vault game/, /From Week 4 \(the week of 16 November\) Daily Questions/, /Reward split since the week of Monday 2 November/, /24 hours later/]) assert.doesNotMatch(home, bad, String(bad));
+  assert.doesNotMatch(read("web/app.js"), /Daily Questions' share/);
+  assert.doesNotMatch(read("web/stake.html"), /Daily Questions' own stake buttons/);
+  assert.doesNotMatch(read("web/start.html"), /Then answer the daily questions/);
+  assert.doesNotMatch(read("web/get.html"), /then answer each day's questions/);
+  // the Questions tab keeps its own scoring and links to the shared section
+  const q = home.slice(home.indexOf('id="rp-game"'), home.indexOf('id="rp-race"'));
+  assert.match(q, /48 questions|8 a day, 48 a week/); assert.match(q, /48 is the top score/); assert.match(q, /href="#rewards-all"/);
+  assert.match(q, /Rewards from weeks before 16 November are collected on this page/);
+  assert.ok(q.includes("To share this game's weekly rewards, answer at least 2 questions that week (a voided question doesn't count)."), "Vault's 2-question sentence, word for word");
+  for (const bad of [/\b(earn|earnings|returns?|APY|guaranteed|bet|odds)\b/i]) assert.doesNotMatch(card3, bad);
+});
+
 // M-831: Race's "Send my N picks" button was born disabled: its element helper wrote disabled="undefined" for an empty
 // attribute. The helper must skip empty attributes (as Block X's does), and the only empty attribute is that one.
 test("race.js: the element helper skips empty attributes, so the Send my picks button is not disabled", () => {
   const src = read("web/race.js");
   assert.match(src, /for \(const \[k, v\] of Object\.entries\(attrs\)\) \{ if \(v == null\) continue;/);
   assert.match(src, /disabled: sending \|\| undefined, onclick: sendDrafts/);
+});
+
+// M-843 item 2: a KOIN Vault send shows KOIN Vault's real error text, not the "free Mana may be used up" guess (which only
+// fits the Knode sponsor, and a KOIN Vault send never uses it).
+test("friendlyError (app.js, swap.js): a KOIN Vault wallet gets the real error text, before the Mana rewording", () => {
+  for (const f of ["web/app.js", "web/swap.js"]) {
+    const src = read(f);
+    const i = src.indexOf("function friendlyError(");
+    assert.ok(i > 0, f);
+    const body = src.slice(i, src.indexOf("\n  }\n", i));
+    const vault = body.indexOf('window.KWallet.kind === "vault") return `KOIN Vault says: ${text.slice(0, 240)}`;');
+    const mana = body.indexOf("not enough Mana.");
+    assert.ok(vault > 0 && mana > vault, `${f}: the KOIN Vault line comes first`);
+    // The shown text is the cleaned text (the quoted part when there is one) behind the "KOIN Vault says: " prefix.
+    const fn = new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}");
+    const fe = fn({ KWallet: { kind: "vault" } });
+    assert.equal(fe('x "needs 100 available mana for its maximum limit" y'), "KOIN Vault says: needs 100 available mana for its maximum limit");
+    assert.equal(fe("plain text"), "KOIN Vault says: plain text");
+    assert.ok(fe("a".repeat(500)).length <= "KOIN Vault says: ".length + 240);
+    const other = fn({ KWallet: { kind: "kondor" } });
+    assert.ok(!other("plain text").startsWith("KOIN Vault says"));
+  }
+});
+
+// M-836 (Repo Lens 4 follow-up to #166): the Producer page's element helper must also skip empty attributes, or a
+// disabled/hidden attribute passed as undefined would be written as the text "undefined" and switch the control off.
+test("node-page.js: the element helper skips empty attributes", () => {
+  assert.match(read("web/node-page.js"), /for \(const \[k, v\] of Object\.entries\(attrs\)\) \{ if \(v == null\) continue; e\.setAttribute\(k, v\); \}/);
 });

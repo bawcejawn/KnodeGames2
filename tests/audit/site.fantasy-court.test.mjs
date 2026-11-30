@@ -26,7 +26,7 @@ test("court look: wood, chalk and the paint; darker wood in the dark theme (both
   assert.match(css, /:root\[data-theme="dark"\] \.fx \{ --wood: #8A5A2F;/);
   assert.match(css, /@media \(prefers-color-scheme: dark\) \{ :root:not\(\[data-theme="light"\]\) \.fx \{ --wood: #8A5A2F;/);
   assert.doesNotMatch(css, /#2F6B4F|#2A6147/, "the old grass is gone");
-  assert.match(css, /\.fx-capt \{[^}]*background:/, "the gold Captain ×2 line sits on a dark chip (Repo Lens 4, L-1)");
+  assert.match(css, /\.fx-capt \{[^}]*background:/, "the gold \"Captain: double points\" line sits on a dark chip (Repo Lens 4, L-1)");
 });
 
 test("players wear sleeveless jerseys; the kit is still built node by node with the same parts", () => {
@@ -36,4 +36,12 @@ test("players wear sleeveless jerseys; the kit is still built node by node with 
   const k = js.slice(js.indexOf("function kit("), js.indexOf("const nameCell"));
   assert.doesNotMatch(k, /innerHTML/);
   assert.match(k, /class: "trim"/); assert.match(k, /class: "sleeve"/);
+});
+
+// D-957 (owner): plain points words, no multiplier sign. The captain's line says "double points"; scoring is unchanged.
+test("captain wording: 'Captain: double points', no multiplier sign anywhere in fantasy.js", () => {
+  assert.match(js, /el\("span", \{ class: "fx-capt", text: "Captain: double points" \}\)/);
+  assert.match(js, /text: i === 0 \? "double points" : "from the players list"/);
+  assert.match(js, /title: "Captain: double points", text: "C"/);
+  assert.doesNotMatch(js, /×\s*\d|\bx2\b/i);
 });

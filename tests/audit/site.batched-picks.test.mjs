@@ -29,7 +29,7 @@ function world({ sponsor = {}, own = 0n, wouldPay = "yes", low = false } = {}) {
   const ctx = {
     W: { kind: "kondor", address: PLAYER, provider, payer: "sponsor", sponsor: sp, status: (m) => log.status.push(m) },
     lib: { Transaction, utils }, window: { kondor: { getSigner: () => ({}) } }, JSON, Number, BigInt, Uint8Array, Promise, setTimeout, withTimeout: (p) => p,
-    ANSWER: 1, PICK,
+    ANSWER: 1, PICK, progress: (_phase, m) => log.status.push(m),
   };
   vm.createContext(ctx);
   vm.runInContext(wallet.slice(s0, s1) + "\nthis.sendKondor = sendKondor; this.sendBatch = sendBatch; this.rcFor = rcFor;", ctx);

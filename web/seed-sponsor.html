@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <!-- Only these sources may run scripts, load data or be framed. 'unsafe-eval' is needed by koilib (its protobuf
        encoder builds functions at run time); CDN scripts are pinned by their integrity hash. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinosblocks.com https://api.koinos.io https://koinvault.app https://us.i.posthog.com https://data.knodegames.com/ https://live.knodegames.com/live.json; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinosblocks.com https://api.koinos.io https://koinvault.app https://us.i.posthog.com https://data.knodegames.com/ https://live.knodegames.com/live.json; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Seed Sponsor · Support the Knode Games seed</title>
@@ -166,7 +166,7 @@
       <section class="card ss-kind keep" aria-labelledby="ss-keep-h">
         <span class="ss-tag">Still yours</span>
         <h2 id="ss-keep-h">Support (withdraw any time)</h2>
-        <p class="ss-plain">Only you can withdraw your support: any amount, any time. Under the vault's rules, no other wallet can move it, not even the platform owner's.</p>
+        <p class="ss-plain">Only you can withdraw your support: any amount up to what you put in, any time. Under the vault's rules, no other wallet can move it, not even the platform owner's. Any change to the vault's rules is announced at least 48 hours before it takes effect.</p>
         <ul>
           <li>Your VHP sits in the Seed for as long as you want.</li>
           <li><b>Withdraw any time</b>, all of it or part of it.</li>
@@ -217,7 +217,7 @@
 
     <section class="card ss-warn" aria-labelledby="ss-warn-h">
       <h2 id="ss-warn-h">Important: use the button, nothing else</h2>
-      <p>Give VHP to the Seed only through the button on this page. <b>Never send VHP straight to the vault address.</b> VHP sent that way is not recorded as a gift or as support: it is treated as part of the week's prize pool and cannot be given back.</p>
+      <p>Give VHP to the Seed only through the button on this page. <b>Never send VHP or KOIN straight to the vault address.</b> Tokens sent that way are not recorded as a gift or as support: they are counted as that week's block rewards (the 5% fee is taken, the rest is paid out to players) and can't be given back.</p>
     </section>
 
     <section class="card" aria-labelledby="ss-how-h">
@@ -300,6 +300,7 @@
   <script src="wallet.js"></script>
   <script src="header-wallet.js"></script>
   <script src="nav.js"></script>
+  <script src="send-progress.js"></script>
   <script src="js/lib/config.js"></script>
   <script src="names.js"></script>
   <script src="seed-sponsor-math.js"></script>

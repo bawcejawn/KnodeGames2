@@ -44,6 +44,9 @@ async function run({ now, files, ids = [] }) {
   win.window = win;
   vm.runInContext(read("web/results.js"), ctx);
   for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5));
+  // Speed (M-906): the page opens on the 6-hour races; the other lengths' files load when their tab is opened. Tap "All".
+  const allTab = (function find(e) { if (!e || !e.kids) return null; if (e.tag === "button" && e._text === "All") return e; for (const k of e.kids) { const f = find(k); if (f) return f; } return null; })(gPart);
+  if (allTab && allTab.listeners.click) { allTab.listeners.click(); for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5)); }
   return { text: gPart.textContent, asked, nodes };
 }
 
@@ -105,6 +108,9 @@ async function runSrc(src, { now, files, ids = [] }) {
   const ctx = vm.createContext({ window: win, document: { getElementById: (i) => nodes.get(i) || null, createElement: fakeEl, querySelectorAll: () => [] }, location: { hash: "#results/race" }, fetch, Date: FD, console, setTimeout, Promise });
   win.window = win; vm.runInContext(src, ctx);
   for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5));
+  // Speed (M-906): the page opens on the 6-hour races; the other lengths' files load when their tab is opened. Tap "All".
+  const allTab = (function find(e) { if (!e || !e.kids) return null; if (e.tag === "button" && e._text === "All") return e; for (const k of e.kids) { const f = find(k); if (f) return f; } return null; })(gPart);
+  if (allTab && allTab.listeners.click) { allTab.listeners.click(); for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5)); }
   return { text: gPart.textContent, asked, nodes };
 }
 

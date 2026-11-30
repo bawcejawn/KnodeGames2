@@ -288,14 +288,14 @@ function start() {
     $("fx-slots").replaceChildren(...Array.from({ length: F.TEAM }, (_, i) => {
       const a = draft[i];
       if (!a) return el("div", { class: `fx-slot p${i}` }, el("button", { type: "button", class: "fx-open", disabled: l ? null : "", onclick: pickFromList },
-        el("span", { class: "fx-kit ghost", "aria-hidden": "true", text: "+" }), el("span", { class: "who", text: i === 0 ? "Add your captain" : "Add a producer" }), el("span", { class: "meta", text: i === 0 ? "scores ×2" : "from the players list" })));
+        el("span", { class: "fx-kit ghost", "aria-hidden": "true", text: "+" }), el("span", { class: "who", text: i === 0 ? "Add your captain" : "Add a producer" }), el("span", { class: "meta", text: i === 0 ? "double points" : "from the players list" })));
       const f = formOfA(l, a);
       const slot = el("div", { class: `fx-slot p${i} filled` + (i === 0 ? " cap" : "") },
-        el("span", { class: "fx-kitwrap" }, kit(a), i === 0 ? el("span", { class: "fx-band", title: "Captain: scores double", text: "C" }) : null),
+        el("span", { class: "fx-kitwrap" }, kit(a), i === 0 ? el("span", { class: "fx-band", title: "Captain: double points", text: "C" }) : null),
         el("span", { class: "who", text: nameOf(a) }),
         el("span", { class: "meta" }, el("b", { text: price.has(a) ? String(price.get(a)) : "–" }), ` cost · form ${fmt(pts(f), 0)}`),
         el("span", { class: "acts" },
-          i === 0 ? el("span", { class: "fx-capt", text: "Captain ×2" }) : el("button", { type: "button", "aria-label": `Make ${nameOf(a)} captain`, onclick: () => captain(a) }, "Make C"),
+          i === 0 ? el("span", { class: "fx-capt", text: "Captain: double points" }) : el("button", { type: "button", "aria-label": `Make ${nameOf(a)} captain`, onclick: () => captain(a) }, "Make C"),
           el("button", { type: "button", class: "x", "aria-label": `Remove ${nameOf(a)}`, onclick: () => remove(a) }, "✕")));
       slot.style.setProperty("--c", colorOf(a));
       return slot;
