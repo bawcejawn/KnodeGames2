@@ -81,29 +81,31 @@ test("every game card offers Free play; live cards carry a prize/practice label 
   assert.match(read("web/games.html"), /<script src="weeks\.js"><\/script>\s*<script src="games\.js">/);
 });
 
-// Combo chat, 15 Nov: Combo Card is on main as a preview (cards can be built and shared, not sent until Mon 7 Dec).
+// Combo chat, 15 Nov: Combo Card is on main as a preview (cards can be built and shared, not sent until practice play opens).
 test("Combo Card preview: linked from the home tile, the games list and the menus, marked Preview, never live", () => {
   const c = games.find((g) => g.id === "combo");
-  assert.equal(c.status, "preview"); assert.equal(c.href, "combo.html"); assert.equal(c.opens, "Opens Mon 7 Dec");
-  assert.match(c.line, /Preview: build and share cards now; sending opens Mon 7 Dec\.$/);
+  assert.equal(c.status, "preview"); assert.equal(c.href, "combo.html"); assert.equal(c.opens, "Practice play now");
+  assert.match(c.line, /Practice play now; staking from Sun 6 Dec, 7 PM ET\.$/);
   const h = read("web/index.html");
-  assert.match(h, /<a class="also-card gtile" href="combo\.html"( data-game="combo")?>[^]*?<b>Combo Card<\/b><p><span class="tile-tag">Preview<\/span>[^<]*Opens Mon 7 Dec\./);
+  assert.match(h, /<a class="also-card gtile" href="combo\.html"( data-game="combo")?>[^]*?<b>Combo Card<\/b><p><span class="tile-tag">Preview<\/span>[^<]*Every pick must be right\. Practice play now\./);
   assert.doesNotMatch(h, /gtile soon" aria-disabled="true"><span aria-hidden="true">🎟️/);
   const nav = read("tools/site-nav.mjs");
   assert.equal((nav.match(/\["Combo Card · Preview", "combo\.html"/g) || []).length, 2, "Play group and Games menu");
   const js = read("web/games.js");
   assert.match(js, /preview \? el\("span", \{ class: "pill preview", text: g\.opens \? `Preview · \$\{g\.opens\}` : "Preview" \}\)/);
-  assert.match(js, /\$\("g-soon"\)\.replaceChildren\(\.\.\.games\.filter\(\(g\) => g\.status === "preview"\)\.map\(card\)/);
-  // live-only parts never see it: status, stake, prize, boards, results, Golf's course
-  for (const re of [/const free = games\.filter\(\(g\) => g\.status === "live"/, /const boards = games\.filter\(\(g\) => g\.status === "live"/, /if \(!K \|\| !id \|\| g\.status !== "live"\) return null;/]) assert.match(js, re);
+  // PR B: the preview card sits at the end of the one list, with a "Take a look" button
+  assert.match(js, /\.\.\.gameList\.filter\(\(g\) => g\.status === "preview"\)/);
+  assert.match(js, /g\.status === "preview" \? "Take a look"/);
+  // live-only parts never see it: pick status, prize tag, stake button
+  for (const re of [/live \? el\("span", \{ class: "g-st" \}\) : null/, /live \? el\("span", \{ class: "pill prize"/, /VAULT_IDS\[g\.id\] && g\.status === "live"/, /if \(!K \|\| !id \|\| g\.status !== "live"\) return null;/]) assert.match(js, re);
 });
 
-test("free-prize label says plainly who wins and is readable (light text on the dark green pill; owner, 15 Nov)", () => {
+test("Free prizes tag: shown exactly when the owner's switch is ON for this week; no amount on the card (D-794, PR B)", () => {
   const js = read("web/games.js"), html = read("web/games.html");
-  assert.ok(js.includes('"Free board: 1st wins 2 VHP, 2nd wins 1 VHP"'));
-  assert.ok(js.includes('"No free prizes this week"'));
-  assert.ok(!js.includes("2 + 1 VHP"), "the old shorthand is gone");
-  assert.match(html, /\.pill\.prize-on \{ background: var\(--mint\); color: var\(--paper\); \}/);
+  assert.match(js, /b\.hidden = !\(g && prizeState\(g, now\) === "on"\)/, "drawn only when ON");
+  assert.match(js, /text: "Free prizes", hidden: ""/, "hidden until the switch file says ON");
+  assert.doesNotMatch(js, /VHP/, "no prize amount on the cards");
+  assert.match(html, /\.pill\.prize \{ background: var\(--mint\); color: var\(--paper\); \}/);
 });
 
 test("Block X search description: the Block X chat's line (15 Nov), no stale block count or multiplier", () => {
@@ -159,4 +161,80 @@ test("the All games \"Staked\" tag follows the vault's list_games, the same list
   assert.doesNotMatch(page + panel, /VHP per 100/, "no per-100 wording on the stake pages");
   // games.json's kinds still drive the Rules text
   assert.ok(games.every((g) => Array.isArray(g.kinds)));
+});
+
+test("Leaderboards and Results: the game chips wrap to rows (hub-ui.css), and the picker keeps one button per game with the game's name", () => {
+  const css = read("web/hub-ui.css");
+  assert.match(css, /\.lb-games \{ flex-wrap: wrap; overflow: visible; row-gap: 8px; \}/);
+  assert.match(css, /\.lb-games button \{ flex: 0 1 auto; max-width: 100%; min-height: 44px; white-space: normal; text-align: center; \}/);
+  const home = read("web/index.html");
+  assert.match(home, /class="lb-games" role="group" aria-label="Game" id="lb-games"/);
+  assert.match(home, /class="lb-games res-games" role="group" aria-label="Game" id="res-games"/);
+});
+
+test("the Leaderboards picker has Knode Games VS and More or Fewer, with their 'soon' lines until data exists", () => {
+  const vs = games.find((g) => g.id === "vs"), ou = games.find((g) => g.id === "overunder");
+  assert.equal(vs.board.data, "games-data/vs/board.json");
+  assert.equal(vs.board.soon, "Producer lists from Mon 30 Nov (picks open Fri 27, 7 PM ET).");
+  assert.equal(ou.board.soon, "First results Mon 30 Nov.");
+  assert.match(read("web/leaders.js"), /cfg\.soon \|\| "Couldn't load this leaderboard/);
+  assert.match(read("web/leaders.js"), /soon: typeof b\.soon === "string" && b\.soon\.length <= 100 \? b\.soon : "",/);
+});
+
+// Owner, 25 Nov 2026 (M-824/M-825/M-826): Daily Questions is paid and shares rewards exactly like every other staked game.
+// One shared payout section on the Rules view (Vault's Card 3 words, verbatim), nothing about "Daily Questions' part".
+test("Rules: one shared payout section for every game, Vault's exact Card 3 text, and no Questions-first payout wording", () => {
+  const home = read("web/index.html");
+  const card3 = "Each week the vault's block rewards go to the players. A flat 5% fee is taken first. Then the free prizes are paid: in each game with a free prize, 2 VHP to the best free player and 1 VHP to the second. The rest is split across the staked games by each game's share of the VHP staked that week. Inside each game, the top 30% of staked players with at least 1 point share that game's part: 40% by place and stake counted up to 10 VHP, 60% by place and full stake. The bot closes the week. Each game's results are posted by Thursday 00:00 UTC (Wednesday 7 PM ET) and are final 24 hours after they're posted. If a game has no staked winners, its part carries into that game's next week. The free prizes are still paid to its free players.";
+  assert.equal(home.split(card3).length - 1, 2, "the same paragraph in the shared section and in the Questions Good to know box");
+  assert.match(home, /<div class="rules-shared" id="rewards-all">[\s\S]*<h3>Play free, or stake VHP<\/h3>[\s\S]*<h3>Pick in any game<\/h3>[\s\S]*<h3>The week closes<\/h3>[\s\S]*<h3>Collect your reward<\/h3>/);
+  assert.match(home, /In games that pay a free prize, the 2 best free players each week win 2 VHP and 1 VHP/);
+  assert.match(home, /In a thin week the free prizes can be smaller\. An unused free prize goes back into next week's rewards\./);
+  for (const bad of [/Daily Questions' part/, /Daily Questions' share/, /works like every vault game/, /From Week 4 \(the week of 16 November\) Daily Questions/, /Reward split since the week of Monday 2 November/, /24 hours later/]) assert.doesNotMatch(home, bad, String(bad));
+  assert.doesNotMatch(read("web/app.js"), /Daily Questions' share/);
+  assert.doesNotMatch(read("web/stake.html"), /Daily Questions' own stake buttons/);
+  assert.doesNotMatch(read("web/start.html"), /Then answer the daily questions/);
+  assert.doesNotMatch(read("web/get.html"), /then answer each day's questions/);
+  // the Questions tab keeps its own scoring and links to the shared section
+  const q = home.slice(home.indexOf('id="rp-game"'), home.indexOf('id="rp-race"'));
+  assert.match(q, /48 questions|8 a day, 48 a week/); assert.match(q, /48 is the top score/); assert.match(q, /href="#rewards-all"/);
+  assert.match(q, /Rewards from weeks before 16 November are collected on this page/);
+  assert.ok(q.includes("To share this game's weekly rewards, answer at least 2 questions that week (a voided question doesn't count)."), "Vault's 2-question sentence, word for word");
+  for (const bad of [/\b(earn|earnings|returns?|APY|guaranteed|bet|odds)\b/i]) assert.doesNotMatch(card3, bad);
+});
+
+// M-831: Race's "Send my N picks" button was born disabled: its element helper wrote disabled="undefined" for an empty
+// attribute. The helper must skip empty attributes (as Block X's does), and the only empty attribute is that one.
+test("race.js: the element helper skips empty attributes, so the Send my picks button is not disabled", () => {
+  const src = read("web/race.js");
+  assert.match(src, /for \(const \[k, v\] of Object\.entries\(attrs\)\) \{ if \(v == null\) continue;/);
+  assert.match(src, /disabled: sending \|\| undefined, onclick: sendDrafts/);
+});
+
+// M-843 item 2: a KOIN Vault send shows KOIN Vault's real error text, not the "free Mana may be used up" guess (which only
+// fits the Knode sponsor, and a KOIN Vault send never uses it).
+test("friendlyError (app.js, swap.js): a KOIN Vault wallet gets the real error text, before the Mana rewording", () => {
+  for (const f of ["web/app.js", "web/swap.js"]) {
+    const src = read(f);
+    const i = src.indexOf("function friendlyError(");
+    assert.ok(i > 0, f);
+    const body = src.slice(i, src.indexOf("\n  }\n", i));
+    const vault = body.indexOf('window.KWallet.kind === "vault") return `KOIN Vault says: ${text.slice(0, 240)}`;');
+    const mana = body.indexOf("not enough Mana.");
+    assert.ok(vault > 0 && mana > vault, `${f}: the KOIN Vault line comes first`);
+    // The shown text is the cleaned text (the quoted part when there is one) behind the "KOIN Vault says: " prefix.
+    const fn = new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}");
+    const fe = fn({ KWallet: { kind: "vault" } });
+    assert.equal(fe('x "needs 100 available mana for its maximum limit" y'), "KOIN Vault says: needs 100 available mana for its maximum limit");
+    assert.equal(fe("plain text"), "KOIN Vault says: plain text");
+    assert.ok(fe("a".repeat(500)).length <= "KOIN Vault says: ".length + 240);
+    const other = fn({ KWallet: { kind: "kondor" } });
+    assert.ok(!other("plain text").startsWith("KOIN Vault says"));
+  }
+});
+
+// M-836 (Repo Lens 4 follow-up to #166): the Producer page's element helper must also skip empty attributes, or a
+// disabled/hidden attribute passed as undefined would be written as the text "undefined" and switch the control off.
+test("node-page.js: the element helper skips empty attributes", () => {
+  assert.match(read("web/node-page.js"), /for \(const \[k, v\] of Object\.entries\(attrs\)\) \{ if \(v == null\) continue; e\.setAttribute\(k, v\); \}/);
 });

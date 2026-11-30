@@ -258,3 +258,87 @@ test("G68 / CI (#G-66 lesson): unsetting BRACKET_RULER_FROM_WEEK during a live o
   assert.ok(held.includes(`bracket/W00${W}.json`) && held.includes("!alert"), JSON.stringify(held));
   assert.match(out, /the ruler switch moved from 3 to unset: week 3 has started/);
 });
+
+test("M-894 (Sun 29 Nov): the next week's new file, made before that week starts, is published although the ruler switch is on", async () => {
+  const field = fieldOf(17), dir = tmp();
+  const o = { raceDir: raceDir(field), picksContract: addr(60), nodeOf: nodeOf(signerFn(field)), picksOf: picksOf([{ player: P(1), number: 5, time: 1 }]), dayCardOf: realCards, rulerFrom: String(W) };
+  await quiet(() => run({ p: "main", check: "check", prev: dir, out: dir, head: headAt(B.seedTime(W) + H), ...o }));
+  await runUntil(B.seedTime(W + 1) - H, o, dir, 60);
+  const pub = tmp(); fs.cpSync(dir, pub, { recursive: true });            // published: week W ruled, no next-week file yet
+  const next = `W${String(W + 1).padStart(3, "0")}.json`;
+  assert.ok(!fs.existsSync(path.join(pub, next)), "setup: no next-week file yet");
+  // the hourly loop as in production: record, check against what is published, publish when nothing is held
+  const outs = [];
+  for (let k = 0; k < 6; k++) {
+    const t = B.seedTime(W + 1) + k * H;
+    assert.ok(t + H < B.weekStart(W + 1), "setup: before week W+1 starts");
+    await quiet(() => run({ p: "main", check: "check", prev: pub, out: dir, head: headAt(t), ...o }));
+    const hf = path.join(tmp(), "held"); fs.writeFileSync(hf, "");
+    const out = checkRun(dir, { pub, now: t + H / 2, ruler: String(W), held: hf, tl: rulerTL().file }); outs.push(out);
+    const held = fs.readFileSync(hf, "utf8").split("\n").filter((h) => h.startsWith("bracket/"));
+    if (!held.length) { fs.rmSync(pub, { recursive: true, force: true }); fs.cpSync(dir, pub, { recursive: true }); }
+  }
+  assert.ok(!outs.some((x) => /the ruler switch moved/.test(x)), outs.find((x) => /the ruler switch moved/.test(x)));
+  assert.ok(fs.existsSync(path.join(pub, next)), "the next week's file got published:\n" + outs.at(-1));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(pub, next), "utf8")).rulerFrom, W, "it carries the owner's switch");
+});
+
+// M-898 (Bracket): the same, after week W+1 has started. Failed on #176 @ 60dc83a; passes with "old is not None".
+test("M-898 probe: AFTER week W+1 starts, the never-published next week's new file, made before that week starts, is published although the ruler switch is on", async () => {
+  const field = fieldOf(17), dir = tmp();
+  const o = { raceDir: raceDir(field), picksContract: addr(60), nodeOf: nodeOf(signerFn(field)), picksOf: picksOf([{ player: P(1), number: 5, time: 1 }]), dayCardOf: realCards, rulerFrom: String(W) };
+  await quiet(() => run({ p: "main", check: "check", prev: dir, out: dir, head: headAt(B.seedTime(W) + H), ...o }));
+  await runUntil(B.seedTime(W + 1) - H, o, dir, 60);
+  const pub = tmp(); fs.cpSync(dir, pub, { recursive: true });            // published: week W ruled, no next-week file yet
+  const next = `W${String(W + 1).padStart(3, "0")}.json`;
+  assert.ok(!fs.existsSync(path.join(pub, next)), "setup: no next-week file yet");
+  // the hourly loop as in production: record, check against what is published, publish when nothing is held
+  const outs = [];
+  for (let k = 0; k < 6; k++) {
+    const t = B.weekStart(W + 1) + k * H;   // week W+1 has started (Sun 7 PM ET), its file still never published
+    await quiet(() => run({ p: "main", check: "check", prev: pub, out: dir, head: headAt(t), ...o }));
+    const hf = path.join(tmp(), "held"); fs.writeFileSync(hf, "");
+    const out = checkRun(dir, { pub, now: t + H / 2, ruler: String(W), held: hf, tl: rulerTL().file }); outs.push(out);
+    const held = fs.readFileSync(hf, "utf8").split("\n").filter((h) => h.startsWith("bracket/"));
+    if (!held.length) { fs.rmSync(pub, { recursive: true, force: true }); fs.cpSync(dir, pub, { recursive: true }); }
+  }
+  assert.ok(!outs.some((x) => /the ruler switch moved/.test(x)), outs.find((x) => /the ruler switch moved/.test(x)));
+  assert.ok(fs.existsSync(path.join(pub, next)), "the next week's file got published:\n" + outs.at(-1));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(pub, next), "utf8")).rulerFrom, W, "it carries the owner's switch");
+});
+
+test("M-933: the running week never published 2 h after it started → a loud alert naming the game and week; before 2 h or once published, none", async () => {
+  const field = fieldOf(17), dir = tmp();
+  const o = { raceDir: raceDir(field), picksContract: addr(60), nodeOf: nodeOf(signerFn(field)), picksOf: picksOf([{ player: P(1), number: 5, time: 1 }]), dayCardOf: realCards, rulerFrom: String(W) };
+  await quiet(() => run({ p: "main", check: "check", prev: dir, out: dir, head: headAt(B.seedTime(W) + H), ...o }));
+  await runUntil(B.seedTime(W + 1) - H, o, dir, 60);
+  const pub = tmp(); fs.cpSync(dir, pub, { recursive: true });            // published: week W, never week W+1
+  const next = `W${String(W + 1).padStart(3, "0")}.json`;
+  assert.ok(!fs.existsSync(path.join(pub, next)), "setup: week W+1 never published");
+  const msg = new RegExp(`::error::Producer Bracket: week ${W + 1} started 3 h ago and has never been published \\(no ${next.replace(".", "\\.")} in games-data\\)`);
+  const late = (() => { try { return checkRun(dir, { pub, now: B.weekStart(W + 1) + 3 * H, ruler: String(W), tl: rulerTL().file }); } catch (e) { return String(e.stdout || ""); } })();
+  assert.match(late, msg);
+  assert.ok(heldOf(dir, { pub, now: B.weekStart(W + 1) + 3 * H, ruler: String(W), tl: rulerTL().file }).includes("!alert"), "it emails (an alert)");
+  const early = (() => { try { return checkRun(dir, { pub, now: B.weekStart(W + 1) + H, ruler: String(W), tl: rulerTL().file }); } catch (e) { return String(e.stdout || ""); } })();
+  assert.doesNotMatch(early, /has never been published/, "within 2 h: quiet");
+  fs.writeFileSync(path.join(pub, next), fs.readFileSync(path.join(pub, `W${String(W).padStart(3, "0")}.json`)));   // any published copy
+  const done = (() => { try { return checkRun(dir, { pub, now: B.weekStart(W + 1) + 3 * H, ruler: String(W), tl: rulerTL().file }); } catch (e) { return String(e.stdout || ""); } })();
+  assert.doesNotMatch(done, /has never been published/, "published: quiet");
+});
+
+test("M-962: next week seeded but not published more than 2 h later → an earlier alert with the hours left before it turns void; quiet within 2 h, once published, or after the week starts", async () => {
+  const field = fieldOf(17), dir = tmp();
+  const o = { raceDir: raceDir(field), picksContract: addr(60), nodeOf: nodeOf(signerFn(field)), picksOf: picksOf([{ player: P(1), number: 5, time: 1 }]), dayCardOf: realCards, rulerFrom: String(W) };
+  await quiet(() => run({ p: "main", check: "check", prev: dir, out: dir, head: headAt(B.seedTime(W) + H), ...o }));
+  await runUntil(B.seedTime(W + 1) - H, o, dir, 60);
+  const pub = tmp(); fs.cpSync(dir, pub, { recursive: true });            // published: week W (the running week); W+1 never
+  const next = `W${String(W + 1).padStart(3, "0")}.json`;
+  const out = (now) => { try { return checkRun(dir, { pub, now, ruler: String(W), tl: rulerTL().file }); } catch (e) { return String(e.stdout || ""); } };
+  assert.equal(B.seedTime(W + 1), B.weekStart(W + 1) - 24 * H, "seeding is 24 h before the week starts");
+  const at = B.seedTime(W + 1) + 5 * H;
+  assert.match(out(at), new RegExp(`::error::Producer Bracket: week ${W + 1} was seeded 5 h ago and still isn't published \\(no ${next.replace(".", "\\.")} in games-data\\): players can't see or pick it, and it turns void at its start, Monday 00:00 UTC, in 19 h`));
+  assert.ok(heldOf(dir, { pub, now: at, ruler: String(W), tl: rulerTL().file }).includes("!alert"), "it emails (an alert)");
+  assert.doesNotMatch(out(B.seedTime(W + 1) + H), /still isn't published/, "within 2 h of the seeding: quiet");
+  fs.writeFileSync(path.join(pub, next), fs.readFileSync(path.join(pub, `W${String(W).padStart(3, "0")}.json`)));   // any published copy
+  assert.doesNotMatch(out(at), /still isn't published/, "published: quiet");
+});

@@ -138,11 +138,11 @@
       if (!l || !CODES.includes(l.code) || !Number.isSafeInteger(l.round) || l.round < 1) return "Unknown leg.";
       if (!isAddr(l.producer)) return "A leg names an invalid producer.";
       const k = slotKey(l);
-      if (seen.has(k)) return isRace(l.code) ? `Only one ${NAMES[l.code]} leg per race.` : "Only one leg per block.";
+      if (seen.has(k)) return isRace(l.code) ? "Only one pick of each kind per race." : "Only one pick per block.";
       seen.add(k);
       if (producers.has(l.producer)) return "A producer can be in only one leg per card.";
       producers.add(l.producer);
-      if (!legOpen(l, head)) return `${NAMES[l.code]} leg is locked or not open yet.`;
+      if (!legOpen(l, head)) return "A pick is locked or not open yet.";
     }
     return null;
   }

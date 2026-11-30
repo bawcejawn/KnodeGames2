@@ -68,7 +68,9 @@
   // ───────────────── Producer Race ─────────────────
   const race = {
     weeks: null, files: new Map(), ruler: new Map(), rulerFrom: null, rulerFailed: new Set(), rtried: new Set(), week: null, day: null, mine: false, q: "",
-    tfiles: new Map(), truler: new Map(), tfailed: new Set(), ttried: new Set(), type: null,
+    // type: the race length shown. 0 = the 6-hour races (the default: only W and R are needed), 1 to 4 = one length,
+    // null = "All". Speed (M-906): a length's files are asked for only when it is opened (need()).
+    tfiles: new Map(), truler: new Map(), tfailed: new Set(), ttried: new Set(), trtried: new Set(), tprom: new Map(), pending: new Set(), type: 0,
     async open(box) {
       this.box = box;
       if (!this.weeks) {
@@ -81,40 +83,66 @@
       if (!this.weeks.length) { box.replaceChildren(el("div", { class: "empty", text: "No races recorded yet." })); return; }
       if (this.week == null || !this.weeks.includes(this.week)) this.week = this.weeks[0];
       await this.load(this.week);
+      this.need(this.week, this.type);   // the shown length's files, if it isn't the 6-hour races; then the first draw
       this.draw();
     },
+    /** The week's 6-hour races and their Ruler file (W and R). Other lengths load only when opened (need()). */
     async load(w) {
-      if (this.files.has(w) && this.rtried.has(w)) { await this.loadTyped(w); return; }
-      if (!this.files.has(w)) try {
-        const f = await fetchJson(RAW + `race-data/W${String(w).padStart(3, "0")}.json`);
+      if (this.files.has(w) && this.rtried.has(w)) return;
+      // The two files are asked for at once (Speed PR 3: one wait on a slow phone, not two); handled as before.
+      const wp = this.files.has(w) ? null : fetchJson(RAW + `race-data/W${String(w).padStart(3, "0")}.json`);
+      const rp = fetchJson(RAW + `race-data/R${String(w).padStart(3, "0")}.json`);
+      rp.catch(() => {}); if (wp) wp.catch(() => {});   // each is awaited and handled below; this only stops an early "unhandled" warning
+      if (wp) try {
+        const f = await wp;
         if (f && f.v === 1 && f.week === w && Array.isArray(f.races)) this.files.set(w, f);
       } catch { /* drawn as "couldn't load" */ }
       this.rtried.add(w);
       // The VHP ruler's cards for this week (R<week>.json), for the Void marks. Missing or off = no marks, never an error.
       try {
-        const j = await fetchJson(RAW + `race-data/R${String(w).padStart(3, "0")}.json`);
+        const j = await rp;
         if (j && j.v === 1 && j.week === w && Array.isArray(j.races)) { this.rulerFailed.delete(w); if (Number.isInteger(j.rulerFrom)) this.rulerFrom = j.rulerFrom; if (j.mode !== "off") this.ruler.set(w, j); }
       } catch (e) { if (String(e && e.message) !== "404") { this.rulerFailed.add(w); this.rtried.delete(w); } /* 404: no ruler file this week */ }
-      await this.loadTyped(w);
     },
-    /** The typed races of an ON week: T<www>.json (the races and picks) and R<www>-<t>.json (the Ruler's places, t = 1 to 4). Nothing before the types' week. */
-    async loadTyped(w) {
-      if (!typesOnFor(w) || this.ttried.has(w)) return;
-      this.ttried.add(w);
+    /** Speed (M-906): the files a race length needs, asked for only when that length is opened. The 6-hour races need
+     *  W and R (loaded first) plus T (the typed races, shared by every length, ~60 KB on the wire) after the first draw,
+     *  so the length tabs show when the week has typed races. One length adds R-<t>; "All" adds R-1 to R-4. The big
+     *  files are the R-<t> ones (R-1 can be 1.7 MB). Each file once a week; while a length's files load the band says
+     *  so, then the page draws again. Same files, same checks, same results. */
+    need(w, t) {
+      if (!typesOnFor(w)) return;
+      const ts = t === 0 ? [] : t == null ? [1, 2, 3, 4] : [t];
+      if (this.tfiles.has(w) && ts.every((x) => this.trtried.has(`${w}:${x}`))) return;
+      const key = `${w}:${t}`;
+      if (this.pending.has(key)) return;
+      this.pending.add(key);
+      this.loadTyped(w, ts).catch(() => {}).finally(() => {
+        this.pending.delete(key);
+        if (this.week === w && this.box) this.draw();
+      });
+    },
+    /** this.need()'s files for an ON week: T<www>.json (the typed races and picks, shared by the four lengths) and
+     *  R<www>-<t>.json (the Ruler's places for length t). Nothing before the types' week. */
+    async loadTyped(w, ts = [1, 2, 3, 4]) {
+      if (!typesOnFor(w)) return;
       const p3 = String(w).padStart(3, "0");
-      // All five files at once (the T and R-1 files can be 1 to 2 MB each).
-      const tp = (async () => {
-        try {
-          const f = await fetchJson(RAW + `race-data/T${p3}.json`);
-          if (f && f.v === 1 && f.week === w && Array.isArray(f.races)) this.tfiles.set(w, f);
-        } catch (e) { if (String(e && e.message) !== "404") this.ttried.delete(w); /* 404: no typed races recorded yet */ }
-      })();
-      await Promise.all([tp, ...[1, 2, 3, 4].map(async (t) => {
+      if (!this.tprom.has(w)) {
+        this.ttried.add(w);
+        this.tprom.set(w, (async () => {
+          try {
+            const f = await fetchJson(RAW + `race-data/T${p3}.json`);
+            if (f && f.v === 1 && f.week === w && Array.isArray(f.races)) this.tfiles.set(w, f);
+          } catch (e) { if (String(e && e.message) !== "404") { this.ttried.delete(w); this.tprom.delete(w); } /* 404: no typed races recorded yet */ }
+        })());
+      }
+      await Promise.all([this.tprom.get(w), ...ts.map(async (t) => {
         const key = `${w}:${t}`;
+        if (this.trtried.has(key)) return;
+        this.trtried.add(key);
         try {
           const j = await fetchJson(RAW + `race-data/R${p3}-${t}.json`);
           if (j && j.v === 1 && j.week === w && Array.isArray(j.races)) { this.tfailed.delete(key); if (j.mode === "on" && j.shadow !== true) this.truler.set(key, j); }
-        } catch (e) { if (String(e && e.message) !== "404") { this.tfailed.add(key); this.ttried.delete(w); } }
+        } catch (e) { if (String(e && e.message) !== "404") { this.tfailed.add(key); this.trtried.delete(key); } }
       })]);
     },
     /** Every race of the week the page can show: the 6-hour races, then the typed ones (each with its type, start and end). */
@@ -158,7 +186,9 @@
       const weekStart = M.weekStart(this.week), now = Date.now();
       const everything = (f ? this.racesOf(this.week) : []).map((r) => this.facts(r)).filter((x) => x.status !== "up");
       const hasTyped = everything.some((x) => x.type > 0);
-      if (this.type != null && !everything.some((x) => x.type === this.type)) this.type = null;
+      // A length with no races this week (its files are in) falls back to the 6-hour races.
+      if (this.type !== 0 && !this.pending.has(`${this.week}:${this.type}`) && (this.type == null || this.trtried.has(`${this.week}:${this.type}`)) && this.tfiles.has(this.week)
+        && !everything.some((x) => (this.type == null ? x.type > 0 : x.type === this.type))) this.type = 0;
       const all = this.type == null ? everything : everything.filter((x) => x.type === this.type);
       const dayOf = (x) => Math.floor((x.r.start - weekStart) / M.DAY);
       const ended = all.filter((x) => x.status !== "live");
@@ -171,7 +201,7 @@
         : el("p", { class: "rband-score", text: `${ended.filter((x) => x.status === "final").length} races final this week` });
       const weeks = el("div", { class: "rweeks", role: "group", "aria-label": "Week" }, ...this.weeks.map((w) => {
         const b = el("button", { type: "button", "aria-pressed": String(w === this.week), text: w === M.weekOf(now) ? `This week (${WS(w)})` : `${WL(w)}` });
-        b.addEventListener("click", async () => { this.week = w; this.day = null; await this.load(w); this.draw(); });
+        b.addEventListener("click", async () => { this.week = w; this.day = null; await this.load(w); this.need(w, this.type); this.draw(); });
         return b;
       }));
       const days = el("div", { class: "rdays", role: "group", "aria-label": "Day" }, ...DAYS.map((d, i) => {
@@ -184,10 +214,12 @@
       // The race lengths (only in a week that has typed races): all of them, or one length.
       const lengths = hasTyped ? el("div", { class: "rdays rtypes", role: "group", "aria-label": "Race length" }, ...[[null, "All"], ...[1, 2, 0, 3, 4].map((t) => [t, M.TYPES[t].name])].map(([t, label]) => {
         const b = el("button", { type: "button", "aria-pressed": String(this.type === t), text: label });
-        b.addEventListener("click", () => { this.type = t; this.day = null; this.draw(); });
+        b.addEventListener("click", () => { this.type = t; this.day = null; this.need(this.week, t); this.draw(); });
         return b;
       })) : null;
-      const band = el("div", { class: "rband" }, el("div", { class: "rband-top" }, el("h1", { text: "Race results" }), score), weeks, lengths, days);
+      const typing = this.type !== 0 && this.pending.has(`${this.week}:${this.type}`)
+        ? el("p", { class: "muted rband-wait", text: this.type == null ? "Loading every race length…" : `Loading the ${M.TYPES[this.type].name} races…` }) : null;
+      const band = el("div", { class: "rband" }, el("div", { class: "rband-top" }, el("h1", { text: "Race results" }), score), weeks, lengths, typing, days);
 
       // Tools: search the week, only mine.
       const search = el("input", { type: "search", "aria-label": "Find a producer or wallet", placeholder: "Find a producer or wallet", autocomplete: "off" });
@@ -373,13 +405,72 @@
         el("p", {}, el("a", { class: "btn btn-primary", href: "lastnode.html", text: "Open Last Node Standing" }))));
     },
   };
-  const ADAPTERS = { race, blockx, bracket, lastnode };
+  // Block Golf (M-436, M-446): each week's round from the Golf recorder (games-data branch: golf/index.json + golf/W###.json),
+  // display only. A week is one round: the holes (one per game on the course) and every player's card (place, strokes,
+  // to par, points). Free to play from vault week 5 (D-586): one board, no prizes.
+  const toPar = (n) => (!Number.isFinite(n) ? "–" : n === 0 ? "E" : n > 0 ? `+${n}` : `−${-n}`);   // as golf-math.js toParText
+  const golf = {
+    weeks: null, files: new Map(), week: null,
+    async open(box) {
+      this.box = box;
+      if (!this.weeks) {
+        box.replaceChildren(el("p", { class: "muted", text: "Loading Block Golf results…" }));
+        try {
+          const ix = await fetchJson(RAW + "games-data/golf/index.json");
+          this.weeks = (ix && Array.isArray(ix.weeks) ? ix.weeks : []).filter((w) => Number.isInteger(w) && w >= 0 && w < 10000).sort((a, b) => b - a);
+        } catch { box.replaceChildren(el("p", { class: "muted", text: "Couldn't load Block Golf results right now. Try again in a moment." })); return; }
+      }
+      if (!this.weeks.length) { box.replaceChildren(el("div", { class: "empty", text: "No Block Golf rounds recorded yet." })); return; }
+      if (this.week == null || !this.weeks.includes(this.week)) this.week = this.weeks[0];
+      await this.load(this.week);
+      this.draw();
+    },
+    async load(w) {
+      if (this.files.has(w)) return;
+      try {
+        const f = await fetchJson(RAW + `games-data/golf/W${String(w).padStart(3, "0")}.json`);
+        if (f && f.v === 1 && f.week === w && Array.isArray(f.holes) && Array.isArray(f.cards)) this.files.set(w, f);
+      } catch { /* drawn as "couldn't load" */ }
+    },
+    draw() {
+      const f = this.files.get(this.week), box = this.box, now = Date.now();
+      const cards = f ? f.cards.filter((c) => c && ADDR.test(c.a) && Number.isInteger(c.place)).slice().sort((a, b) => a.place - b.place || (a.a < b.a ? -1 : 1)) : [];
+      const mine = me() ? cards.find((c) => c.a === me()) : null;
+      const kind = f ? (f.practice && this.week < 5 ? "Practice" : "Free play") : "";   // D-586: free from vault week 5
+      const score = mine ? el("p", { class: "rband-score" }, el("b", { text: `${toPar(mine.toPar)} (${fmt(mine.strokes)})` }), ` · ${fmt(mine.pts)} pts · place ${fmt(mine.place)} of ${fmt(cards.length)}`)
+        : el("p", { class: "rband-score", text: f ? `${fmt(cards.length)} scorecard${cards.length === 1 ? "" : "s"} · ${kind}` : "" });
+      const weeks = el("div", { class: "rweeks", role: "group", "aria-label": "Week" }, ...this.weeks.map((w) => {
+        const b = el("button", { type: "button", "aria-pressed": String(w === this.week), text: w === M.weekOf(now) ? `This week (${WS(w)})` : `${WL(w)}` });
+        b.addEventListener("click", async () => { this.week = w; await this.load(w); this.draw(); });
+        return b;
+      }));
+      const band = el("div", { class: "rband" }, el("div", { class: "rband-top" }, el("h1", { text: "Block Golf results" }), score), weeks);
+      if (!f) { box.replaceChildren(band, el("div", { class: "empty", text: "Couldn't load this week's round. Try again in a moment." })); return; }
+      const state = el("span", { class: `rr-pill ${f.final ? "final" : "wait"}`, text: f.final ? "Final" : "In play" });
+      const winners = cards.filter((c) => c.place === 1);
+      const holes = f.holes.filter((h) => h && typeof h.name === "string").map((h) => el("li", {}, `${h.name}: `, h.status === "skipped" ? el("span", { class: "muted", text: "skipped" }) : `${fmt(h.field)} player${h.field === 1 ? "" : "s"}${h.status === "final" ? "" : " so far"}`));
+      const head = el("article", { class: "res rr" },
+        el("div", { class: "rr-head" }, el("h3", { text: `${WL(this.week)} · ${kind}` }), state),
+        winners.length ? el("p", { class: "res-line" }, winners.length === 1 ? "Leader: " : "Leaders: ", ...winners.flatMap((c, i) => [i ? ", " : "", link(c.a)]), ` · ${toPar(winners[0].toPar)}`) : el("p", { class: "res-line muted", text: "No scorecards this week (a card needs two holes played)." }),
+        mine ? el("p", { class: "res-line rr-mine ok" }, el("b", { text: "You: " }), `place ${fmt(mine.place)} · ${toPar(mine.toPar)} · ${fmt(mine.strokes)} strokes · ${fmt(mine.pts)} pts`) : null,
+        el("details", { class: "res-how" }, el("summary", {}, `The holes (${f.holes.length})`), el("ul", {}, ...holes)));
+      const shown = cards.slice(0, 200);
+      const table = cards.length ? el("div", { class: "table-wrap" }, el("table", { class: "board rr-table" },
+        el("thead", {}, el("tr", {}, el("th", { class: "num", text: "Place" }), el("th", { text: "Player" }), el("th", { class: "num", text: "To par" }), el("th", { class: "num", text: "Strokes" }), el("th", { class: "num", text: "Points" }))),
+        el("tbody", {}, ...shown.map((c) => el("tr", { class: c.a === me() ? "me" : null }, el("td", { class: "num", text: fmt(c.place) }), el("td", {}, link(c.a)), el("td", { class: "num", text: toPar(c.toPar) }), el("td", { class: "num", text: fmt(c.strokes) }), el("td", { class: "num", text: fmt(c.pts) })))))) : null;
+      box.replaceChildren(band, el("div", { class: "results rr-list" }, head, table, cards.length > shown.length ? el("p", { class: "muted", text: `Top 200 of ${fmt(cards.length)}; the full list is on the leaderboard.` }) : null),
+        el("p", { class: "muted res-foot" }, "Your place on each game's weekly board becomes your strokes on that hole; your worst hole is dropped. Lowest score wins. ", el("a", { href: "golf.html", text: "Your scorecard" }), " · ", el("a", { href: "index.html#leaderboard/golf", text: "Block Golf leaderboard" })));
+    },
+  };
+  const ADAPTERS = { race, blockx, bracket, lastnode, golf };
   let games = [{ id: "questions", name: "Daily Questions", href: "#play" }], current = "questions";
   const qPart = $("res-q"), gPart = $("res-g");
 
   function buttons() {
     host.replaceChildren(...games.map((g) => {
-      const b = el("button", { type: "button", "aria-pressed": String(g.id === current), text: g.name, class: g.id !== "questions" && !g.ready ? "soon" : null });
+      // Icon from games.json (D-748), drawn as text and hidden from screen readers; the name stays the button label.
+      const b = el("button", { type: "button", "aria-pressed": String(g.id === current), class: g.id !== "questions" && !g.ready ? "soon" : null },
+        g.icon ? el("span", { class: "mi", "aria-hidden": "true", text: g.icon }) : null, g.name);
       b.addEventListener("click", () => { location.hash = g.id === "questions" ? "#results" : `#results/${g.id}`; });
       return b;
     }));
@@ -410,14 +501,16 @@
     ADAPTERS[id].open(gPart);
   }
   function route() { const [view, sub] = (location.hash || "").slice(1).split("/"); if (view === "results") show(sub || "questions"); }
+  /** A game's icon from games.json (D-748): a short emoji, checked; "" when missing or not an emoji. */
+  const iconOf = (g) => (g && typeof g.icon === "string" && g.icon.length >= 1 && g.icon.length <= 8 && !/[<>&"'A-Za-z0-9\s]/.test(g.icon) ? g.icon : "");
   async function load() {
     try {
       const list = (await fetchJson("games.json")).games;
       // Every live or preview game, in the games list's order; a game with no results drawing yet is greyed, not hidden.
       const extra = (Array.isArray(list) ? list : []).filter((g) => g && (g.status === "live" || g.status === "preview") && g.id !== "questions"
         && typeof g.id === "string" && /^[a-z0-9-]{1,24}$/.test(g.id) && typeof g.name === "string" && g.name.length <= 40)
-        .map((g) => ({ id: g.id, name: g.name, href: typeof g.href === "string" ? g.href : "", ready: g.status === "live" && g.results === true && !!ADAPTERS[g.id] }));
-      games = [games[0], ...extra];
+        .map((g) => ({ id: g.id, name: g.name, icon: iconOf(g), href: typeof g.href === "string" ? g.href : "", ready: g.status === "live" && g.results === true && !!ADAPTERS[g.id] }));
+      games = [{ ...games[0], icon: iconOf((Array.isArray(list) ? list : []).find((g) => g && g.id === "questions")) }, ...extra];
     } catch { /* only the question game */ }
     buttons(); route();
   }
