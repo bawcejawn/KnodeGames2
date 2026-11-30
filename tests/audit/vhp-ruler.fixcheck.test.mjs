@@ -15,6 +15,7 @@ const H = 1200, at = (n) => (n + 1) * H - 1, quiet = () => {};
 // here, and a real hang still fails within the minute.
 const opts = { waitMs: 60000, pollMs: 1, log: quiet, rounds: 3 };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vhp-fixcheck-"));
+process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));   // leave no temp folder behind (some are ~2 GB)
 const pyCheck = (prev, t) => {
   fs.writeFileSync(path.join(dir, "p"), prev || ""); fs.writeFileSync(path.join(dir, "h"), t);
   return JSON.parse(PY(`print(json.dumps(V.check_hour(open(${JSON.stringify(path.join(dir, "p"))}).read(), open(${JSON.stringify(path.join(dir, "h"))}).read())))`));

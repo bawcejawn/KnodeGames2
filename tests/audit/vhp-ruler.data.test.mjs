@@ -9,6 +9,7 @@ import { R, D, PY, makeChain, blockId } from "./vhp-ruler.fixture.mjs";
 
 const chain = makeChain({ seed: 7, hours: 34, np: 5, busy: 0.02 });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vhpdata-"));
+process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));   // leave no temp folder behind (some are ~2 GB)
 /** checkHour in JavaScript and in Python, which must agree */
 function both(prevText, text) {
   const js = D.checkHour(prevText, text);
