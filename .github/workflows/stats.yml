@@ -59,6 +59,10 @@ jobs:
           }
           take race-data board.json board.json
           take games-data blockx/board.json blockx-board.json
+          # players per game (M-894): the other games' boards, one fetch of games-data (take() fetches it each time; same tip)
+          for g in bracket combo fantasy golf lastnode overunder survivor vs; do
+            if git cat-file -e "FETCH_HEAD:$g/board.json" 2>/dev/null; then git show "FETCH_HEAD:$g/board.json" > "$RUNNER_TEMP/data/$g-board.json"; fi
+          done
           take blocks-data recent-blocks.json recent-blocks.json
           base=""
           if git ls-remote --exit-code --heads "$url" stats-data >/dev/null 2>&1; then base=$(git ls-remote --heads "$url" stats-data | cut -f1); fi
@@ -67,6 +71,7 @@ jobs:
         env:
           RPC: ${{ vars.RPC || 'https://koinos.armana.io' }}
           RPC_CHECK: ${{ vars.RPC_CHECK || 'https://api.koinosblocks.com' }}
+          RPC_SPARE: ${{ vars.RPC_SPARE }}   # optional spare node for failing reads (bot/node.ts)
           DATA_DIR: ${{ runner.temp }}/data
           STATS_OUT: ${{ runner.temp }}/out
         run: npm run stats -- run
@@ -106,7 +111,11 @@ jobs:
           addr = re.compile(r"1[1-9A-HJ-NP-Za-km-z]{25,34}")
           def i(n): return type(n) is int and 0 <= n < 10**9
           def num(n): return type(n) in (int, float) and n == n and 0 <= n < 10**12
-          assert type(s) is dict and set(s) == {"v", "updated", "week", "players", "plays", "staked", "seed", "rewards", "prizes", "blocks", "today", "top"}, "top level"
+          assert type(s) is dict and set(s) == {"v", "updated", "week", "players", "plays", "staked", "seed", "rewards", "prizes", "blocks", "today", "top", "byGame"}, "top level"
+          # players per game (M-894): exactly these games, two whole numbers each
+          bg = s["byGame"]
+          assert type(bg) is dict and list(bg) == ["questions", "race", "blockx", "bracket", "combo", "fantasy", "golf", "lastnode", "overunder", "survivor", "vs"], "byGame"
+          assert all(type(v) is dict and list(v) == ["week", "lastWeek"] and i(v["week"]) and i(v["lastWeek"]) for v in bg.values()), "byGame counts"
           assert type(s["v"]) is int and s["v"] == 1 and type(s["updated"]) is str and len(s["updated"]) <= 40, "v / updated"
           m = re.fullmatch(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\.\d{3}Z", s["updated"])
           assert m, "updated: format"

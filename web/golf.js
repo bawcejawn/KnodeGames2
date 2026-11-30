@@ -6,7 +6,6 @@
   const G = window.KGolf;
   if (!G || typeof document === "undefined" || !document.getElementById("card-rows")) return;
   const DATA = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/golf/";
-  const EXPLORER = "https://koinosscan.com/address/";
   const $ = (id) => document.getElementById(id);
   const el = (tag, attrs = {}, ...kids) => {
     const e = document.createElement(tag);
@@ -25,13 +24,13 @@
   const say = (t) => { $("status").textContent = t; $("status").hidden = !t; };
   async function fetchJson(url) { const r = await fetch(url, { cache: "no-cache" }); if (!r.ok) throw new Error(String(r.status)); return r.json(); }
   const wName = (w) => `W${String(w).padStart(3, "0")}.json`;
-  // What players call a week (D-063): weeks.js, "Week 1" = the week of Mon 16 Nov (vault week 4); Mon 9 Nov is the "Test week".
+  // What players call a week (D-063): weeks.js, "Week 4" = the week of Mon 16 Nov (vault week 4); Mon 9 Nov is the "Test week".
   const weekLabel = (w) => (window.KWeeks && typeof window.KWeeks.label === "function" ? window.KWeeks.label(w) : `Week ${w}`);
 
   let games = new Map();          // id → { name, href }
   let weeks = { this: null, last: null };
   let showing = "this";
-  let board = null, lb = null, club = null;
+  let club = null;
   const me = () => (window.KWallet && isAddr(window.KWallet.address) ? window.KWallet.address : "");
 
   // The key in How it works: one row per score.
@@ -61,7 +60,6 @@
   function drawCard() {
     const wf = weeks[showing];
     // The practice note follows the week on screen (Repo Lens B13-B6).
-    $("practice").hidden = !(wf && wf.practice);
     const who = me();
     $("wk-last").hidden = !weeks.last;
     $("wk-this").setAttribute("aria-pressed", String(showing === "this"));
@@ -78,7 +76,7 @@
     const live = wf.holes.filter((h) => h.status !== "skipped");
     const counted = live.length >= 2 ? live.length - 1 : 0;
     const state = wf.final ? "final" : Date.now() >= wf.end ? "results being checked" : "in play";
-    $("card-sub").textContent = `${weekLabel(wf.week)}, from ${day(wf.start)} (UTC) · ${state}${wf.practice ? " · practice (no prizes)" : ""} · ${live.length} holes, par ${G.PAR * counted} after the mulligan`
+    $("card-sub").textContent = `${weekLabel(wf.week)}, from ${day(wf.start)} (UTC) · ${state}${wf.practice ? " · free play (no prizes)" : ""} · ${live.length} holes, par ${G.PAR * counted} after the mulligan`
       + (whose === "leader" ? " · showing the leader's card" : "");
     const byHole = new Map(card ? card.holes.map((x) => [x[0], x]) : []);
     let n = 0;
@@ -141,26 +139,6 @@
     }));
   }
 
-  function drawBoard() {
-    if (!window.KBoard) return;
-    if (!lb) {
-      lb = window.KBoard.create($("gf-board"), {
-        label: "Block Golf leaderboard",
-        columns: [{ key: "pts", label: "Points" }, { key: "topar", label: "To par" }, { key: "holes", label: "Holes played", wide: true }, { key: "lost", label: "Lost balls", wide: true }],
-        name: nameOf, link: (a) => EXPLORER + a,
-        scored: (r) => r.pts > 0,
-        // Free play medals by Golf's own places (B13-B1), the same rule as the vault file's first/second.
-        freeWinners: (_part, rows, weekly) => (weekly ? G.freeMedals(rows) : new Map()),
-        summary: (r) => `${G.toParText(r.topar)} · ${r.pts} pts`,
-        me: (r, place) => `${place ? `You: #${place} at` : "Your score (only you see this):"} ${G.toParText(r.topar)}, ${r.pts} points.`,
-        unranked: "To be on the Staked board, stake in Block Golf this week (at least the vault's minimum, 1 VHP today).",
-        free: { show: 6, prize: "The Free play board pays no VHP prize for now. Players staked in Block Golf share its weekly bucket." },
-      });
-    }
-    lb.setMe(me());
-    if (board) lb.set(board);
-  }
-
   // The Clubhouse (golf-math.js CLUB_FEATURES): the features this wallet has earned (kept for good) and the ones still
   // to earn, from clubhouse.json. Shown only once the Clubhouse is on the course.
   function drawClub() {
@@ -178,7 +156,13 @@
       : `${n} feature${n === 1 ? "" : "s"} earned: ${G.NAMES[G.clubStrokes(n)]} on the Clubhouse hole. Each one is kept for good; doing it again adds nothing.`;
     $("club-list").replaceChildren(...all.map((f) => el("span", { class: mine[f] !== undefined ? "gf-club-on" : "gf-club-off", text: `${mine[f] !== undefined ? "✓" : "○"} ${nameOfF(f)}` })));
   }
-  function drawAll() { drawCard(); drawTodo(); drawClub(); drawBoard(); }
+  // GAME-PAGE-STANDARD (M-607): the board lives on the Leaderboards page (index.html#leaderboard/golf), not here.
+  function drawAll() {
+    drawCard(); drawTodo(); drawClub();
+    // Repo Lens #R3-29: the "For the curious" row shows only when something inside it does (not for a guest, a final
+    // week, or before the Clubhouse is on the course).
+    $("curious").hidden = $("todo-box").hidden && $("clubhouse").hidden;
+  }
 
   $("wk-this").addEventListener("click", () => { showing = "this"; drawCard(); });
   $("wk-last").addEventListener("click", () => { if (weeks.last) { showing = "last"; drawCard(); } });
@@ -206,7 +190,6 @@
       const ok = files.filter((f) => f && f.v === 1 && Array.isArray(f.holes) && Array.isArray(f.cards));
       weeks.this = ok[ok.length - 1] || null;
       weeks.last = ok.length > 1 ? ok[ok.length - 2] : null;
-      board = await fetchJson(DATA + "board.json").catch(() => null);
       club = await fetchJson(DATA + "clubhouse.json").catch(() => null);
       say(weeks.this ? "" : "No Block Golf week yet.");
     } catch {
@@ -217,9 +200,27 @@
 
   if (window.KWallet && window.KWallet.subscribe) window.KWallet.subscribe(drawAll);
   if (window.KNames && typeof window.KNames.onChange === "function") window.KNames.onChange(drawAll);
-  // Stake badge at the top and the full stake panel lower down (D-031), like every game page.
-  if (window.KStake && typeof window.KStake.badge === "function" && $("stake-badge")) window.KStake.badge($("stake-badge"), { game: GAME_ID });
-  if (window.KStake && typeof window.KStake.mount === "function" && $("golf-stake")) window.KStake.mount($("golf-stake"), { game: GAME_ID });
+  // D-586: Block Golf is free to play, so no stake badge and nothing that invites staking. The stake panel is shown only
+  // to a wallet that still has stake in Block Golf, so it can withdraw (game 6 is stopped on chain: the panel then
+  // offers Withdraw only, never Stake or Move).
+  if (window.KStake && typeof window.KStake.mount === "function" && typeof window.KStake.status === "function" && $("golf-stake")) {
+    let mounted = false;
+    const withdrawBox = async () => {
+      const W = window.KStake.wallet && window.KStake.wallet(), who = W && W.address;
+      if (mounted || !who || W.kind === "guest") return;
+      try { const st = await window.KStake.status(GAME_ID, who); if (!mounted && st && st.amount > 0n) { mounted = true; window.KStake.mount($("golf-stake"), { game: GAME_ID }); } } catch { /* chain unreachable: try on the next wallet change */ }
+    };
+    if (window.KWallet && window.KWallet.subscribe) window.KWallet.subscribe(withdrawBox);
+    withdrawBox();
+  }
   setInterval(() => { if (!document.hidden) load(); }, 600000);
   load();
+  // GAME-PAGE-STANDARD: a link to something inside a closed fold-out (Rules, the Clubhouse) opens that row and scrolls to it.
+  document.addEventListener("click", (e) => {
+    const a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+    const t = a && document.getElementById(a.getAttribute("href").slice(1));
+    const d = t && (t.tagName === "DETAILS" ? t : t.closest("details"));
+    if (!d) return;
+    e.preventDefault(); d.open = true; t.scrollIntoView({ block: "start" });
+  });
 })();

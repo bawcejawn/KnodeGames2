@@ -117,6 +117,7 @@ jobs:
         env:
           RPC: ${{ vars.RPC || 'https://koinos.armana.io' }}
           RPC_CHECK: ${{ vars.RPC_CHECK || 'https://api.koinosblocks.com' }}
+          RPC_SPARE: ${{ vars.RPC_SPARE }}   # optional spare node for failing reads (bot/node.ts)
           BLOCKX_PREV: ${{ runner.temp }}/prev/blockx
           BLOCKX_OUT: ${{ runner.temp }}/games-data/blockx
           RACE_DATA: ${{ runner.temp }}/race
@@ -187,6 +188,7 @@ jobs:
         env:
           RPC: ${{ vars.RPC || 'https://koinos.armana.io' }}
           RPC_CHECK: ${{ vars.RPC_CHECK || 'https://api.koinosblocks.com' }}
+          RPC_SPARE: ${{ vars.RPC_SPARE }}   # optional spare node for failing reads (bot/node.ts)
           QUESTIONS_PREV: ${{ runner.temp }}/prev/questions
           QUESTIONS_OUT: ${{ runner.temp }}/questions-out
           # The owner's holds: QUESTIONS_HOLD = "<week>[,<week>]" (reason in QUESTIONS_HOLD_REASON), later
@@ -268,6 +270,7 @@ jobs:
         env:
           RPC: ${{ vars.RPC || 'https://koinos.armana.io' }}
           RPC_CHECK: ${{ vars.RPC_CHECK || 'https://api.koinosblocks.com' }}
+          RPC_SPARE: ${{ vars.RPC_SPARE }}   # optional spare node for failing reads (bot/node.ts)
           BRACKET_PREV: ${{ runner.temp }}/prev/bracket
           BRACKET_OUT: ${{ runner.temp }}/games-data/bracket
           # The first week the vault pays game 9 (its "from week" once game 9 is applied). Unset: no medals or prize lists.
@@ -1417,14 +1420,16 @@ jobs:
               return (start_ms - GENESIS_MS) // WEEK_MS
 
 
+          FORECAST_FORM_MAX = 1040000   # the form that scales a forecast is capped at 104% (D-588), as in vhp-ruler.js
+
+
           def forecast_expected(row):
-              """The blocks a producer is forecast to sign in a game, millionths: its card's k (VHP share), scaled down by its form
-              (never up: form above 100% adds nothing), and never above the luck cap. D-383."""
+              """The blocks a producer is forecast to sign in a game, millionths: its card's k (VHP share) times its form, the form capped
+              at FORECAST_FORM_MAX (104%). No cap on the blocks (D-588: the 1,000-block cap made Over win for big producers)."""
               k, form = _int(row["k"]), _int(row["form"])
               if k < 0 or form < 0:
                   raise ValueError("k and form can't be negative")
-              e = k * (form if form < M else M) // M
-              return e if e < LUCK_CAP else LUCK_CAP
+              return k * (form if form < FORECAST_FORM_MAX else FORECAST_FORM_MAX) // M
 
 
           def median_line_halves(expected):
@@ -3164,7 +3169,11 @@ jobs:
                   if old is not None and type(old) is not dict: problems.append(f + ": the published copy is unreadable"); continue
                   # R-BR-7: a week that has started never changes whether the ruler scores it (switch_change, this job's clock;
                   # a published copy without the field counts as unset)
-                  sw = switch_change(old.get("rulerFrom") if old else None, j.get("rulerFrom"), cw)
+                  # M-894 (Sun 29 Nov): only a week that has started is protected. A week file for a later week (the next
+                  # week's file appears before it starts) can't change how a started week is scored, so it isn't compared
+                  # with "unset" here; G20-1 below still makes it carry the owner's variable exactly. M-898: nor is a week
+                  # file that was never published (after its week starts it is still new, with no old switch to compare).
+                  sw = switch_change(old.get("rulerFrom") if old else None, j.get("rulerFrom"), cw) if (w <= cw and old is not None) else None
                   if sw: problems.append(f + ": " + sw); continue
                   # Repo Lens #G-20 G20-1: an open week carries the owner's variable exactly (also before it starts, when
                   # switch_change can't see a difference yet); final, none and void weeks keep the value they closed with
@@ -3664,7 +3673,28 @@ jobs:
           else
             export GIT_AUTHOR_NAME=kpred-bot GIT_AUTHOR_EMAIL=kpred-bot@users.noreply.github.com GIT_COMMITTER_NAME=kpred-bot GIT_COMMITTER_EMAIL=kpred-bot@users.noreply.github.com
             commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "games: record")
-            git push -q "$remote" "$commit:refs/heads/games-data"
+            # Thu 26 Nov (M-828, as kit-games.yml in #164): Last Node, Golf, Combo or the kit may push games-data while this job
+            # checks. Only this workflow writes these folders, so if they are unchanged on the new tip, the checked folders are
+            # put on that tip and pushed again (up to 3 tries). Anything else on the branch is kept as the tip has it.
+            for try in 1 2 3; do
+              if git push -q "$remote" "$commit:refs/heads/games-data"; then break; fi
+              if [ "$try" = 3 ] || [ -z "$parent" ]; then echo "::error::Couldn't push games-data (tried $try time(s)): nothing published this run; the next run tries again."; exit 1; fi
+              sleep $((try * 5))
+              git fetch -q --depth 1 "$remote" games-data; tip=$(git rev-parse FETCH_HEAD)
+              for g in blockx bracket questions; do
+                if [ "$(git rev-parse -q --verify "$parent:$g" || true)" != "$(git rev-parse -q --verify "$tip:$g" || true)" ]; then
+                  echo "::error::$g changed on games-data while this run checked it: nothing published this run; the next run tries again."; exit 1
+                fi
+              done
+              git read-tree "$tip"
+              for g in blockx bracket questions; do
+                git rm -r -q --cached --ignore-unmatch "$g" >/dev/null
+                if git rev-parse -q --verify "$tree:$g" >/dev/null; then git read-tree --prefix="$g/" "$tree:$g"; fi
+              done
+              tree=$(git write-tree); parent="$tip"
+              commit=$(git commit-tree "$tree" -p "$parent" -m "games: record")
+              echo "Retrying the push on the new tip $(git rev-parse --short "$tip") (try $((try + 1)))."
+            done
           fi
           if grep -qxF '!alert' "$HELD"; then echo "::error::A file was held, or a published file needs your check (see the errors above); everything else was published."; exit 1; fi
           echo "Games files published."

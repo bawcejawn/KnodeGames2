@@ -37,6 +37,8 @@
       url: RAW + b.data,
       columns: cols.map((c) => ({ key: c.key, label: c.label, wide: c.wide === true })),
       unit: typeof b.unit === "string" && b.unit.length <= 12 ? b.unit : "pts",
+      // `soon`: a line shown instead of a load error while the game's data file doesn't exist yet (remove it once the game is live).
+      soon: typeof b.soon === "string" && b.soon.length <= 100 ? b.soon : "",
       unranked: typeof b.unranked === "string" && b.unranked.length <= 160 ? b.unranked : "",
       // `scale`: the recorder stores the points column in whole hundredths (Block X: pts 179 = 1.79 points). Only 100 is
       // allowed; the points column (the first) is divided by it and shown with 2 decimals. Count columns stay as they are.
@@ -100,17 +102,29 @@
     return { ...d, today: fix(d.today), week: fix(d.week), lastWeek: fix(d.lastWeek), allTime: fix(d.allTime) };
   }
 
-  let games = [{ id: "questions", name: "Daily Questions" }];
+  let games = [{ id: "questions", name: "Daily Questions", href: "#play" }];
   let current = "questions";
   const boards = new Map();   // id → { lb, data, loaded }
   const panel = $("lb-game"), qPart = $("lb-q");
 
   function buttons() {
     host.replaceChildren(...games.map((g) => {
-      const b = el("button", { type: "button", "aria-pressed": String(g.id === current), text: g.name });
+      // Icon from games.json (D-748), drawn as text and hidden from screen readers; the name stays the button label.
+      const b = el("button", { type: "button", "aria-pressed": String(g.id === current), class: g.id !== "questions" && !g.cfg ? "soon" : null },
+        g.icon ? el("span", { class: "mi", "aria-hidden": "true", text: g.icon }) : null, g.name);
       b.addEventListener("click", () => { if (location.hash !== `#leaderboard/${g.id}`) location.hash = g.id === "questions" ? "#leaderboard" : `#leaderboard/${g.id}`; else show(g.id); });
       return b;
     }));
+  }
+
+  /** The three tabs (Questions | Leaderboard | Results) follow the chosen game: "Play" opens that game's page. */
+  function tabs(g) {
+    const nav = document.querySelector && document.querySelector("#view-leaderboard .qtabs"), first = nav && nav.querySelector('a[data-view="play"]');
+    if (!first) return;
+    const q = g.id === "questions";
+    nav.setAttribute("aria-label", g.name);
+    first.textContent = q ? "Questions" : "Play";
+    first.setAttribute("href", q || !/^[a-z0-9-]+\.html(#[a-z0-9-]+)?$/.test(g.href || "") ? "#play" : g.href);
   }
 
   async function show(id) {
@@ -119,9 +133,18 @@
     buttons();
     const q = id === "questions";
     qPart.hidden = !q; panel.hidden = q;
-    $("lb-title").textContent = q ? "Leaderboard · Daily Questions" : `Leaderboard · ${games.find((g) => g.id === id).name}`;
+    const gg = games.find((x) => x.id === id);
+    tabs(gg);
+    $("lb-title").textContent = q ? "Leaderboard · Daily Questions" : `Leaderboard · ${gg.name}`;
     if (q) return;
-    const g = games.find((x) => x.id === id), cfg = g.cfg;
+    const g = gg, cfg = g.cfg;
+    if (!cfg) {
+      // No board for this game yet: say so and point to its page, instead of hiding it.
+      panel.replaceChildren(el("div", { class: "empty" },
+        el("p", { text: `${g.name}'s board opens soon. Until then, its points are on its own page.` }),
+        /^[a-z0-9-]+\.html(#[a-z0-9-]+)?$/.test(g.href || "") ? el("p", {}, el("a", { class: "btn btn-primary", href: g.href, text: `Open ${g.name}` })) : null));
+      return;
+    }
     let b = boards.get(id);
     if (!b) {
       const box = el("div");
@@ -145,7 +168,7 @@
     panel.replaceChildren(b.note, b.box);
     b.lb.setMe(me());
     try { const d = await fetchJson(cfg.url); if (d && d.v === 1) { b.data = d; b.lb.set(scaled(d, cfg)); } }
-    catch { if (!b.data) b.note.textContent = "Couldn't load this leaderboard right now. Trying again when you come back to it."; }
+    catch { if (!b.data) b.note.textContent = cfg.soon || "Couldn't load this leaderboard right now. Trying again when you come back to it."; }
   }
 
   function route() {
@@ -153,13 +176,16 @@
     if (view === "leaderboard") show(sub || "questions");
   }
 
+  /** A game's icon from games.json (D-748): a short emoji, checked; "" when missing or not an emoji. */
+  const iconOf = (g) => (g && typeof g.icon === "string" && g.icon.length >= 1 && g.icon.length <= 8 && !/[<>&"'A-Za-z0-9\s]/.test(g.icon) ? g.icon : "");
   async function load() {
     try {
       const list = (await fetchJson("games.json")).games;
-      const extra = (Array.isArray(list) ? list : []).filter((g) => g && g.status === "live" && g.id !== "questions"
+      // Every live or preview game, in the games list's order; a game with no board yet is greyed, not hidden.
+      const extra = (Array.isArray(list) ? list : []).filter((g) => g && (g.status === "live" || g.status === "preview") && g.id !== "questions"
         && typeof g.id === "string" && /^[a-z0-9-]{1,24}$/.test(g.id) && typeof g.name === "string" && g.name.length <= 40)
-        .map((g) => ({ id: g.id, name: g.name, cfg: boardOf(g) })).filter((g) => g.cfg);
-      games = [games[0], ...extra];
+        .map((g) => ({ id: g.id, name: g.name, icon: iconOf(g), href: typeof g.href === "string" ? g.href : "", cfg: g.status === "live" ? boardOf(g) : null }));
+      games = [{ ...games[0], icon: iconOf((Array.isArray(list) ? list : []).find((g) => g && g.id === "questions")) }, ...extra];
     } catch { /* only the question game */ }
     buttons();
     route();
@@ -167,6 +193,6 @@
 
   window.addEventListener("hashchange", route);
   if (W && W.subscribe) W.subscribe(() => { for (const b of boards.values()) b.lb.setMe(me()); });
-  setInterval(() => { if (!document.hidden && current !== "questions" && !panel.hidden) show(current); }, 300000);
+  setInterval(() => { const cur = games.find((g) => g.id === current); if (!document.hidden && cur && cur.cfg && current !== "questions" && !panel.hidden) show(current); }, 300000);
   load();
 })();

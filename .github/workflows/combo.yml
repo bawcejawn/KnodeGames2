@@ -18,7 +18,7 @@ name: Combo Card recorder
 
 on:
   schedule:
-    - cron: "52 * * * *"     # every hour at minute 52, after the race (:37) and Block X (:47) recorders
+    - cron: "22 * * * *"     # every hour at minute 22, after the race (:37/:41) and Block X (:47/:51) recorders of the hour before; the Worker kg-dispatch-2 also starts it at :22 (AB-072)
   workflow_dispatch: {}
 
 concurrency:
@@ -88,6 +88,7 @@ jobs:
         env:
           RPC: ${{ vars.RPC || 'https://koinos.armana.io' }}
           RPC_CHECK: ${{ vars.RPC_CHECK || 'https://api.koinosblocks.com' }}
+          RPC_SPARE: ${{ vars.RPC_SPARE }}   # optional spare node for failing reads (bot/node.ts)
           COMBO_PREV: ${{ runner.temp }}/prev/combo
           COMBO_OUT: ${{ runner.temp }}/games-data/combo
           RACE_DATA: ${{ runner.temp }}/race
@@ -165,6 +166,7 @@ jobs:
         env:
           RPC: ${{ vars.RPC || 'https://koinos.armana.io' }}
           RPC_CHECK: ${{ vars.RPC_CHECK || 'https://api.koinosblocks.com' }}
+          RPC_SPARE: ${{ vars.RPC_SPARE }}   # optional spare node for failing reads (bot/node.ts)
           COMBO_RULER_FROM_WEEK: ${{ vars.COMBO_RULER_FROM_WEEK }}
           RACE_RULER_FROM_WEEK: ${{ vars.RACE_RULER_FROM_WEEK }}
         run: |

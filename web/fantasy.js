@@ -45,7 +45,9 @@ function start() {
   const clock = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`; };
   const say = (t) => { $("status").textContent = t; $("status").hidden = !t; };
   const same = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
-  const WL = (w) => (window.KWeeks ? window.KWeeks.label(w) : `Week ${w - 3}`);
+  /** The week players see on the Fantasy page is the platform's real (vault) week, the same number as the week files and
+   *  the vault: this week is "Week 5", then 6, 7 … (owner, Sat 21 Nov). Never weeks.js's "Week 1 = vault week 4" count here. */
+  const WL = (w) => `Week ${w}`;
   async function fetchJson(url) { const r = await fetch(url, { cache: "no-cache" }); if (!r.ok) throw new Error(String(r.status)); return r.json(); }
   function colorOf(a) {
     let x = 2166136261;
@@ -53,7 +55,7 @@ function start() {
     const hues = [152, 12, 205, 268, 330, 100, 180, 230, 295, 350];
     return `hsl(${hues[x % hues.length] + ((x >>> 8) % 14) - 7} ${58 + ((x >>> 12) % 18)}% ${46 + ((x >>> 16) % 12)}%)`;
   }
-  /** A producer's kit: a shirt in its own colour with a two-letter monogram (SVG built node by node). */
+  /** A producer's kit: a basketball jersey (sleeveless) in its own colour with a two-letter monogram (SVG built node by node). */
   const SVG = "http://www.w3.org/2000/svg";
   const sv = (tag, attrs) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
   const initials = (a) => (!isAddr(a) ? "?" : NAMES[a] ? NAMES[a].split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() : a.slice(1, 3).toUpperCase());
@@ -61,9 +63,9 @@ function start() {
     const box = el("span", { class: `fx-kit ${cls}`.trim(), "aria-hidden": "true" });
     box.style.setProperty("--c", colorOf(a));
     const s = sv("svg", { viewBox: "0 0 64 60", focusable: "false" });
-    s.append(sv("path", { class: "body", d: "M21 3 9 9 2 24l10 5 3-6v34h34V23l3 6 10-5-7-15-12-6c-2 5-6 8-11 8s-9-3-11-8Z" }),
-      sv("path", { class: "trim", d: "M21 3c2 5 6 8 11 8s9-3 11-8l-3-1c-1 4-4 6-8 6s-7-2-8-6Z" }),
-      sv("path", { class: "sleeve", d: "M2 24l10 5 1.6-3.2L4 21Zm60 0-10 5-1.6-3.2L60 21Z" }));
+    s.append(sv("path", { class: "body", d: "M19 2h6c1 6 4 9 7 9s6-3 7-9h6c0 7 2 11 6 14v41H13V16c4-3 6-7 6-14Z" }),
+      sv("path", { class: "trim", d: "M19 2h6c1 6 4 9 7 9s6-3 7-9h6c-.4 1.6-.9 3-1.5 4.2H40.6C39 10.4 35.8 13 32 13s-7-2.6-8.6-6.8H20.5C19.9 5 19.4 3.6 19 2Z" }),
+      sv("path", { class: "sleeve", d: "M13 16c4-3 6-7 6-14l2 .2c-.3 7.4-2.6 11.8-6.4 14.8V57H13Zm38 0c-4-3-6-7-6-14l-2 .2c.3 7.4 2.6 11.8 6.4 14.8V57H51Z" }));
     const t = sv("text", { x: "32", y: "42", "text-anchor": "middle" }); t.textContent = initials(a);
     s.append(t); box.append(s);
     return box;
@@ -92,7 +94,7 @@ function start() {
     PICKS = dep && isAddr(dep.contract) ? dep.contract : null;
     provider = new lib.Provider(RPC);
     W = window.KWallet || null;
-    if (window.KStake && typeof window.KStake.mount === "function" && $("fantasy-stake")) window.KStake.mount($("fantasy-stake"), { game: GAME });
+    // Stake: one line to stake.html#g4 at the bottom of the page (standard page, D-791); no stake panel here.
     if (window.KStake && typeof window.KStake.badge === "function" && $("stake-badge")) window.KStake.badge($("stake-badge"), { game: GAME });
     if (W && W.init && PICKS) W.init({ provider, chainId: gd && gd.chainId, payer: gd && gd.payer, sponsor: gd && gd.sponsor, onChange: () => refreshMine() });
     if (PICKS) {
@@ -314,7 +316,10 @@ function start() {
       : mine.monday && !mine.carried && me() ? [el("b", { text: "No team carries into this week." }), " Save one, or you score nothing until you do."]
       : mine.inForce ? ["No new team saved: the team before carries on."] : me() ? ["You have no team yet."] : []));
   }
+  /** Standard page (D-791): extras sit in closed rows. Opening a row from a link or a button. */
+  function openFold(id) { const d = $(id); if (d && d.tagName === "DETAILS") d.open = true; return d; }
   function pickFromList() {
+    openFold("curious");
     const q = $("fx-q"), box = $("pool-box");
     if (box) box.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     if (q) setTimeout(() => q.focus({ preventScroll: true }), 350);
@@ -391,7 +396,7 @@ function start() {
     if (!window.KBoard || !$("fx-board")) return;
     if (!lb) {
       lb = window.KBoard.create($("fx-board"), {
-        label: "Fantasy Producers leaderboard", hide: ["today"],
+        label: "Fantasy Producers leaderboard", hide: ["today"], weekLabel: WL,
         columns: [{ key: "pts", label: "Points", d: 1 }],
         summary: (r) => `${fmt(r.pts, 0)} pts`, scored: (r) => r.pts > 0, name: nameOf,
         unranked: "The Staked board is for wallets with at least 1 VHP staked in Fantasy that week (holding VHP, or a stake in another game, doesn't count).",
@@ -571,15 +576,16 @@ function start() {
     else step = mine.inForce ? "Your team plays on. You may make 1 change for the next day (swap a producer or move the C), or leave it." : v.text;
     $("fx-next").replaceChildren(el("span", { class: "fx-next-l", text: "Your move" }), el("span", { class: "fx-next-t", text: step }), act ? el("button", { type: "button", onclick: act[1] }, act[0]) : "");
   }
-  function render() { if (mine.td == null) return; renderHero(); renderSheet(); renderPool(); renderWeek(); renderLeague(); renderRival(); }
+  function render() {
+    if (mine.td == null) return; renderHero(); renderSheet(); renderPool(); renderWeek(); renderLeague(); renderRival();
+    const sl = $("fx-stake-line"); if (sl) sl.hidden = !me() || !W || W.kind === "guest";   // guests never stake
+  }
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* fine */ } } };
   function setupGuide() {
-    const g = $("fx-guide"), lg = $("fx-legend");
-    if (g) {
-      g.hidden = store.get("fx-guide") === "hidden";
-      $("fx-guide-x").addEventListener("click", () => { g.hidden = true; store.set("fx-guide", "hidden"); });
-      $("fx-guide-show").addEventListener("click", () => { g.hidden = false; store.set("fx-guide", ""); g.scrollIntoView({ block: "start" }); });
-    }
+    const lg = $("fx-legend");
+    // The quick guide now lives inside the closed Rules row (D-791), so it is never hidden there.
+    for (const a of document.querySelectorAll('a[href="#rules"], a[data-open]')) a.addEventListener("click", () => { const d = openFold(a.dataset.open || "rules"); if (d) setTimeout(() => d.scrollIntoView({ block: "start" }), 0); });
+    if (location.hash === "#rules" || location.hash === "#curious") openFold(location.hash.slice(1));
     if (lg) { if (store.get("fx-legend") === "closed") lg.open = false; lg.addEventListener("toggle", () => store.set("fx-legend", lg.open ? "" : "closed")); }
   }
 

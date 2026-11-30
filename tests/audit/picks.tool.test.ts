@@ -27,7 +27,7 @@ test("mainnet upload: only the audited build", () => {
   assert.throws(() => uploadBuild(false, { mainnet: f, testnet: "", manifest: "" }), /not the audited Picks build/);
   assert.throws(() => uploadBuild(false, { mainnet: path.join(d, "missing.wasm"), testnet: "", manifest: "" }), /not found/);
   // (The Combo branch builds Picks v2, also audited: Repo Lens final audit 2026-10-30.)
-  if (fs.existsSync("picks/build/release/contract.wasm")) assert.ok([PICKS_SHA256, PICKS_V2_SHA256].includes(uploadBuild(false).sha256));
+  if (fs.existsSync("contracts/picks/build/release/contract.wasm")) assert.ok([PICKS_SHA256, PICKS_V2_SHA256].includes(uploadBuild(false).sha256));
 });
 
 test("testnet upload: only a build whose manifest says it came from the audited source, and never the mainnet build", () => {
@@ -76,8 +76,8 @@ test("the Block X game config: game 2 on mainnet is exactly the plan's settings;
   // Owner D-246, 18 Nov: Survivor (game 3) joins; its exact values are pinned in picks-survivor-game3.test.ts.
   // Owner D-290/D-302, 19 Nov: Over Under (game 16) and Knode Games VS (game 17) join; pinned in picks-overunder-vs-16-17.test.ts.
   // Last Node Standing (game 13) is pinned in picks-game13.test.ts.
-  assert.equal(mainnet.games.length, 10, "on mainnet the tool registers Who Signs Block X (game 2, hourly game 12), Producer Bracket (game 9), Fantasy (games 4 and 5), Combo Card (game 8), Survivor (game 3), Last Node Standing (game 13), Over Under (game 16) and Knode Games VS (game 17)");
-  assert.deepEqual(mainnet.games.map((g: any) => g.id), [2, 12, 9, 4, 5, 8, 3, 13, 16, 17], "no existing game is dropped or moved (Repo Lens #J-3, J3-1)");
+  assert.equal(mainnet.games.length, 12, "on mainnet the tool registers Who Signs Block X (game 2, hourly game 12), Producer Bracket (game 9), Fantasy (games 4 and 5), Combo Card (game 8), Survivor (game 3), Last Node Standing (game 13), Over Under (game 16), Knode Games VS (game 17), Within 5 blocks (game 18) and Within 10 blocks (game 19)");
+  assert.deepEqual(mainnet.games.map((g: any) => g.id), [2, 12, 9, 4, 5, 8, 3, 13, 16, 17, 18, 19], "no existing game is dropped or moved (Repo Lens #J-3, J3-1)");
   assert.deepEqual(buildGameConfig(mainnet.games[0]), c);
   assert.deepEqual(buildGameConfig(mainnet.games[1]), { id: 12, name: "Who Signs Block X (hourly)", kind: 1, list_size: 1, number_min: "0", number_max: "0", lock_mode: 1,
     round_size: "1200", round_offset: "0", lead: "100", ahead: "14500", max_picks_per_day: 48, max_changes: 1, enabled: true }, "R-BX-25: every 1,200 blocks, 48 picks a day; owner 14 Nov: 12 hours ahead (on chain by tighten 12 --ahead 14500)");
@@ -140,7 +140,9 @@ test("BX-21: the Picks ABI used for owner calls is pinned to the audited one", (
   assert.match(fs.readFileSync("bot/picks.ts", "utf8"), /!\[PICKS_ABI_SHA256, PICKS_V2_ABI_SHA256\]\.includes\(sha256hex\(raw\)\)/);
 });
 test("BX-9/BX-20: the contract must check out on BOTH mainnet nodes before the owner signs", async () => {
-  const good = { exists: true, hash: "0x1220" + PICKS_SHA256, call: true, tx: true, upload: true };
+  // Once picks-data/deployment.json records Picks v2, only v2 is accepted on chain (FC-27); before that, the audited v1.
+  const recorded = JSON.parse(fs.readFileSync("picks-data/deployment.json", "utf8")).wasmSha256;
+  const good = { exists: true, hash: "0x1220" + (recorded === PICKS_V2_SHA256 ? PICKS_V2_SHA256 : PICKS_SHA256), call: true, tx: true, upload: true };
   const bad = { ...good, hash: "0x1220" + "11".repeat(32) };
   const A: any = { id: "a" }, B: any = { id: "b" };
   const meta = (byNode: Record<string, any>) => async (node: any) => byNode[node.id];
@@ -176,7 +178,7 @@ test("upgrade: mainnet uploads only the audited v2 build, over v1", () => {
   fs.writeFileSync(f, Buffer.from("not v2"));
   assert.throws(() => upgradeBuilds(false, { mainnet: f, v2dir: "", v1manifest: "" }), /not the audited Picks v2 build/);
   assert.throws(() => upgradeBuilds(false, { mainnet: path.join(d, "none.wasm"), v2dir: "", v1manifest: "" }), /not found/);
-  if (fs.existsSync("picks/build/release/contract.wasm") && sha(fs.readFileSync("picks/build/release/contract.wasm")) === PICKS_V2_SHA256) {
+  if (fs.existsSync("contracts/picks/build/release/contract.wasm") && sha(fs.readFileSync("contracts/picks/build/release/contract.wasm")) === PICKS_V2_SHA256) {
     const b = upgradeBuilds(false);
     assert.equal(b.from, PICKS_SHA256); assert.equal(b.to.sha256, PICKS_V2_SHA256);
   }

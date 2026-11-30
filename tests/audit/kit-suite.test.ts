@@ -37,8 +37,13 @@ import "../../kit/tests/g82-3.test.ts";
 import "../../kit/tests/g79-1.test.ts";
 import "../../kit/tests/parts-kit.test.ts";
 import "../../kit/tests/rolling.test.ts";
+import "../../kit/tests/rolling-wide-window.repolens-r5.test.ts";
 import "../../kit/tests/rolling-golden.k2.test.ts";
 import "../../kit/tests/rolling-golden.k2b.test.ts";
+import "../../kit/tests/rpc-spare.test.ts";
+import "../../kit/tests/b2-parts-caps.test.ts";
+import "../../kit/tests/b2-live-board.test.ts";
+import "../../kit/tests/b2-cap-others.repolens-r5.test.ts";
 import "./kit-repolens-g41.test.ts";
 
 import test from "node:test";

@@ -30,7 +30,7 @@
   const vhpToken = new lib.Contract({ id: VHP, provider, abi: { methods: { balance_of: { entry_point: 0x5c721497, argument: "t.balance_of_arguments", return: "t.balance_of_result", read_only: true } }, koilib_types: types } });
 
   const $ = (id) => document.getElementById(id);
-  const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } for (const c of kids) if (c != null) e.append(c); return e; };
+  const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } for (const c of kids) if (c != null) e.append(c); return e; };
   const say = (t) => { $("status").textContent = t; };
   // Nicknames (D-078): the shared names system shows "name · 1Abc12…wxyz" (pool name, Koinos @name or Knode Games name);
   // the old built-in names and short address stay as the fallback if names.js didn't load.
@@ -109,13 +109,30 @@
   // Owner 14 Nov: "space the horses out so it's easier to see who is ahead". Pack view (default) zooms each lane onto the
   // pack, last place at the left and the leader at the right, like a TV camera following the race (owner, 14 Nov:
   // no extra strip under the lane). "Whole race" is the old 0-to-finish scale with the hour marks.
-  let packView = true;
-  try { packView = localStorage.getItem("pr-view") !== "whole"; } catch { /* default */ }
+  // M-448 (owner, 23 Nov): "Whole race" is the default on every tab; Pack is one tap away (and remembered).
+  let packView = false;
+  try { packView = localStorage.getItem("pr-view") === "pack"; } catch { /* default */ }
   // Owner 15 Nov: a couple of sort options. "Most VHP" (the fixed line-up, default), "Current place" (live order), "A–Z".
   const SORTS = [["vhp", "Most VHP"], ["place", "Current place"], ["name", "A–Z"]];
   let sortBy = "vhp";
   try { const v = localStorage.getItem("pr-sort"); if (SORTS.some(([k]) => k === v)) sortBy = v; } catch { /* default */ }
   const R6_WINDOWS = [3600000, 3 * 3600000];
+  /** Owner 22 Nov: the SAME View and Sort buttons on every race length (6-hour, 1-hour, 2-hour, daily, weekly). One
+   *  shared choice (pr-view / pr-sort), so switching tabs keeps it; `redraw` repaints the board that was clicked. */
+  function viewButtons(bar, redraw, finish) {
+    bar.replaceChildren(el("span", { class: "rt-wl", text: "View:" }),
+      ...[["Whole race", false, `From the start line to the ${finish} finish`], ["Pack", true, "Zoomed in on the pack: easier to see who is ahead"]].map(([t, v, tip]) => el("button", { type: "button", title: tip, "aria-pressed": String(packView === v), onclick: () => { packView = v; try { localStorage.setItem("pr-view", v ? "pack" : "whole"); } catch { /* fine */ } redraw(); } }, t)),
+      el("span", { class: "pr-viewnote", text: "Whole race shows the real way to the finish. Pack zooms in on the runners, so the leader is always on the right." }));
+  }
+  function sortButtons(bar, redraw) {
+    bar.replaceChildren(el("span", { class: "rt-wl", text: "Sort:" }),
+      ...SORTS.map(([k, t]) => el("button", { type: "button", "aria-pressed": String(sortBy === k), onclick: () => { sortBy = k; try { localStorage.setItem("pr-sort", k); } catch { /* fine */ } redraw(); } }, t)));
+  }
+  /** Pack view's scale: last place near the left, the leader near the right (the same for every race length). */
+  function packScale(rows) {
+    const xs = rows.map((r) => r.x).filter(Number.isFinite), lo = Math.min(...xs), hi = Math.max(...xs);
+    return (x) => (xs.length && hi - lo > 1e-9 ? 0.04 + 0.92 * ((x - lo) / (hi - lo)) : 0.5);
+  }
   function render() {
     if (!B) return;                                     // the blocks aren't loaded yet (the picks panel can be first)
     const cur = M.raceAt(Date.now());
@@ -182,14 +199,11 @@
       winBar.hidden = !hasWin;
       let viewBar = $("r6-view");
       if (!viewBar) { viewBar = el("div", { id: "r6-view", class: "rt-win pr-viewbar" }); track.parentNode.insertBefore(viewBar, track); }
-      viewBar.replaceChildren(el("span", { class: "rt-wl", text: "View:" }),
-        ...[["Pack", true, "Zoomed in on the pack: easier to see who is ahead"], ["Whole race", false, "From the start line to the 6-hour finish"]].map(([t, v, tip]) => el("button", { type: "button", title: tip, "aria-pressed": String(packView === v), onclick: () => { packView = v; try { localStorage.setItem("pr-view", v ? "pack" : "whole"); } catch { /* fine */ } render(); } }, t)));
+      viewButtons(viewBar, render, "6-hour");
       let sortBar = $("r6-sort");
       if (!sortBar) { sortBar = el("div", { id: "r6-sort", class: "rt-win pr-viewbar" }); track.parentNode.insertBefore(sortBar, track); }
-      sortBar.replaceChildren(el("span", { class: "rt-wl", text: "Sort:" }),
-        ...SORTS.map(([k, t]) => el("button", { type: "button", "aria-pressed": String(sortBy === k), onclick: () => { sortBy = k; try { localStorage.setItem("pr-sort", k); } catch { /* fine */ } render(); } }, t)));
-      const xs = rows.map((r) => r.x).filter(Number.isFinite), lo = Math.min(...xs), hi = Math.max(...xs);
-      const PACK = (x) => (hi - lo > 1e-9 ? 0.04 + 0.92 * ((x - lo) / (hi - lo)) : 0.5);   // last place ~left, leader ~right
+      sortButtons(sortBar, render);
+      const PACK = packScale(rows);   // last place ~left, leader ~right
       if (hasWin) winBar.replaceChildren(el("span", { class: "rt-wl", text: "Places gained / lost over:" }),
         ...R6_WINDOWS.map((ms, i) => el("button", { type: "button", "aria-pressed": String(r6Win === i), onclick: () => { r6Win = i; render(); } }, `${ms / 3600000} h`)),
         el("button", { type: "button", "aria-pressed": String(r6Win === -1), onclick: () => { r6Win = -1; render(); } }, "Since last race"));
@@ -205,7 +219,7 @@
         if (t0 < nowT - 5000) { const old = M.standings(B, race, race.cards, t0); if (old && old.length) before6 = new Map(old.map((x, j) => [x.a, j + 1])); }
       }
       const latest6 = () => { const lr = raceObj(cur.index); return (lr.cards && M.cardForLeg(lr.cards, M.legOf(lr.start, nowT, M.legsOf(lr.cards)))) || prov; };
-      const ups = live && me() && raceContract ? [1, 2, 3].map((k) => { const ur = raceObj(cur.index + k); return { k, r: ur, c: (ur.cards && !ur.provisional && M.cardForLeg(ur.cards, 0)) || latest6() }; }) : [];
+      const ups = live && raceContract ? [1, 2, 3].map((k) => { const ur = raceObj(cur.index + k); return { k, r: ur, c: (ur.cards && !ur.provisional && M.cardForLeg(ur.cards, 0)) || latest6() }; }) : [];
       const grid6 = ups.length ? `grid-template-columns:minmax(0,230px) minmax(120px,1fr) 104px repeat(${ups.length},62px)` : "";
       if (ups.length) keep.push(el("div", { class: "pr-headrow rt-head", style: grid6 }, el("div", { text: "Producer" }), packView ? el("div", { class: "pr-packlbl", text: "← further back · leading →" }) : rulerEl(M.RACE, 3600000), el("div", { class: "pr-gap", text: "Standing" }),
         ...ups.map((u) => el("div", { class: "rt-pc" }, el("b", { text: clock(u.r.start) }), el("span", { text: `locks ${dur(u.r.start - nowT)}` })))));
@@ -256,9 +270,17 @@
         for (const u of ups) {
           const mineP = myPicks.get(cur.index + u.k), dr = drafts.get(cur.index + u.k), chosen = (dr || mineP) === r.a, inField = !!(u.c && u.c.field.some((x) => x.a === r.a));
           // phones show each button's race time on the button itself (the time header is hidden there)
-          const b = el("button", { type: "button", class: `rt-pk${chosen ? " on" : ""}`, "aria-pressed": String(chosen), "aria-label": `${chosen ? "Picked" : "Pick"} ${nameOf(r.a)} for the race at ${dayTime(u.r.start)}` }, el("span", { text: chosen ? (dr && dr !== mineP ? "Picked" : "Locked in") : "Pick" }), el("small", { class: "rt-pk-t", text: clock(u.r.start) }));
-          if (sending || !inField) b.disabled = true;
-          b.addEventListener("click", () => { if (batchOn()) { if (drafts.get(cur.index + u.k) === r.a) drafts.delete(cur.index + u.k); else drafts.set(cur.index + u.k, r.a); renderBar(); render(); return; } sendPick(cur.index + u.k, r.a); });
+          const used = !chosen && mineP && !changesLeft(0, cur.index + u.k);   // D-745: the race's 1 change is used
+          if (!me()) {   // M-696: without a wallet each lane offers "Play free to pick", which starts the guest here
+            const g = el("button", { type: "button", class: "rt-pk free", "aria-label": `Play free to pick ${nameOf(r.a)} for the race at ${dayTime(u.r.start)}` }, el("span", { text: "Play free to pick" }), el("small", { class: "rt-pk-t", text: clock(u.r.start) }));
+            if (!W || !inField) g.disabled = true;
+            g.addEventListener("click", () => playFree());
+            lane.appendChild(g);
+            continue;
+          }
+          const b = el("button", { type: "button", class: `rt-pk${chosen ? " on" : ""}`, "aria-pressed": String(chosen), "aria-label": `${chosen ? "Picked" : used ? "Changed already, no pick for" : "Pick"} ${nameOf(r.a)} for the race at ${dayTime(u.r.start)}` }, el("span", { text: chosen ? (dr && dr !== mineP ? "Picked" : "Locked in") : used ? "Changed" : "Pick" }), el("small", { class: "rt-pk-t", text: clock(u.r.start) }));
+          if (sending || !inField || used) b.disabled = true;
+          b.addEventListener("click", () => { if (batchOn() && !myPicks.get(cur.index + u.k)) { if (drafts.get(cur.index + u.k) === r.a) drafts.delete(cur.index + u.k); else drafts.set(cur.index + u.k, r.a); renderBar(); render(); return; } sendPick(cur.index + u.k, r.a); });
           lane.appendChild(b);
         }
         lane.classList.toggle("lead", !ended && i === 0);
@@ -267,7 +289,8 @@
         lane.setAttribute("aria-label", `${nameOf(r.a)}: ${ended ? (rp >= 0 ? `place ${rp + 1}` : "no place") : `running ${i + 1}`}, ${fmt(r.steps, 1)} steps`);
         keep.push(lane);
       });
-      track.replaceChildren(...keep);
+      { const lanes6 = keep.filter((n) => n.classList.contains("pr-lane") && !n.classList.contains("rt-head") && !n.classList.contains("pr-headrow"));
+        track.replaceChildren(...keep.filter((n) => !lanes6.includes(n)), ...capLanes(lanes6, "0", () => render())); }
       if (live && B.top !== lastTop && lastTop) { const lane = existing.get(B.signers[B.sig[B.sig.length - 1]]); if (lane) { lane.classList.remove("pr-step"); void lane.offsetWidth; lane.classList.add("pr-step"); } }
       lastTop = B.top;
     }
@@ -309,7 +332,21 @@
   }
 
   // ── results ──
+  /** M-768 (Ruler M-739, exact words): why a producer races with no handicap this hour. The second sentence covers the
+   *  6-hour "active" edge until the 24-hour rule is on (Week 7). */
+  const SITS_OUT = "No handicap this hour: this producer is expected to sign fewer than 10 blocks in this race. With so few blocks one lucky block decides the race, so no handicap can make it fair, and it races without one. It can also mean the producer signed no block in the 6 hours before this hour's card; it gets a handicap again at the next card after it signs.";
+  /** Standard page (GAME-PAGE-STANDARD.md "Long lists"): a board shows its first LANE_CAP lanes in the chosen order (plus
+   *  the player's own pick), then ONE "Show all (N)" row. The choice holds per race length until the page reloads. */
+  const LANE_CAP = 6, showAll = new Set();
+  function capLanes(lanes, key, redraw) {
+    for (const l of lanes) l.hidden = false;
+    if (lanes.length <= LANE_CAP + 1 || showAll.has(key)) return lanes;
+    lanes.forEach((l, i) => { if (i >= LANE_CAP && !l.classList.contains("mine")) l.hidden = true; });
+    const more = el("button", { type: "button", class: "btn btn-ghost lane-more", onclick: () => { showAll.add(key); redraw(); } }, `Show all (${lanes.length})`);
+    return [...lanes, more];
+  }
   function renderHistory() {
+    if (!$("hist-rows")) return;   // Standard page: the Results table moved to the links row (index.html#results/race)
     const now = Date.now(), cur = M.raceIndex(now);
     let from, to;
     if (histMode === "today") { const d0 = Math.floor(now / M.DAY) * M.DAY; from = M.raceIndex(d0); to = from + 3; }
@@ -344,6 +381,7 @@
   const ROOT = new URL("./", location.href);
   const W = window.KWallet;
   let raceContract = null, myPicks = new Map(), usage = null, sending = false, board = null;
+  const changesUsed = new Map();   // D-745: "type:index" -> the changes the contract has stored for the player's pick
   // The pick panel is redrawn only when something in it changed (the race redraws every few seconds), and a horse you
   // chose but haven't sent yet is kept across redraws.
   let picksKey = "";
@@ -368,8 +406,8 @@
     const who = me(), cur = M.raceIndex(Date.now());
     if (who) {
       try {
-        const reads = [0, 1, 2, 3, 4].map((k) => raceContract.functions.get_pick({ player: who, race: String(cur + k) }).then((r) => [cur + k, r.result && r.result.pick && r.result.pick.horse]));
-        for (const [i, h] of await Promise.all(reads)) if (h) myPicks.set(i, h);
+        const reads = [0, 1, 2, 3, 4].map((k) => raceContract.functions.get_pick({ player: who, race: String(cur + k) }).then((r) => [cur + k, r.result && r.result.pick && r.result.pick.horse, Number((r.result && r.result.pick && r.result.pick.changes) || 0)]));
+        for (const [i, h, n] of await Promise.all(reads)) if (h) { myPicks.set(i, h); changesUsed.set(`0:${i}`, n); }
         usage = (await raceContract.functions.get_usage({ player: who })).result || null;
       } catch { /* shown as "couldn't read" below */ }
       for (const wf of weeks.values()) for (const r of wf.races) {
@@ -470,13 +508,13 @@
     const out = [];
     for (const [index, horse] of drafts) {
       const start = M.raceStart(index);
-      if (KBlocks.isAddr(horse) && horse !== myPicks.get(index) && start - Date.now() > LOCK_MARGIN) out.push({ type: 0, index, horse, start });
+      if (KBlocks.isAddr(horse) && !myPicks.get(index) && start - Date.now() > LOCK_MARGIN) out.push({ type: 0, index, horse, start });   // D-743: a change never goes in a batch
     }
     for (const [k, horse] of rtDrafts) {
       const [type, index] = k.split(":").map(Number);
       if (!(type >= 1 && type <= 4) || !Number.isInteger(index)) continue;
       const start = M.typedStart(type, index);
-      if (KBlocks.isAddr(horse) && horse !== rtPicks.get(k) && start - Date.now() > LOCK_MARGIN) out.push({ type, index, horse, start });
+      if (KBlocks.isAddr(horse) && !rtPicks.get(k) && start - Date.now() > LOCK_MARGIN) out.push({ type, index, horse, start });   // D-743: a change never goes in a batch
     }
     return out.sort((a, b) => a.start - b.start);
   }
@@ -504,6 +542,9 @@
     const wallet = W.kind === "guest" ? "your guest wallet" : W.label ? W.label() : "your wallet";
     pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [`${list.length} pick${list.length === 1 ? "" : "s"} in one go.`, "Free when the Knode Games Mana sponsor can pay; if it can't, your wallet asks to use your own Mana."]);
     try {
+      // R3-18: a race that already has a pick on chain (made elsewhere since the last read) is a change: never in a batch.
+      for (const d of [...list]) { const r0 = await raceContract.functions.get_pick({ player: who, race: M.contractRace(d.type, d.index) }); if (r0.result && r0.result.pick && KBlocks.isAddr(r0.result.pick.horse)) list.splice(list.indexOf(d), 1); }
+      if (!list.length) throw new Error("those races already have your pick; a change is sent one at a time");
       const ops = [];
       for (const d of list) { const { operation } = await raceContract.functions.pick({ player: who, race: M.contractRace(d.type, d.index), horse: d.horse }, { onlyOperation: true }); ops.push(Object.defineProperty(operation, "__start", { value: d.start, enumerable: false })); }
       // Dropped right before signing: any race that started while the box was open.
@@ -521,22 +562,55 @@
     } finally { sending = false; await loadMine(); renderPicks(true); if (rtype) { await rtLoadMine(); rtRender(true); } renderBar(); }
   }
 
+  /** D-743 / D-745 (Vault M-522): 1 change per race, set by this page until the Race contract has its own cap. A change
+   *  costs the player about 0.9 Mana on the Race contract (mainnet mana-report). */
+  const CHANGE_CAP = 1, CHANGE_MANA = 0.9;
+  const changesLeft = (type, index) => Math.max(0, CHANGE_CAP - (changesUsed.get(`${type}:${index}`) || 0));
+  /** D-743: "You already have a pick for this race" with Confirm and Cancel. Resolves true only on Confirm. */
+  function askChange(old, horse, when, have, left) {
+    return new Promise((done) => pickModal("info", "Change your pick?", [
+      `You already have a pick for this race (${nameOf(old)}). Changing it uses your own Mana: about ${CHANGE_MANA} (you have ${fmt(have, 1)}).`,
+      el("p", {}, "Change to ", el("b", { text: nameOf(horse) }), ` for the race at ${when}?`),
+      `${left} of ${CHANGE_CAP} change${CHANGE_CAP === 1 ? "" : "s"} left.`,
+    ], [el("button", { class: "btn btn-ghost", type: "button", "data-cancel": "", onclick: () => { closeModal(); done(false); } }, "Cancel"),   // first, so it has the focus
+      el("button", { class: "btn", type: "button", onclick: () => { closeModal(); done(true); } }, "Confirm change")]));
+  }
   async function sendPick(index, horse, type = 0) {
     const who = me();
     if (!who || !raceContract || sending) return;
     // D-166: the contract v2 takes the race type in the race number from bit 48 (below 2^53, so exact in the browser: #D-13 H-1); type 0 is sent exactly as before v2.
-    const tr = M.typedRace(type, index), mineNow = type ? rtPicks.get(`${type}:${index}`) : myPicks.get(index);
+    const tr = M.typedRace(type, index);
+    let mineNow = type ? rtPicks.get(`${type}:${index}`) : myPicks.get(index);
     const when = type ? `the ${M.TYPES[type].name.toLowerCase()} race at ${dayTime(tr.start)}` : `${dayTime(M.raceStart(index))} (${M.raceId(index).slice(11)}:00 UTC)`;
     const args = { player: who, race: M.contractRace(type, index) };
+    // R3-18: read the pick from the chain right before deciding; this page's own list can be up to a minute old, and a
+    // pick made on another device would otherwise go out as a sponsored "first pick" that is really a change (D-278).
+    let chainPick = null;
+    try { const r0 = await raceContract.functions.get_pick(args); chainPick = (r0.result && r0.result.pick) || null; }
+    catch { return pickModal("bad", "Couldn't check your pick", ["Nothing was sent. Try again in a moment."], [okBtn("OK")]); }
+    if (chainPick && KBlocks.isAddr(chainPick.horse)) { mineNow = chainPick.horse; if (type) rtPicks.set(`${type}:${index}`, mineNow); else myPicks.set(index, mineNow); changesUsed.set(`${type}:${index}`, Number(chainPick.changes || 0)); }
     if (!KBlocks.isAddr(horse)) return pickModal("info", "Choose a horse first", ["Pick a producer from the list, then press Pick."], [okBtn("OK")]);
     if (mineNow === horse) return pickModal("info", "That is already your pick", [`${nameOf(horse)} for the race at ${when}.`], [okBtn("OK")]);
     if (Date.now() >= tr.start) return pickModal("bad", "That race has started", ["Picks lock when a race starts."], [okBtn("OK")]);
+    // D-743 (owner, 23 Nov): a pick that replaces one you already have is a change: never on one tap. It is asked first,
+    // capped on this page, and paid with the player's own Mana (D-278: the Knode Games Mana sponsor pays first picks only).
+    const change = KBlocks.isAddr(mineNow);
+    if (change) {
+      let n = 0;
+      try { const r = await raceContract.functions.get_pick(args); n = Number((r.result && r.result.pick && r.result.pick.changes) || 0); changesUsed.set(`${type}:${index}`, n); } catch { n = changesUsed.get(`${type}:${index}`) || 0; }
+      if (n >= CHANGE_CAP) return pickModal("info", "Already changed", [`You have used your ${CHANGE_CAP} change for this race, so ${nameOf(mineNow)} stays your pick.`], [okBtn("OK")]);
+      // No Mana of its own (or a guest): never falls back to the sponsor (Vault M-522).
+      let have = 0;
+      if (W.kind !== "guest") { try { have = Number(BigInt(await provider.getAccountRc(who))) / 1e8; } catch { have = 0; } }
+      if (W.kind === "guest" || !(have >= CHANGE_MANA)) return pickModal("info", "Your first pick stays", ["You need your own Mana to change a pick. Your first pick stays.", el("p", {}, el("a", { href: "get.html", text: "How to get KOIN and Mana" }))], [okBtn("OK")]);
+      if (!(await askChange(mineNow, horse, when, have, CHANGE_CAP - n))) return;
+    }
     sending = true; renderPicks(true);
     const wallet = W.kind === "guest" ? "your guest wallet" : W.label ? W.label() : "your wallet";
-    pickModal("busy", W.kind === "guest" ? "Sending your pick…" : `Confirm in ${wallet}`, [`${nameOf(horse)} for the race at ${when}.`, W.kind === "guest" ? "Free: the Knode Games Mana sponsor pays." : "Free: the Knode Games Mana sponsor pays the Mana. Approve it in your wallet."]);
+    pickModal("busy", W.kind === "guest" ? "Sending your pick…" : `Confirm in ${wallet}`, [`${nameOf(horse)} for the race at ${when}.`, change ? "A change: your own Mana pays. Approve it in your wallet." : W.kind === "guest" ? "Free: Knode Games pays the Mana." : "Free: Knode Games pays the Mana. Approve it in your wallet."]);
     try {
       const { operation } = await raceContract.functions.pick({ ...args, horse }, { onlyOperation: true });
-      const id = await W.send(`pick ${nameOf(horse)} for the race at ${dayTime(tr.start)}`, [operation]);
+      const id = await W.send(`${change ? "change your pick to" : "pick"} ${nameOf(horse)} for the race at ${dayTime(tr.start)}`, [operation], change ? { noSponsor: true } : {});
       pickModal("busy", "Sent. Checking the chain…", [`${nameOf(horse)} for the race at ${when}.`]);
       // Read the pick back from the race contract: confirmed only when the chain has it.
       let onChain = false;
@@ -588,7 +662,7 @@
     name: nameOf, link: (a) => EXPLORER + a,
     me: (r, place) => `${place ? `You: #${place} with` : "Your score (only you see this):"} ${fmt(r.pts ?? 0)} points (${fmt(r.correct)} wins, ${fmt(r.shows ?? 0)} shows) from ${fmt(r.picks)} picks.`,
     unranked: "To play on the Staked board, stake at least 1 VHP in the Producer Race.",
-    free: { show: 6, prize: "1st and 2nd at the end of the week win 2 and 1 VHP, from Week 1 (the week of Mon 16 Nov). Weeks before that are practice: no prizes." },
+    free: { show: 6, prize: "1st and 2nd at the end of the week win 2 and 1 VHP, from Week 4 (the week of Mon 16 Nov). Weeks before that are practice: no prizes." },
   }) : null;
   async function loadBoard() {
     try { const b = await fetchJson(DATA + "board.json"); if (b && b.v === 1 && lb) { board = b; $("board-box").hidden = false; renderBoard(); } } catch { /* none yet */ }
@@ -642,6 +716,43 @@
     const s = M.pagePick(type, r.start, RO ? RO.standings : res.standings, p[1], o.win, o.show);
     return { text: `${won}; you picked ${nameOf(p[1])}`, mark: s.label ? `✓ ${s.label} +${s.pts}` : "✗", ok: o.win || o.show };
   }
+  /** Owner, M-448: ONE results list per tab, for that tab's race length only (6-hour results only on the 6-hour tab).
+   *  Each finished race: the Ruler's 1st, 2nd and 3rd, the void producers by name, and your pick. */
+  var rulerCur = null;
+  function renderRulerBox() {
+    const cur = rulerCur, box = $("ruler-box");
+    if (!cur || !box) return;
+    const T = M.TYPES[rtype], who = me(), V = window.KRulerVoid, rows = [];
+    $("ruler-title").textContent = `Results · ${T.name} race`;
+    for (const j of rulerFiles.filter((f) => f._type === rtype).sort((a, b) => b.week - a.week)) for (const e of j.races.slice().reverse()) {
+      if (rows.length >= 8) break;
+      const p = M.parseTypedId(e.id);
+      const r = rtype ? (p && p.type ? { id: e.id, start: M.typedStart(p.type, p.index) } : null) : (weeks.get(j.week)?.races || []).find((x) => x.id === e.id) || null;
+      const res = rtype ? (typedRec(rtype, e.id) || {}).result : r && r.result;
+      const v = V ? V.rulerVoids(e, j) : { has: false, voids: [], wholeVoid: false };
+      const pl = (i) => e.placings && e.placings[i] ? nameOf(e.placings[i]) : null;
+      const top = !e.card ? "Result comes in once the race's blocks are in."
+        : v.wholeVoid ? "Every producer was void: no pick scores."
+        : [pl(0) && `1st ${pl(0)}`, pl(1) && `2nd ${pl(1)}`, pl(2) && `3rd ${pl(2)}`].filter(Boolean).join(" · ") || "–";
+      const voidLine = e.card && v.has && v.voids.length && !v.wholeVoid
+        ? el("span", { class: "rl-void", text: `Void: ${v.voids.map(nameOf).join(", ")} (VHP moved too much during the race, so ${v.voids.length === 1 ? "it can't place; a pick on it doesn't" : "they can't place; picks on them don't"} score)` }) : null;
+      const pick = who && res && Array.isArray(res.picks) ? res.picks.find((x) => x[0] === who) : null;
+      const o = pick && r && e.card && !j.shadow ? pickOutcome(r, rtype, res || {}, pick) : null;
+      rows.push(el("div", { class: "pk-row done rl-row" },
+        el("div", { class: "pk-when" }, el("b", { text: r ? dayTime(r.start) : e.id }), el("span", { text: j.shadow ? "trial" : e.card ? "final" : "checking" })),
+        el("div", { class: "pk-now" }, el("span", { text: top }), voidLine ? el("br") : "", voidLine || "", pick ? el("br") : "", pick ? el("span", { class: "rl-you", text: `You picked ${nameOf(pick[1])}` }) : ""),
+        el("span", { class: o && !o.wait ? (o.ok ? "pk-ok" : "pk-no") : "", text: o && !o.wait ? o.mark : "" })));
+    }
+    const trial = cur.mode !== "on";
+    // Standard page: the 3 newest races, then ONE "Show all (N)" row.
+    if (rows.length > 4 && !showAll.has(`r${rtype}`)) { rows.forEach((r, i) => { if (i >= 3) r.hidden = true; }); rows.push(el("button", { type: "button", class: "btn btn-ghost lane-more", onclick: () => { showAll.add(`r${rtype}`); renderRulerBox(); } }, `Show all (${rows.length})`)); }
+    $("ruler-list").replaceChildren(!rows.length ? el("p", { class: "note", text: `No ${T.name.toLowerCase()} results yet.` }) : trial ? el("details", { class: "rl-trial" }, el("summary", { text: "Trial results (count for nothing)" }), ...rows) : el("div", { class: "pk-list rl" }, ...rows));
+    // Once the Ruler scores the race, this list is the results: the older lists would repeat them.
+    const hist = document.getElementById("history");
+    rulerHidesHistory = cur.mode === "on" && rows.length > 0;
+    if (hist) hist.hidden = rulerHidesHistory || rtype !== 0;   // G28-2: and stays hidden on the other tabs (rtSelect)
+    for (const id of ["rt-results", "rt-results-h"]) { const n = $(id); if (n) n.hidden = rulerHidesHistory; }   // M-448: no second list on the typed tabs (R3-16: only when this tab's list has rows, like the 6-hour tab)
+  }
   async function loadRuler() {
     const w = M.weekOf(Date.now()), files = [];
     // The race types (option A): their ruler files too, once the types are live (R<week>-<type>.json).
@@ -655,43 +766,34 @@
     $("ruler-box").hidden = false;
     const mon = new Date(M.weekStart(cur.rulerFrom)).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
     $("ruler-when").textContent = cur.mode === "on"
-      ? `The 6-hour race is scored by the VHP Ruler from ${mon} (00:00 UTC). The horses are a live estimate; the final 1st, 2nd and 3rd come from the Ruler once the race's blocks are in (usually 1 to 2 hours).`
+      ? `Every race length is scored by the VHP Ruler (6-hour races from ${mon}, 00:00 UTC). The horses are a live estimate; the final 1st, 2nd and 3rd come from the Ruler once the race's blocks are in (usually 1 to 2 hours).`
       : `The 6-hour race switches to the VHP Ruler on ${mon} (00:00 UTC). Until then the Ruler runs beside the race as a trial: its results count for nothing.`;
-    // One compact table: the race, then its 1st, 2nd and 3rd; "Void" names how many producers did not count.
-    const V = window.KRulerVoid, body = [];
-    for (const j of files.slice().sort((a, b) => b.week - a.week)) for (const e of j.races.slice().reverse()) {
-      if (body.length >= 6) break;
-      const r = (weeks.get(j.week)?.races || []).find((x) => x.id === e.id) || ((p) => (p && p.type ? { start: M.typedStart(p.type, p.index) } : null))(M.parseTypedId(e.id)), v = V ? V.rulerVoids(e, j) : { has: false, voids: [], wholeVoid: false };
-      const place = (i) => el("td", {}, e.card && e.placings && e.placings[i] ? nameOf(e.placings[i]) : "–");
-      const note = !e.card ? el("td", { colspan: "3", class: "muted", text: "Result comes in once the race's blocks are in." })
-        : v.wholeVoid ? el("td", { colspan: "3" }, "Every producer was void: no pick scores.") : null;
-      const voided = v.has && v.voids.length && !v.wholeVoid ? el("span", { class: "void-chip", title: "Void: its VHP moved too much during this race, so it didn't count", text: `${v.voids.length} void` }) : null;
-      const when = el("td", { class: "rl-when" }, el("b", { text: r ? dayTime(r.start) : e.id }), el("span", { text: j.shadow ? "trial" : e.card ? "final" : "checking" }), voided);
-      body.push(el("tr", {}, when, ...(note ? [note] : [place(0), place(1), place(2)])));
-    }
-    const table = el("table", { class: "rl" }, el("thead", {}, el("tr", {}, el("th", { text: "Race (your time)" }), el("th", { text: "1st" }), el("th", { text: "2nd" }), el("th", { text: "3rd" }))), el("tbody", {}, ...body));
-    const trial = cur.mode !== "on";
-    $("ruler-list").replaceChildren(!body.length ? el("p", { class: "note", text: "No Ruler results yet." }) : trial ? el("details", { class: "rl-trial" }, el("summary", { text: "Trial results (count for nothing)" }), table) : table);
-    // Once the Ruler scores the race, its table is the results: the older Results table below would repeat them.
-    const hist = document.getElementById("history");
-    rulerHidesHistory = cur.mode === "on" && body.length > 0;
-    if (hist) hist.hidden = cur.mode === "on" && body.length > 0 || rtype !== 0;   // G28-2: and stays hidden on the 6-hour tab (rtSelect)
+    rulerCur = cur;
+    renderRulerBox();
     renderPicks(); renderHistory(); if (rtype) rtRender();   // G28-1: the pick rows and the Results table now know the ruler's results
   }
-  if (W && W.subscribe) W.subscribe(() => { loadMine(); renderBoard(); });
+  if (W && W.subscribe) W.subscribe(() => { loadMine(); renderBoard(); if (stayAtPick && me()) { stayAtPick = false; if (rtype) rtRender(true); setTimeout(() => goPick(false), 0); } });
   // When the names list arrives or changes, redraw everything that shows a producer or player: the horses, card,
   // feed and results (render), the pick lists and the leaderboard.
   if (window.KNames && window.KNames.onChange) window.KNames.onChange(() => { render(); renderPicks(true); renderBoard(); });
 
   const setMode = (m) => { histMode = m; $("h-today").setAttribute("aria-pressed", String(m === "today")); $("h-week").setAttribute("aria-pressed", String(m === "week")); renderHistory(); };
-  $("h-today").onclick = () => setMode("today");
-  $("h-week").onclick = () => setMode("week");
+  if ($("h-today")) { $("h-today").onclick = () => setMode("today"); $("h-week").onclick = () => setMode("week"); }
+  // Standard page: the Rules link (tool row, or race.html#how) opens the closed Rules row.
+  const openRules = () => { const d = $("how"); if (d) d.open = true; };
+  document.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest('a[href="#how"]')) openRules(); });
+  if (location.hash === "#how") openRules();
 
   // ── race types (D-166): the toggle and the 1-hour, 2-hour, daily and weekly races ──
   // Shown only from M.TYPES_FROM_WEEK (the week the Race contract v2 is live). The 6-hour race above is unchanged.
   const typesLive = () => M.TYPES_ON_WEEK !== null && M.weekOf(Date.now()) >= M.TYPES_ON_WEEK;   // #C-12 C12-1: needs TYPES_READY
   // D-173: points per place come WITH the types (never before): the rules note is reworded then.
-  if (typesLive() && $("pts-note")) $("pts-note").textContent = "Points are per place, by race: 1st / 2nd / 3rd score 3 / 2 / 1 in a 1-hour or 2-hour race, 4 / 2 / 1 in a 6-hour race, 6 / 3 / 2 in a daily race and 12 / 6 / 4 in the weekly race. A 2nd or 3rd place scores only if that producer signed at least one block.";
+  // Owner, 23 Nov (M-375): new points and weekly caps from vault week 6 (Sun 29 Nov 2026, 7 PM ET); before then, the
+  // current table and a notice of the change.
+  const V3_TEXT = "Points are per place, by race. 1-hour race: only 1st scores, 2 points, and at most 24 wins a week count (48 points). 2-hour race: 1st 2, 2nd 1, and at most 60 points a week count. 6-hour race: 1st 3, 2nd 2, 3rd 1. Daily race: 6 / 3 / 2. Weekly race: 12 / 6 / 4. The caps are per wallet, Monday to Saturday, and the earliest races count first; a result over a cap scores nothing. A 2nd or 3rd place scores only if that producer signed at least one block.";
+  if (typesLive() && $("pts-note")) $("pts-note").textContent = M.weekOf(Date.now()) >= M.POINTS_V3_FROM_WEEK ? V3_TEXT
+    : "Points are per place, by race: 1st / 2nd / 3rd score 3 / 2 / 1 in a 1-hour or 2-hour race, 4 / 2 / 1 in a 6-hour race, 6 / 3 / 2 in a daily race and 12 / 6 / 4 in the weekly race. A 2nd or 3rd place scores only if that producer signed at least one block. "
+      + `New from ${new Date(M.weekStart(M.POINTS_V3_FROM_WEEK)).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: ${V3_TEXT}`;
   const ORDER = [1, 2, 0, 3, 4];
   const POOL = "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr";
   let rtype = 0, tweeks = new Map(), rtPicks = new Map(), rtKey = "";
@@ -753,7 +855,9 @@
     const hm = new Map((card ? card.field : []).map((x) => [x.a, x.h]));
     const total = card ? card.field.concat(card.paddock || []).reduce((s, x) => s + x.vhp, 0) : 0;
     const vhp = new Map((card ? card.field : []).map((x) => [x.a, x.vhp]));
-    const rows = M.track(st || [], card ? (M.ledgerLine(cur, (h) => cardAt(rtype, h)) || 0) : 0, ended);
+    // M-448: hours later than the 6-hour races recorded so far have no card yet; use the card in force now for them, so a
+    // daily or weekly race has a finish line from its first hour (before, no line put the leader at the finish).
+    const rows = M.track(st || [], card ? (M.ledgerLine(cur, (h) => cardAt(rtype, h) || card) || 0) : 0, ended);
     const trk = new Map(rows.map((r) => [r.a, r]));
     const rank = new Map((st || []).map((x, i) => [x.a, i + 1]));
     // Time bar: how much of the race has passed.
@@ -772,20 +876,34 @@
       const t0 = wms == null ? cur.start + 1000 : Math.max(cur.start + 1000, now - wms);
       if (t0 < now - 5000) { const old = liveStandings(cur, t0); if (old && old.length) before = new Map(old.map((x, i) => [x.a, i + 1])); }
     }
+    // Owner 22 Nov: the same View and Sort buttons as the 6-hour race.
+    viewButtons($("rt-view"), () => rtRender(true), `${T.name.toLowerCase()}`);
+    sortButtons($("rt-sort"), () => rtRender(true));
+    const PACK = packScale(rows);
+    const placeOf = (a) => rank.get(a) || Infinity;
+    const shown = sortBy === "place" ? [...order].sort((p, q) => placeOf(p) - placeOf(q) || order.indexOf(p) - order.indexOf(q))
+      : sortBy === "name" ? [...order].sort((p, q) => nameOf(p).localeCompare(nameOf(q), undefined, { sensitivity: "base" }) || (p < q ? -1 : 1))
+      : order;
     const upc = upcoming(rtype).slice(0, 3);
     const grid = `grid-template-columns:minmax(0,230px) minmax(120px,1fr) 104px repeat(${upc.length},62px)`;
-    const head = el("div", { class: "pr-lane rt-lane rt-head", style: grid }, el("div", { text: "Producer" }), rulerEl(cur.end - cur.start, { 1: 15 * 60000, 2: 30 * 60000, 3: 6 * HOURMS, 4: DAYMS }[rtype] || HOURMS), el("div", { class: "pr-gap", text: "Standing" }),
+    const head = el("div", { class: "pr-lane rt-lane rt-head", style: grid }, el("div", { text: "Producer" }), packView ? el("div", { class: "pr-packlbl", text: "← further back · leading →" }) : rulerEl(cur.end - cur.start, { 1: 15 * 60000, 2: 30 * 60000, 3: 6 * HOURMS, 4: DAYMS }[rtype] || HOURMS), el("div", { class: "pr-gap", text: "Standing" }),
       ...upc.map((r) => el("div", { class: "rt-pc", title: `Race starting ${dayTime(r.start)}` }, el("b", { text: rtype >= 3 ? dayTime(r.start).replace(/ UTC$/, "") : clock(r.start) }), el("span", { text: `locks ${dur(r.start - now)}` }))));
-    const lanes = order.map((a) => {
-      const r = trk.get(a), x = r ? r.x * 100 : 0, h = hm.get(a), sh = vhp.get(a) && total ? vhp.get(a) / total : 0, rk = rank.get(a);
+    const lanes = shown.map((a) => {
+      const r = trk.get(a), x = r ? (packView ? PACK(r.x) : r.x) * 100 : 0, h = hm.get(a), sh = vhp.get(a) && total ? vhp.get(a) / total : 0, rk = rank.get(a);
       let pill = null;
       if (rk && before && before.has(a) && before.get(a) !== rk) { const d = before.get(a) - rk; pill = el("span", { class: `rt-pill ${d > 0 ? "up" : d < 0 ? "down" : ""}`, text: d > 0 ? `▲ ${d}` : d < 0 ? `▼ ${-d}` : "–", title: d === 0 ? "Same place" : `${d > 0 ? "Gained" : "Lost"} ${Math.abs(d)} place${Math.abs(d) === 1 ? "" : "s"}` }); }
       const cells = upc.map((u) => {
-        const k = `${rtype}:${u.index}`, mine = rtPicks.get(k), draft = rtDrafts.get(k), chosen = (draft || mine) === a;
-        const b = el("button", { type: "button", class: `rt-pk${chosen ? " on" : ""}`, "aria-pressed": String(chosen), "aria-label": `${chosen ? "Picked" : "Pick"} ${nameOf(a)} for the race at ${dayTime(u.start)}` }, chosen ? (draft && draft !== mine ? "Picked" : "Locked in") : "Pick");
-        if (!who || !raceContract || sending) b.disabled = true;
+        const k = `${rtype}:${u.index}`, mine = rtPicks.get(k), draft = rtDrafts.get(k), chosen = (draft || mine) === a, used = !chosen && mine && !changesLeft(rtype, u.index);   // D-745
+        // M-768 (Ruler M-739): a producer with no handicap on the card in force sits out: a pick on it can't score unless
+        // its VHP grows before that race, so the button is grey "Sits out" (a pick already made still shows as such).
+        if (card && !hm.has(a) && !chosen) return el("button", { type: "button", class: "rt-pk out", disabled: "", "aria-label": `${nameOf(a)} sits out this hour: no pick` }, el("span", { text: "Sits out" }), el("small", { class: "rt-pk-t", text: rtype >= 3 ? dayTime(u.start).replace(/ UTC$/, "") : clock(u.start) }));
+        const free = !who;   // M-696: without a wallet the button says "Play free to pick" and starts the guest
+        const b = el("button", { type: "button", class: `rt-pk${chosen ? " on" : ""}${free ? " free" : ""}`, "aria-pressed": String(chosen), "aria-label": free ? `Play free to pick ${nameOf(a)} for the race at ${dayTime(u.start)}` : `${chosen ? "Picked" : used ? "Changed already, no pick for" : "Pick"} ${nameOf(a)} for the race at ${dayTime(u.start)}` },
+          el("span", { text: free ? "Play free to pick" : chosen ? (draft && draft !== mine ? "Picked" : "Locked in") : used ? "Changed" : "Pick" }), el("small", { class: "rt-pk-t", text: rtype >= 3 ? dayTime(u.start).replace(/ UTC$/, "") : clock(u.start) }));   // M-413: phones hide the time header, so the time sits on the button
+        if (free) { if (!W) b.disabled = true; b.addEventListener("click", () => playFree()); return b; }
+        if (!raceContract || sending || used) b.disabled = true;
         b.addEventListener("click", () => {
-          if (batchOn()) { if (rtDrafts.get(k) === a) rtDrafts.delete(k); else rtDrafts.set(k, a); rtRender(true); return; }
+          if (batchOn() && !mine) { if (rtDrafts.get(k) === a) rtDrafts.delete(k); else rtDrafts.set(k, a); rtRender(true); return; }
           sendPick(u.index, a, rtype);
         });
         return b;
@@ -793,14 +911,18 @@
       const lane = el("div", { class: `pr-lane rt-lane${rk === 1 && !ended ? " lead" : ""}${ended && rk && endLabel(ROt, a, rk - 1).win ? " win" : ""}`, style: grid, "data-addr": a },
         el("div", { class: "pr-who" }, el("span", { class: "pr-rank", text: ((q) => q > 0 ? ord(q) : "–")(ended && ROt ? (ROt.pending ? 0 : ROt.placings.indexOf(a) + 1) : rk || 0) }), el("span", { class: "pr-dot", style: `background:${colour(a)}` }),
           el("a", { class: "pr-name", href: EXPLORER + a, target: "_blank", rel: "noopener noreferrer", text: nameOf(a) }), pill || "",
-          el("span", { class: "pr-meta", text: `${h ? `×${h.toFixed(2)} per block` : "no handicap this hour"} · ${fmt(r ? r.blocks : 0)} blocks${sh ? ` · ${fmt(sh * 100, sh < 0.01 ? 2 : 1)}% VHP` : ""}` })),
-        el("div", { class: `pr-run${ended ? " over" : ""}` }, el("div", { class: "pr-shade", style: `width:${frac > 0 ? POS(frac) : "0"}` }), el("div", { class: "pr-trail", style: `width:${POS(x / 100)};background:${colour(a)}` }),
+          el("span", { class: "pr-meta", text: `${h ? `×${h.toFixed(2)} per block` : "No handicap this hour"} · ${fmt(r ? r.blocks : 0)} blocks${sh ? ` · ${fmt(sh * 100, sh < 0.01 ? 2 : 1)}% VHP` : ""}` })),
+        el("div", { class: `pr-run${ended ? " over" : ""}${packView ? " pack" : ""}` }, el("div", { class: "pr-shade", style: `width:${frac > 0 ? POS(frac) : "0"}` }), el("div", { class: "pr-trail", style: `width:${POS(x / 100)};background:${colour(a)}` }),
           el("img", { class: "pr-horse rt-animal", alt: "", "aria-hidden": "true", src: `media/animals/${ANIMAL[rtype]}.png`, width: "40", height: "40", style: `left:calc(${POS(x / 100)} - 20px)` }), el("div", { class: "pr-nowline", style: `left:${POS(frac)}` })),
         el("div", { class: "pr-gap" }, r ? ((() => { const L = ended ? endLabel(ROt, a, rk - 1) : { text: rk === 1 ? "Leading" : null }; return L.text ? el("b", { text: L.text }) : `${fmt(r.behind, 1)} behind`; })()) : "–", el("br"), el("span", { class: "ago", text: `${fmt(r ? r.steps : 0, 1)} steps` })),
         ...cells);
+      // R4-60 L-1: a lane holding your pick or draft for any upcoming race stays visible under the "Show all" cap.
+      if (upc.some((u) => { const k = `${rtype}:${u.index}`; return (rtDrafts.get(k) || rtPicks.get(k)) === a; })) lane.classList.add("mine");
       return lane;
     });
-    $("rt-track").replaceChildren(head, ...lanes);
+    $("rt-track").replaceChildren(head, ...capLanes(lanes, String(rtype), () => rtRender(true)));
+    // M-768: the Ruler's words (M-739) for "No handicap this hour", once under the board when a lane shows it.
+    { const n = $("rt-sitsout"); if (n) { const any = !!card && order.some((a) => !hm.has(a)); n.hidden = !any; n.textContent = any ? SITS_OUT : ""; } }
   }
   function rtTabs() {
     const nav = $("race-types");
@@ -818,14 +940,86 @@
     }
     nav.hidden = false; nav.classList.remove("soon");
     nav.replaceChildren(...ORDER.map((t) => el("button", { type: "button", "aria-pressed": String(t === rtype), onclick: () => rtSelect(t) },
-      M.TYPES[t].name, el("small", { text: `1st ${M.TYPES[t].places[0]} · 2nd ${M.TYPES[t].places[1]} · 3rd ${M.TYPES[t].places[2]}` }))));
+      M.TYPES[t].name, el("small", { text: chipText(t) }))));
+  }
+  /** A type's points chip for this week (M-375: "1st 2 · max 24 wins a week" for the 1-hour race from week 6). */
+  function chipText(t) {
+    const w = M.weekOf(Date.now()), pl = M.placesFor(t, w), cap = M.capOf(t, w);
+    const parts = [`1st ${pl[0]}`, ...(pl[1] ? [`2nd ${pl[1]}`] : []), ...(pl[2] ? [`3rd ${pl[2]}`] : [])];
+    if (cap) parts.push(t === 1 ? `max ${cap / pl[0]} wins a week` : `max ${cap} pts a week`);
+    return parts.join(" · ");
+  }
+  /** M-375: what the connected wallet has counted this week against a type's cap, from the week's T file and the
+   *  Ruler's places (the same order and rule as the recorder: earliest races first; Sunday fun races use no cap).
+   *  Display only: the board's numbers are the recorder's. null when there's no cap or nothing to count. */
+  function capUsed(who, type, week) {
+    const cap = M.capOf(type, week), tf = tweeks.get(week);
+    if (!who || !cap || !tf) return null;
+    const pl = M.placesFor(type, week), c = M.capCounter();
+    const races = tf.races.filter((r) => r && r.type === type && !M.restRace(r.start) && r.result && r.result.final === true && Array.isArray(r.result.picks)).sort((a, b) => a.start - b.start);
+    for (const r of races) {
+      const pick = r.result.picks.find((p) => p[0] === who), o = pick ? ruledFor(r, type) : null;
+      if (!o || o.pending || !Array.isArray(o.placings)) continue;
+      const i = o.placings.indexOf(pick[1]), ok = i === 0 || (i > 0 && i < 3 && o.shows.includes(pick[1]));
+      if (ok) c.take(who, week, type, pl[i]);
+    }
+    return { used: c.used(who, week, type), cap };
+  }
+  /** M-696 (owner, 24 Nov): "Play free" (the header's #pick-zone link, or a link from another page) lands on the open
+   *  tab's pick area: the race-length tabs above the board (the 6-hour or a typed one), whose lanes carry the Pick buttons,
+   *  with the first Pick button on screen. Before, a typed tab hid #pick-zone after the browser had scrolled to it, so the page sat near the bottom. */
+  function pickTarget() {
+    const tabs = $("race-types");
+    return tabs && !tabs.hidden ? tabs : rtype ? $("typed") : $("live");
+  }
+  function goPick(smooth) {
+    const t = pickTarget();
+    if (!t || t.hidden || typeof window.scrollTo !== "function") return;
+    const margin = parseFloat(getComputedStyle(t).scrollMarginTop) || 0;
+    let y = t.getBoundingClientRect().top + window.scrollY - margin;
+    // The first Pick button must be on screen too: if it would sit below the fold, scroll just far enough for it.
+    const first = [...document.querySelectorAll(rtype ? "#rt-track .rt-pk" : "#track .rt-pk")].find((b) => b.offsetParent);
+    if (first) {
+      // Phones have a fixed bar at the bottom (the site's tab bar): keep the button above it. R3-32: measure that bar by its
+      // own selector; a header "Play free" tap opens the wallet sheet at the same moment, and its full-screen backdrop
+      // must not be taken for the bar.
+      const bar = document.querySelector("nav.tabbar");
+      // (getClientRects, not offsetParent: a position:fixed element has no offsetParent even when it is on screen.)
+      const barH = bar && bar.getClientRects().length ? Math.max(0, window.innerHeight - bar.getBoundingClientRect().top) : 0;
+      const bottom = first.getBoundingClientRect().bottom + window.scrollY, room = window.innerHeight - barH - 16;
+      if (bottom - y > room) y = bottom - room;
+    }
+    window.scrollTo({ top: Math.max(0, y), behavior: smooth ? "smooth" : "auto" });
+  }
+  let stayAtPick = false, landed = false, userScrolled = false;
+  for (const ev of ["wheel", "touchmove", "keydown"]) window.addEventListener(ev, () => { userScrolled = true; }, { passive: true, once: true });
+  /** A grey "Play free to pick" button: open the wallet sheet (guest first) and keep the player at the pick area. */
+  function playFree() {
+    stayAtPick = true;
+    if (W) W.connect();
+  }
+  document.addEventListener("click", (e) => {
+    const a = e.target && e.target.closest && e.target.closest('a[href="#pick-zone"]');
+    if (!a) return;
+    e.preventDefault();
+    try { history.replaceState(null, "", "#pick-zone"); } catch { /* the scroll still happens */ }
+    goPick(true);
+  });
+  /** M-528 (owner, 23 Nov): the header's steps follow the open tab: that race's length and its real points (the chip). */
+  const RACE_LEN = { 0: "6 hours", 1: "1 hour", 2: "2 hours", 3: "a day", 4: "a week (Monday to Saturday)" };
+  function heroSteps(t) {
+    const len = $("rc-step-len"), pts = $("rc-step-pts");
+    if (len) len.textContent = `${RACE_LEN[t] || RACE_LEN[0]}, live, block by block`;
+    if (pts) pts.textContent = chipText(t);
   }
   function rtSelect(t) {
     rtype = t;
+    heroSteps(t);
     for (const id of ["rt-track", "rt-picks"]) { const z = $(id); if (z) z.replaceChildren(); }   // L-9: no row of the old type stays on screen
     try { localStorage.setItem("pr-type", String(t)); } catch { /* per-viewer convenience only */ }
     for (const id of ["live", "pick-zone"]) { const n = $(id); if (n) n.hidden = t !== 0; }
-    { const h = $("history"); if (h) h.hidden = t !== 0 || rulerHidesHistory; }   // Repo Lens #G-28 G28-2: the Ruler's table replaces it in an ON week
+    { const h = $("history"); if (h) h.hidden = t !== 0 || rulerHidesHistory; }
+    renderRulerBox();   // M-448: the results list follows the tab   // Repo Lens #G-28 G28-2: the Ruler's table replaces it in an ON week
     $("typed").hidden = t === 0;
     rtTabs();
     if (t) { rtLoadMine().then(() => rtRender(true)); }
@@ -840,8 +1034,8 @@
     if (!who || !raceContract || !rtype) return;
     const list = [M.typedRace(rtype, M.typedIndex(rtype, Date.now())), ...upcoming(rtype)];
     try {
-      const got = await Promise.all(list.map((r) => raceContract.functions.get_pick({ player: who, race: M.contractRace(rtype, r.index) }).then((x) => [r.index, x.result && x.result.pick && x.result.pick.horse])));
-      for (const [i, h] of got) if (h) rtPicks.set(`${rtype}:${i}`, h);
+      const got = await Promise.all(list.map((r) => raceContract.functions.get_pick({ player: who, race: M.contractRace(rtype, r.index) }).then((x) => [r.index, x.result && x.result.pick && x.result.pick.horse, Number((x.result && x.result.pick && x.result.pick.changes) || 0)])));
+      for (const [i, h, n] of got) if (h) { rtPicks.set(`${rtype}:${i}`, h); changesUsed.set(`${rtype}:${i}`, n); }
     } catch { /* shown as no pick */ }
   }
   function rtRender(force = false) {
@@ -851,7 +1045,16 @@
     $("rt-title").textContent = `${T.name} race · ${dayTime(cur.start)} – ${rtype >= 3 ? dayTime(cur.end) : clock(cur.end)}${rtype === 3 ? " (the UTC day)" : rtype === 4 ? " (Monday to Saturday, UTC)" : ""}`;
     $("rt-tag").textContent = `${dur(cur.end - Date.now())} left`;
     const card = cardAt(rtype, Math.floor(Date.now() / M.HOUR) * M.HOUR);
-    const notes = [`1st scores ${T.places[0]} points, 2nd ${T.places[1]} and 3rd ${T.places[2]}, on the one Producer Race board.`];
+    const wNow = M.weekOf(cur.start), PL = M.placesFor(rtype, wNow), CAP = M.capOf(rtype, wNow);
+    const notes = [!PL[1] ? `Only 1st scores: ${PL[0]} points, on the one Producer Race board.`
+      : !PL[2] ? `1st scores ${PL[0]} points and 2nd ${PL[1]}, on the one Producer Race board.`
+      : `1st scores ${PL[0]} points, 2nd ${PL[1]} and 3rd ${PL[2]}, on the one Producer Race board.`];
+    if (CAP) {
+      notes.push(rtype === 1 ? `At most ${CAP / PL[0]} wins a week count (Monday to Saturday, earliest first).` : `At most ${CAP} points a week count (Monday to Saturday, earliest first).`);
+      const u = capUsed(who, rtype, wNow);
+      if (u) notes.push(rtype === 1 ? `Your 1-hour wins counted this week: ${u.used / PL[0]} of ${u.cap / PL[0]}${u.used >= u.cap ? " (cap reached: more 1-hour wins this week score nothing)" : ""}.`
+        : `Your 2-hour points counted this week: ${u.used} of ${u.cap}${u.used >= u.cap ? " (cap reached)" : ""}.`);
+    }
     if (fun) notes.push("Sunday fun race: it counts on Today and All time, not the week.");
     if (card && !card.field.some((x) => x.a === POOL)) {
       const tot = card.field.concat(card.paddock || []).reduce((t, x) => t + x.vhp, 0), need = card.blocksPerRace > 0 ? Math.ceil(M.MIN_K * tot / card.blocksPerRace) : 0;
@@ -898,6 +1101,8 @@
     catch (e) { say("Couldn't reach the Koinos network. Trying again in a moment…"); }
     await picksReady; renderPicks();
     rtTabs(); if (typesLive() && rtype) rtSelect(rtype); else rtype = 0;
+    heroSteps(rtype);
+    if (location.hash === "#pick-zone" && !landed) { landed = true; setTimeout(() => goPick(false), 0); setTimeout(() => { if (window.scrollY > 0 && !userScrolled) goPick(false); }, 1500); }   // M-696: again once the board has its lanes
     loadBoard(); loadRuler();
     setInterval(() => { if (!document.hidden) { loadBoard(); loadRuler(); } }, 300000);
     setInterval(() => { if (!document.hidden && raceContract) loadMine(); }, 60000);

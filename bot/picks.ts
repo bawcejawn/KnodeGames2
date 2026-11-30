@@ -83,8 +83,8 @@ const MAINNET_CHECK_RPC = () => E.RPC_CHECK && E.RPC_CHECK !== "off" ? E.RPC_CHE
 export const PICKS_ABI_SHA256 = "8efa3ad40d3d0bd9a3bfe22533fa2f9ca14445174095c66d3d34b1fc88e0a1ff";
 export const PICKS_V2_ABI_SHA256 = "cea9b0736ce989e9b995735bf1330d6891861c999109c8ad7afacb1ce0f96aed";
 const ABI_FILE = "contracts/picks/abi/picks.koilib.json";
-const MAINNET_WASM = "picks/build/release/contract.wasm";
-const TESTNET_WASM = "picks/build/testnet/contract.wasm", TESTNET_MANIFEST = "picks/build/testnet/manifest.json";
+const MAINNET_WASM = "contracts/picks/build/release/contract.wasm";
+const TESTNET_WASM = "contracts/picks/build/testnet/contract.wasm", TESTNET_MANIFEST = "contracts/picks/build/testnet/manifest.json";
 const MAINNET_STATE = path.join("picks-data", "deployment.json");
 const TESTNET_CONFIG = path.join("ops", "testnet", "config", "blockx.json");
 /** Mainnet games this tool may register: Who Signs Block X, exactly as in claude/builds/03-block-x-plan.md. */
@@ -146,12 +146,19 @@ export const OVERUNDER_GAME = Object.freeze({ id: 16, name: "Over Under", kind: 
   lead: 5 * 60000, ahead: 2 * 3600000, numberMin: "1", numberMax: "2", picksPerDay: 50, maxChanges: 0 });
 export const VS_GAME = Object.freeze({ id: 17, name: "Knode Games VS", kind: 3, packed: true, lockMode: 2, round: DAY_MS, offset: 0,
   lead: 5 * 60000, ahead: 2 * DAY_MS, numberMin: "0", numberMax: U64_MAX, picksPerDay: 20, maxChanges: 0 });
-const MAINNET_GAMES: any[] = [{ ...X.MAINNET_GAME, name: "Who Signs Block X" }, { ...X.MAINNET_HOURLY, name: "Who Signs Block X (hourly)" }, BRACKET_GAME, FANTASY_TEAM_GAME, FANTASY_RIVAL_GAME, COMBO_GAME, SURVIVOR_GAME, LASTNODE_GAME, OVERUNDER_GAME, VS_GAME];
+/** Block X "within N blocks" (owner D-251, D-292, D-298; Repo Lens 2 #R2-19 GO on the table): Picks game 18 = within 5 blocks, game 19 =
+ *  within 10 blocks. Written LIKE GAME 12 (X.MAINNET_HOURLY: no lockMode, so buildGameConfig sends them down the height-game path:
+ *  kind 1, list_size 1, no number range, lock_mode 1 = by blocks, round 1,200, offset 0, lead 100, ahead 14,500, 48 picks a day,
+ *  1 change). The SAME targets as game 12: target X = round x 1,200; the window is X to X+N-1. The SHAPE (id, kind, list_size,
+ *  number range, lock_mode, round_size, round_offset) never changes once applied. Never a vault game (free prizes OFF, D-292). */
+export const WITHIN5_GAME = Object.freeze({ ...X.MAINNET_HOURLY, id: 18, name: "Within 5 blocks" });
+export const WITHIN10_GAME = Object.freeze({ ...X.MAINNET_HOURLY, id: 19, name: "Within 10 blocks" });
+const MAINNET_GAMES: any[] = [{ ...X.MAINNET_GAME, name: "Who Signs Block X" }, { ...X.MAINNET_HOURLY, name: "Who Signs Block X (hourly)" }, BRACKET_GAME, FANTASY_TEAM_GAME, FANTASY_RIVAL_GAME, COMBO_GAME, SURVIVOR_GAME, LASTNODE_GAME, OVERUNDER_GAME, VS_GAME, WITHIN5_GAME, WITHIN10_GAME];
 /** The picks per wallet per day and changes per pick the Picks contract allows at most. */
 const MAX_PICKS_PER_DAY = 50, MAX_CHANGES = 50;
 
 const loadAbi = () => {
-  if (!fs.existsSync(ABI_FILE)) throw new Error(`${ABI_FILE} not found: in the picks folder run npm ci --ignore-scripts, npm test`);
+  if (!fs.existsSync(ABI_FILE)) throw new Error(`${ABI_FILE} not found: in the contracts/picks folder run npm ci --ignore-scripts, npm test`);
   const raw = fs.readFileSync(ABI_FILE);
   if (![PICKS_ABI_SHA256, PICKS_V2_ABI_SHA256].includes(sha256hex(raw))) throw new Error(`${ABI_FILE} is not the audited Picks ABI (sha256 ${sha256hex(raw)}). Restore it: git checkout -- ${ABI_FILE}`);
   return JSON.parse(raw.toString("utf8"));
@@ -264,9 +271,9 @@ async function status() {
 /** The build to upload and why it is the right one. Exported for the tests. */
 export function uploadBuild(testnet: boolean, files = { mainnet: MAINNET_WASM, testnet: TESTNET_WASM, manifest: TESTNET_MANIFEST }) {
   if (!testnet) {
-    if (!fs.existsSync(files.mainnet)) throw new Error(`${files.mainnet} not found: in the picks folder run npm ci --ignore-scripts, npm test`);
+    if (!fs.existsSync(files.mainnet)) throw new Error(`${files.mainnet} not found: in the contracts/picks folder run npm ci --ignore-scripts, npm test`);
     const wasm = fs.readFileSync(files.mainnet), h = sha256hex(wasm);
-    if (!AUDITED_PICKS.includes(h)) throw new Error(`${files.mainnet} is not the audited Picks build (sha256 ${h}, expected ${AUDITED_PICKS.join(" or ")}). Rebuild: cd picks, npm ci --ignore-scripts, npm test (best in a clean copy with no .env).`);
+    if (!AUDITED_PICKS.includes(h)) throw new Error(`${files.mainnet} is not the audited Picks build (sha256 ${h}, expected ${AUDITED_PICKS.join(" or ")}). Rebuild: cd contracts/picks, npm ci --ignore-scripts, npm test (best in a clean copy with no .env).`);
     return { wasm, sha256: h, what: "the audited mainnet build" };
   }
   const man = readJson(files.manifest);
@@ -480,7 +487,7 @@ export function timeRounds(g: { round: number; offset: number; lead: number; ahe
 }
 function gameOf(net: Net, id: number) {
   const g = net.games.find((x) => x.id === id);
-  if (!g) throw new Error(`Game ${id} is not one this tool registers on ${net.testnet ? "the testnet (testnet/blockx.json)" : "mainnet (Who Signs Block X is game 2, hourly game 12; Producer Bracket game 9; Fantasy games 4 and 5; Combo Card game 8; Survivor game 3; Last Node Standing game 13; Over Under game 16; Knode Games VS game 17)"}.`);
+  if (!g) throw new Error(`Game ${id} is not one this tool registers on ${net.testnet ? "the testnet (testnet/blockx.json)" : "mainnet (Who Signs Block X is game 2, hourly game 12; Producer Bracket game 9; Fantasy games 4 and 5; Combo Card game 8; Survivor game 3; Last Node Standing game 13; Over Under game 16; Knode Games VS game 17; Within 5 blocks game 18; Within 10 blocks game 19)"}.`);
   return g;
 }
 async function sendCall(net: Net, p: Provider, chainId: string, signer: Signer, method: string, args: any, rcKoin = 2) {
@@ -522,7 +529,7 @@ export const sameNode = (a: string, b: string) => a.trim().toLowerCase().replace
 export async function assertAuditedContract(net: { testnet: boolean; picks: string | null; cfg?: any; rpc?: string[] }, p: Provider, meta = contractMetadata, wantOne?: string, checkNodes?: Provider[]) {
   if (!net.picks) throw new Error("No Picks contract yet.");
   const one = wantOne ?? (net.testnet ? (readJson(TESTNET_MANIFEST)?.sha256 ?? net.cfg?.picksSha256) : null);
-  if (net.testnet && !one) throw new Error("No expected build for the testnet Picks contract (picks/build/testnet/manifest.json).");
+  if (net.testnet && !one) throw new Error("No expected build for the testnet Picks contract (contracts/picks/build/testnet/manifest.json).");
   // Fix-check FC-27: once picks-data/deployment.json records the v2 code (the upgrade step writes wasmSha256), only v2
   // is accepted on chain: v1 there would be a downgrade.
   const v2Live = !net.testnet && readJson(MAINNET_STATE)?.wasmSha256 === PICKS_V2_SHA256;
@@ -623,9 +630,9 @@ export const wasmHasAddress = (wasm: Uint8Array, a: string) => !!a && Buffer.fro
  *  owner and not the mainnet owner. Exported for the tests. */
 export function upgradeBuilds(testnet: boolean, files = { mainnet: MAINNET_WASM, v2dir: TESTNET_V2_DIR, v1manifest: TESTNET_MANIFEST }, cfg: any = null) {
   if (!testnet) {
-    if (!fs.existsSync(files.mainnet)) throw new Error(`${files.mainnet} not found: in the picks folder run npm ci --ignore-scripts, npm test`);
+    if (!fs.existsSync(files.mainnet)) throw new Error(`${files.mainnet} not found: in the contracts/picks folder run npm ci --ignore-scripts, npm test`);
     const wasm = fs.readFileSync(files.mainnet), h = sha256hex(wasm);
-    if (h !== PICKS_V2_SHA256) throw new Error(`${files.mainnet} is not the audited Picks v2 build (sha256 ${h}, expected ${PICKS_V2_SHA256}). Build it on the combo branch: cd picks, npm ci --ignore-scripts, npm test.`);
+    if (h !== PICKS_V2_SHA256) throw new Error(`${files.mainnet} is not the audited Picks v2 build (sha256 ${h}, expected ${PICKS_V2_SHA256}). Build it on the combo branch: cd contracts/picks, npm ci --ignore-scripts, npm test.`);
     return { from: PICKS_SHA256, to: { wasm, sha256: h, what: "the audited Picks v2 build" } };
   }
   const m = path.join(files.v2dir, "manifest.json"), w = path.join(files.v2dir, "contract.wasm");
@@ -636,7 +643,7 @@ export function upgradeBuilds(testnet: boolean, files = { mainnet: MAINNET_WASM,
   if (h === PICKS_V2_SHA256 || wasmHasAddress(wasm, MAINNET_OWNER)) throw new Error("The testnet v2 build holds the MAINNET owner. Build it again with the test owner.");
   if (!wasmHasAddress(wasm, man.owner)) throw new Error(`The testnet v2 build doesn't hold the owner ${man.owner} its manifest names. Build it again.`);
   const from = readJson(files.v1manifest)?.sha256 ?? cfg?.picksSha256;
-  if (!from) throw new Error("No testnet v1 build is known (picks/build/testnet/manifest.json or testnet/blockx.json picksSha256).");
+  if (!from) throw new Error("No testnet v1 build is known (contracts/picks/build/testnet/manifest.json or testnet/blockx.json picksSha256).");
   return { from, to: { wasm, sha256: h, what: `the testnet v2 build (audited v2 source, owner ${man.owner})` } };
 }
 /** A mainnet upgrade send needs --code with the first 8 characters of the code's sha256, typed on the command line, so
@@ -774,6 +781,9 @@ async function upgradeUpload(send: boolean) {
   }
 }
 
+/** The arguments that clear an announced upgrade: an empty hash (the contract clears on a missing, empty or all-zero hash).
+ *  Sun 22 Nov: "0x" was refused by koilib before signing ("Invalid hex"); "" encodes to an empty message. Exported (tests). */
+export const CLEAR_UPGRADE_ARGS = Object.freeze({ hash: "" });
 /** upgrade-clear: once v2 runs, the owner clears the announced hash, so the same code can't be uploaded again (step 4). */
 async function upgradeClear(send: boolean) {
   const net = network();
@@ -790,7 +800,7 @@ async function upgradeClear(send: boolean) {
   log(`Clear the announced code ${w.hash} on the Picks contract ${net.picks} (${net.testnet ? "testnet" : "MAINNET"}), signed by the owner ${s.getAddress()} (about 0.1 Mana).`);
   log("  After this, no code can be uploaded until a new announcement and its 48-hour wait.");
   if (!send) { log(`\nDry run only. Nothing was sent. To send: add --send${net.testnet ? "" : ` --mainnet --code ${b.to.sha256.slice(0, 8)}`}`); return; }
-  const r = await sendCall(net, p, chainId, s, "schedule_upgrade", { hash: "0x" });
+  const r = await sendCall(net, p, chainId, s, "schedule_upgrade", CLEAR_UPGRADE_ARGS);
   if (!r.ok) { log(`✖ ${r.error}`); process.exitCode = 1; return; }
   const after = await readEverywhere(net, p);
   if (upgradeWindow(after.cfg, b.to.sha256, after.now).state !== "none") { log("⚠ sent, but the nodes still show an announced code. Run npm run picks -- status in a minute."); process.exitCode = 1; return; }

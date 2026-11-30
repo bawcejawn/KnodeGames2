@@ -35,6 +35,9 @@ const I = {
   golf: '<path d="M7 21V4l9 4-9 4"></path><path d="M4 21h8"></path>',
   fantasy: '<circle cx="12" cy="5" r="2"></circle><circle cx="5" cy="10" r="2"></circle><circle cx="19" cy="10" r="2"></circle><circle cx="8" cy="18" r="2"></circle><circle cx="16" cy="18" r="2"></circle>',
   combo: '<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 6v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-6z"></path><path d="M14 5v14"></path>',
+  vs: '<path d="M4 7h12l-3-3"></path><path d="M20 17H8l3 3"></path>',
+  overunder: '<path d="M12 4v16"></path><path d="M7 9l5-5 5 5"></path><path d="M7 15l5 5 5-5"></path>',
+  survivor: '<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"></path><path d="M9 12l2 2 4-4"></path>',
   lastnode: '<path d="M6 21V4"></path><path d="M6 5h11l-2.5 4 2.5 4H6"></path>',
   ruler: '<path d="M3 15.5l12.5-12.5 5.5 5.5L8.5 21z"></path><path d="M7.5 11l2.5 2.5M10.5 8l2 2M13.5 5l2.5 2.5"></path>',
   trust: '<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"></path>',
@@ -49,7 +52,7 @@ const I = {
 export const TABS = [["Games", "games.html", "games"], ["Stake", "stake.html", "stake"], ["Leaders", "#leaderboard", "leaders"]];
 // The More sheet, in groups (each group a heading, then its links).
 export const MORE_GROUPS = [
-  ["Play", [["Daily Questions", "#play", "play"], ["Producer Race", "race.html", "race"], ["Who Signs Block X", "blockx.html", "blockx"], ["Producer Bracket", "bracket.html", "bracket"], ["Block Golf", "golf.html", "golf"], ["Fantasy Producers", "fantasy.html", "fantasy"], ["Last Node Standing", "lastnode.html", "lastnode"], ["Combo Card · Preview", "combo.html", "combo"], ["Results", "#results", "results"], ["Rules", "#how", "rules"]]],
+  ["Play", [["Daily Questions", "#play", "play"], ["Producer Race", "race.html", "race"], ["Who Signs Block X", "blockx.html", "blockx"], ["Producer Bracket", "bracket.html", "bracket"], ["Block Golf", "golf.html", "golf"], ["Fantasy Producers", "fantasy.html", "fantasy"], ["Last Node Standing", "lastnode.html", "lastnode"], ["Survivor", "survivor.html", "survivor"], ["Knode Games VS", "vs.html", "vs"], ["More or Fewer", "overunder.html", "overunder"], ["Combo Card · Preview", "combo.html", "combo"], ["Results", "#results", "results"], ["Rules", "#how", "rules"]]],
   ["Tools", [["Get VHP", "get.html", "get"], ["Get an @name", "names.html", "name"], ["Swap VHP → KOIN", "swap.html", "swap"], ["Burn KOIN", "burn.html", "burn"], ["Mana levels", "mana.html", "mana"], ["Producer lookup", "node.html", "lookup"], ["Run a node", "run-node.html", "server"], ["Network pulse", "pulse.html", "pulse"]]],
   ["Learn", [["New to Koinos?", "start.html", "welcome"], ["Ecosystem", "ecosystem.html", "eco"], ["New here? Quick tour", "#welcome", "welcome"], ["Ruler", "ruler.html", "ruler"]]],
   ["About", [["Install app", "install.html", "install"], ["Trust", "trust.html", "trust"], ["Fairness", "fairness.html", "trust"], ["Terms &amp; risks", "terms.html", "terms"]]],
@@ -58,7 +61,7 @@ export const MORE = MORE_GROUPS.flatMap(([, links]) => links);
 // The top menu: a link, or a dropdown { label, items }. Add a new live game to the Games dropdown when it ships.
 const TOOLS_ITEMS = [["Get VHP", "get.html"], ["Get an @name", "names.html"], ["Swap VHP → KOIN", "swap.html"], ["Burn KOIN", "burn.html"], ["Mana levels", "mana.html"], ["Producer lookup", "node.html"], ["Run a node", "run-node.html"], ["Network pulse", "pulse.html"]];
 export const TOP = [
-  { label: "Games", items: [["All games", "games.html"], ["Daily Questions", "#play"], ["Producer Race", "race.html"], ["Who Signs Block X", "blockx.html"], ["Producer Bracket", "bracket.html"], ["Block Golf", "golf.html"], ["Fantasy Producers", "fantasy.html"], ["Last Node Standing", "lastnode.html"], ["Combo Card · Preview", "combo.html"]] },
+  { label: "Games", items: [["All games", "games.html"], ["Daily Questions", "#play"], ["Producer Race", "race.html"], ["Who Signs Block X", "blockx.html"], ["Producer Bracket", "bracket.html"], ["Block Golf", "golf.html"], ["Fantasy Producers", "fantasy.html"], ["Last Node Standing", "lastnode.html"], ["Survivor", "survivor.html"], ["Knode Games VS", "vs.html"], ["More or Fewer", "overunder.html"], ["Combo Card · Preview", "combo.html"]] },
   { label: "Leaderboards", link: "#leaderboard" },
   { label: "Stake", link: "stake.html" },
   { label: "More", items: [["Results", "#results"], ["Rules", "#how"], ["Ruler", "ruler.html"], ["New to Koinos?", "start.html"], ["Ecosystem", "ecosystem.html"], ...TOOLS_ITEMS] },
@@ -73,6 +76,23 @@ export function playFree(file) {
 const RULES_TAB = { "race.html": "race", "swap.html": "swap" };
 export const FOOT = [["New here? Quick tour", "#welcome"], ["Trust", "trust.html"], ["Fairness", "fairness.html"], ["Terms &amp; risks", "terms.html"], ["Install app", "install.html"], ["Source code", "https://github.com/bawcejawn/KnodeGames2"]];
 
+// One icon per game everywhere (D-748): a game's link in the Games drop-down and the More sheet shows that game's emoji
+// from web/games.json ("icon"), the same one as its Home tile and its All games card (tests/audit/site.game-icons.test.mjs).
+const GAMES = JSON.parse(fs.readFileSync(ROOT + "games.json", "utf8")).games;
+// Each icon is checked the same way games.js checks it (a short emoji, no letters or markup; a known colour), so a bad
+// games.json entry stops the build instead of reaching every page (M-657 follow-up).
+const ICON_ACCENTS = new Set(["blue", "violet", "mint", "sun", "hot"]);
+for (const g of GAMES) {
+  if (typeof g.icon !== "string") continue;
+  if (!(g.icon.length >= 1 && g.icon.length <= 8 && !/[<>&"'A-Za-z0-9\s]/.test(g.icon)) || !ICON_ACCENTS.has(g.accent))
+    throw new Error(`games.json: ${g.id} has a bad icon or accent`);
+}
+/** The menu link ("race.html", "#play") → the game's emoji, for every game in games.json. */
+export const GAME_ICON = new Map(GAMES.filter((g) => typeof g.icon === "string" && g.href)
+  .map((g) => [g.href === "index.html#play" ? "#play" : g.href, g.icon]));
+const GAME_ACCENT = new Map(GAMES.filter((g) => typeof g.icon === "string" && g.href)
+  .map((g) => [g.href === "index.html#play" ? "#play" : g.href, g.accent]));
+const mi = (link) => (GAME_ICON.has(link) ? `<span class="mi gi acc-${GAME_ACCENT.get(link)}" aria-hidden="true">${GAME_ICON.get(link)}</span>` : "");
 const svg = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24">${I[k]}</svg>`;
 function href(file, link) {
   if (!link.startsWith("#")) return `href="${link}"`;
@@ -82,7 +102,7 @@ function href(file, link) {
 /** The tab bar and More sheet for one page. */
 export function navBlock(file) {
   const tabs = TABS.map(([l, h, i]) => `    <a ${href(file, h)}>${svg(i)}${l}</a>`);
-  const more = MORE_GROUPS.flatMap(([g, links]) => [`      <p class="ms-h">${g}</p>`, ...links.map(([l, h, i]) => `      <a ${href(file, h)}>${svg(i)}<span>${l}</span></a>`)]);
+  const more = MORE_GROUPS.flatMap(([g, links]) => [`      <p class="ms-h">${g}</p>`, ...links.map(([l, h, i]) => `      <a ${href(file, h)}>${mi(h) || svg(i)}<span>${l}</span></a>`)]);
   return [
     '<nav class="tabbar" aria-label="Main">',
     ...tabs,
@@ -102,12 +122,12 @@ const cur = (file, link) => (!link.startsWith("#") && !link.startsWith("http") &
 
 /** The top menu for one page. */
 export function topBlock(file) {
-  const a = (l, h, cls) => `<a ${href(file, h === "#how" && RULES_TAB[file] ? `#how/${RULES_TAB[file]}` : h)}${cls ? ` class="${cls}"` : ""}${cur(file, h)}>${l}</a>`;
+  const a = (l, h, cls, icon = "") => `<a ${href(file, h === "#how" && RULES_TAB[file] ? `#how/${RULES_TAB[file]}` : h)}${cls ? ` class="${cls}"` : ""}${cur(file, h)}>${icon}${l}</a>`;
   const rows = TOP.map((t) => {
     if (!t.items) return `        ${a(t.label, t.link, t.cls)}`;
     const on = t.items.some(([, h]) => cur(file, h));
     return [`        <details class="dd${on ? " on" : ""}">`, `          <summary>${t.label}</summary>`, '          <div class="dd-menu">',
-      ...t.items.map(([l, h]) => `            ${a(l, h)}`), "          </div>", "        </details>"].join("\n");
+      ...t.items.map(([l, h]) => `            ${a(l, h, undefined, t.label === "Games" ? mi(h) : "")}`), "          </div>", "        </details>"].join("\n");
   });
   return ['<nav class="tabs" aria-label="Sections">', ...rows, "      </nav>", `      ${playFree(file)}`].join("\n");
 }
@@ -125,9 +145,34 @@ export function footBlock(file = "index.html") {
   return `<span class="foot-links">${links.join(" · ")}</span>`;
 }
 
+// race.html and golf.html keep their own menu look until their PRs merge (B2); they are left as they are for now.
+export const HOLD_UI = new Set();   // B2 (23 Nov): race.html and golf.html now get the bold menus too
+const BOX_LINK = '<link rel="stylesheet" href="page-box.css">';
+export const PAGE_BOX = JSON.parse(fs.readFileSync(new URL("./page-box.json", import.meta.url), "utf8"));
+const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+export function boxHtml(key) {
+  const b = PAGE_BOX[key];
+  return b ? `<aside class="page-box" data-game="${b[0]}"><p>${esc(b[1])}</p></aside>` : "";
+}
+const UI_LINK = '<link rel="stylesheet" href="hub-ui.css">';
+
 /** Replace the existing blocks in a page's HTML: the top menu, the footer's links, and the tab bar + More sheet. */
 export function withNav(file, html) {
   let out = html;
+  // The one short box at the top of every page (owner, D-730): text in tools/page-box.json, look in page-box.css.
+  if (/<nav class="tabs"/.test(out)) {
+    if (!out.includes(BOX_LINK) && out.includes(UI_LINK)) out = out.replace(UI_LINK, `${BOX_LINK}\n  ${UI_LINK}`);
+    else if (!out.includes(BOX_LINK) && out.includes("</head>")) out = out.replace(/(\n)([ \t]*)<\/head>/, (m, nl, ind) => `${nl}${ind}  ${BOX_LINK}${nl}${ind}</head>`);
+    out = out.replace(/\n[ \t]*<aside class="page-box"[^\n]*<\/aside>/g, "");
+    if (file === "index.html") {
+      out = out.replace(/(<section class="view[^"]*" id="view-([a-z]+)"[^>]*>)/g, (m, tag, v) => boxHtml(`index.html#${v}`) ? `${tag}\n      ${boxHtml(`index.html#${v}`)}` : m);
+    } else if (boxHtml(file)) {
+      out = out.replace(/(<main[^>]*>)/, (m) => `${m}\n    ${boxHtml(file)}`);
+    }
+  }
+  // The bolder menu look (hub-ui.css) loads last, on every page with the menus except the held ones.
+  if (!HOLD_UI.has(file) && /<nav class="tabs"|<nav class="tabbar"/.test(out) && !out.includes(UI_LINK) && out.includes("</head>"))
+    out = out.replace(/(\n)([ \t]*)<\/head>/, (m, nl, ind) => `${nl}${ind}  ${UI_LINK}${nl}${ind}</head>`);
   const t = out.indexOf('<nav class="tabs"');
   if (t >= 0) {
     // The top menu ends at its own closing </nav> (dropdowns use <details>, never a nested <nav>).

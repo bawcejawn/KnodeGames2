@@ -3,9 +3,10 @@
    With no deployment yet (or ?demo in the address), it runs a preview on sample data. */
 (() => {
   "use strict";
-  // What players call a week (weeks.js, D-063): the week of Mon 16 Nov is "Week 1", the week of Mon 9 Nov the "Test week"; earlier weeks show their date.
+  // What players call a week (weeks.js, D-063): the week of Mon 16 Nov is "Week 4", the week of Mon 9 Nov the "Test week"; earlier weeks show their date.
   const WL = (w) => (window.KWeeks ? window.KWeeks.label(w) : `Week ${Number(w) + 1}`);
   const WS = (w) => (window.KWeeks ? window.KWeeks.short(w) : String(Number(w) + 1));
+  const fileWeek = (w) => WS(w).replace(/[^A-Za-z0-9]+/g, "-").toLowerCase();
 
   const DAY = 28800;              // blocks per day
   const UNIT = 100000000n;        // 1 KOIN / 1 VHP = 10^8 units
@@ -369,13 +370,20 @@
       }
       return sendCall(method, params);
     };
+    // M-890 (A): a read that gets no answer in 15 s is dropped (the next try goes to the other node), so one stuck request
+    // never holds one of the 4 places in line for good.
+    const READ_MS = 15000;
+    const timed = (p) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error("network timeout: the node did not answer")), READ_MS); p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); });
     const sendCall = async (method, params) => {
+      // M-890 (A): sending a transaction goes straight out. It never waits in line behind page reads, is never timed out
+      // and never resent (a lost reply may hide one that went through).
+      if (/submit|send/i.test(String(method))) return call(method, params);
       await new Promise((go) => { waiting.push(go); next(); });
       try {
         for (let attempt = 0; ; attempt++) {
-          try { return await call(method, params); }
+          try { return await timed(call(method, params)); }
           catch (e) {
-            const netFail = e instanceof TypeError || /fetch|network|load failed/i.test(String(e?.message ?? e));
+            const netFail = e instanceof TypeError || /fetch|network|load failed|timeout/i.test(String(e?.message ?? e));
             // never resend a transaction (a lost reply may hide one that went through)
             if (!netFail || attempt >= 4 || /submit|send/i.test(String(method))) throw e;
             await new Promise((r) => setTimeout(r, 700 * (attempt + 1) + Math.random() * 300));
@@ -636,7 +644,7 @@
       note: P.Gerr ? "couldn't read it just now; this page tries again every minute"
         : noResults ? "no results for this week: its share rolls over to next week"
         : !G.closed ? `waiting for the weekly close, ${now < closeAt ? `about ${dayTime(closeAt)}` : "within about an hour"}`
-        : !G.sealed ? `Daily Questions' share; results posted by ${dayTime(due)}`
+        : !G.sealed ? `this game's share; results posted by ${dayTime(due)}`
           : !G.finalized ? `results posted; final ${finalAt ? dayTime(finalAt) : "24 hours after posting"}`
           : G.rolled_over ? "final: no staked winners, so the stakers' share rolls over; free prizes: collect on the Stake page"
           : "final: collect on the Stake page",
@@ -825,7 +833,7 @@
     await opOf(writer(), "answer", { player: S.account, question_id: q.chainId, option }),
   ]);
 
-  const claim = (week) => send(`collect week ${week + 1} reward`, async () => [
+  const claim = (week) => send(`collect ${WL(week)} reward`, async () => [
     await opOf(writer(), "claim", { player: S.account, week: String(week) }),
   ], { ownMana: (S.claims.find((c) => c.week === week) || {}).free || claimNeedsOwnMana(S.claims.find((c) => c.week === week)) });
 
@@ -953,7 +961,7 @@
   }
   const displayQuestionNumber = (q) => QNO.get(Number(q.chainId))?.n ?? Number(q.chainId) + 1;
   const qTag = (q) => `Q${displayQuestionNumber(q)}`;
-  /** "Week 2 · Monday · Q1" */
+  /** "Week 5 · Monday · Q1" */
   const qWhere = (q, withQ = true) => {
     const w = QNO.get(Number(q.chainId))?.week ?? num(q.week);
     const d = num(q.day);
@@ -1153,7 +1161,7 @@
     const act = oc && oc !== 1000 && (S.demo || q.result?.option + 1 === oc) ? actualText(q) : null;   // only once decided on chain
     const foot = el("div", { class: "q-foot" },
       el("span", { class: "q-where" }, qWhere(q, false)),
-      mine !== null ? el("span", { class: `q-done${oc && oc !== 1000 ? (mine + 1 === oc ? " ok" : " miss") : ""}` }, outcomeNote(q, mine, oc)) : mode === "open" ? el("span", { class: "q-cta" }, S.account ? "Tap an answer" : "Tap an answer to play: free, and a guest wallet works") : null);
+      mine !== null ? el("span", { class: `q-done${oc && oc !== 1000 ? (mine + 1 === oc ? " ok" : " miss") : ""}` }, outcomeNote(q, mine, oc)) : null);   // D-730: the "Tap an answer" hint shows once, above the first open question (renderPlay)
     return el("article", { class: `q q-${(q.tier || "Medium")}${mine !== null ? " q-answered" : ""}` }, top,
       el("h3", { title: q.text }, el("span", { class: "qno" }, qTag(q)), " ", ...headline(q)), qHint(q), groupView(q),
       el("div", { class: "q-facts" }, ...windowFacts(q, mode)),
@@ -1190,8 +1198,7 @@
     if (!S.account) {
       band.replaceChildren(
         el("div", { class: "band-main" }, kicker,
-          el("h1", { class: "band-title" }, "Call the next blocks."),
-          el("p", { class: "band-text" }, "Answer each day's questions about Koinos block producers. Play free, or stake 1 VHP or more to share the weekly pool.")),
+          el("h1", { class: "band-title" }, "Call the next blocks.")),   // D-730: the page box says what to do; the rest is in Rules
         el("div", { class: "band-actions" },
           el("button", { class: "btn btn-tang", type: "button", onclick: connect }, "Connect wallet"),
           el("a", { class: "btn btn-onnavy", href: "#welcome" }, "How it works")));
@@ -1242,7 +1249,7 @@
     const elig = B ? B.scored.filter((x) => x.eligible) : [];
     const qs = S.questions.filter((q) => weekOfQ(q) === week && isFinal(q) && outcomeOf(q) !== 1000 && pickOf(q) !== null);
     return {
-      week: week + 1, pts: me ? me.pts : 0,
+      week: WS(week), pts: me ? me.pts : 0,
       place: me && me.eligible && me.counted > 0 ? elig.indexOf(me) + 1 : 0, of: elig.length,
       right: qs.filter((q) => pickOf(q) + 1 === outcomeOf(q)).length, decided: qs.length,
       free: !me || !me.eligible, address: S.account,
@@ -1272,10 +1279,10 @@
     if (dlg.showModal) dlg.showModal();
     await drawShareNow();
   }
-  const shareText = () => { const st = weekStats(SH.week); return `I scored ${st.pts} ${st.pts === 1 ? "point" : "points"} on Knode Games in week ${st.week}${st.place ? ` (#${st.place} of ${st.of})` : ""}. Call the next blocks on Koinos: ${installUrl()}`; };
+  const shareText = () => { const st = weekStats(SH.week); return `I scored ${st.pts} ${st.pts === 1 ? "point" : "points"} on Knode Games in ${WL(SH.week)}${st.place ? ` (#${st.place} of ${st.of})` : ""}. Call the next blocks on Koinos: ${installUrl()}`; };
   const shareBlob = () => new Promise((res) => { const c = $("#share-canvas"); if (!c || !c.toBlob) res(null); else c.toBlob((b) => res(b), "image/png"); });
   async function shareGo() {
-    const blob = await shareBlob(), text = shareText(), name = `knode-week-${SH.week + 1}.png`;
+    const blob = await shareBlob(), text = shareText(), name = `knode-week-${fileWeek(SH.week)}.png`;
     try {
       const file = blob && typeof File === "function" ? new File([blob], name, { type: "image/png" }) : null;
       if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text, title: "Knode Games" }); return; }
@@ -1285,7 +1292,7 @@
   }
   async function shareSave() {
     const blob = await shareBlob();
-    if (blob) saveBlob(blob, `knode-week-${SH.week + 1}.png`);
+    if (blob) saveBlob(blob, `knode-week-${fileWeek(SH.week)}.png`);
     try { await navigator.clipboard.writeText(shareText()); toast("Picture saved, and the text is copied: paste it with the picture."); }
     catch { toast("Picture saved."); }
   }
@@ -1335,7 +1342,7 @@
       renderReminders();
     };
     return el("div", { class: "remind" },
-      el("p", { class: "muted" }, `New questions come out Monday to Saturday at ${localHour(12)} your time (from Monday 9 November also at ${localHour(0)}).`),
+      el("p", { class: "muted" }, `New questions come out Monday to Saturday at ${localHour(0)} and ${localHour(12)} your time.`),
       el("div", { class: "row-btns" },
         el("button", { class: "btn btn-primary", type: "button", onclick: ics }, "Add to my calendar"),
         canNotify() ? el("button", { class: "btn btn-ghost", type: "button", onclick: toggle }, notifyOn() ? "Turn notifications off" : "Notify me while Knode Games is open") : null),
@@ -1363,7 +1370,6 @@
     $("#stat-ends").nextElementSibling.textContent = now < S.genesis ? "until the first week starts" : "until the week ends";
     // Last week and this week, kept apart. Until last week closes, everything earned still belongs to it.
     const P = S.prev;
-    const prevOpen = !!(P && !P.closed);
     $("#stat-players").textContent = S.boardWeek === S.week && S.board[S.week] ? String(S.board[S.week].scored.length) : "…";
     renderBand(now);
 
@@ -1386,7 +1392,8 @@
       : posting
         ? `New questions are on their way. They're posted on the Koinos chain at ${localTime(round.releaseAt)} your time and show up here within a few minutes. This page checks every minute, so there's no need to refresh.`
         : `No open questions right now. ${nextRound ? `The next ones come out ${dayTime(nextRound.releaseAt)}.` : `New questions arrive Monday to Saturday at ${localHour(12)} your time.`}`;
-    oq.replaceChildren(...(open.length ? open.map((q) => questionCard(q, "open")) : [el("div", { class: "empty" }, emptyText)]));
+    const hint = el("p", { class: "q-cta q-tap" }, S.account ? "Tap an answer to send it." : "Tap an answer to play: free, and a guest wallet works");
+    oq.replaceChildren(...(open.length ? [hint, ...open.map((q) => questionCard(q, "open"))] : [el("div", { class: "empty" }, emptyText)]));
     renderWelcomeToday();
     const sk = $("#skipped-rounds");
     if (sk) {
@@ -1424,10 +1431,7 @@
         el("dl", { class: "facts", style: "margin-top:14px" },
           el("dt", {}, "Points this week"), el("dd", {}, pts ? String(pts.pts) : "0"),
           ...(nowMs() >= S.genesis && pts && pts.counted > 0 ? [
-            el("dt", {}, "Live place"), el("dd", {}, pts.eligible ? `#${S.board[S.week].scored.filter((x) => x.eligible).indexOf(pts) + 1} of ${S.board[S.week].scored.filter((x) => x.eligible).length}` : "free play (no place)"),
-            ...(sharedWeek(S.week) ? [] : [
-              el("dt", { title: "An estimate from what the pool has made so far this week; the final split is set when the week closes." }, "If the week ended now"),
-              el("dd", {}, isTestWeek(S.week) ? "nothing: a test week (practice points only)" : prevOpen ? `counts after week ${P.week + 1} closes` : pts.winner && pts.reward !== undefined ? `~${amount(pts.reward)} VHP` : !pts.eligible ? "needs 1 VHP + 2 answers" : "not in the top 30% yet")])] : []),
+            el("dt", {}, "Live place"), el("dd", {}, pts.eligible ? `#${S.board[S.week].scored.filter((x) => x.eligible).indexOf(pts) + 1} of ${S.board[S.week].scored.filter((x) => x.eligible).length}` : "free play (no place)"),] : []),
           el("dt", {}, "Answers given"), el("dd", {}, String((S.entry?.answers || []).length)),
           el("dt", {}, "Wallet"), el("dd", { class: "addr" }, short(S.account))),
         S.entry?.voided ? el("p", { class: "warn" }, "You withdrew this week, so this week's answers don't count.") : null,
@@ -1449,10 +1453,12 @@
   async function renderBoard(week = S.boardWeek ?? S.week) {
     if (!S.demo && !S.st) return; // not loaded yet
     const fin = S.demo ? 0 : num(S.st?.totals?.weeks_finalized);
-    const weeks = [S.week, ...Array.from({ length: Math.min(4, fin) }, (_, i) => fin - 1 - i)].filter((w, i, a) => w >= 0 && a.indexOf(w) === i);
+    // Last week always shows (M-432): a week the vault pays from its results file is finalized on chain later, so it
+    // would otherwise be missing from the tabs on the days right after it ends. Same words as the Results tabs.
+    const weeks = [S.week, S.week - 1, ...Array.from({ length: Math.min(4, fin) }, (_, i) => fin - 1 - i)].filter((w, i, a) => w >= 0 && a.indexOf(w) === i);
     $("#lb-weeks").replaceChildren(...weeks.map((w) => el("button", {
       type: "button", role: "tab", "aria-selected": String(w === week), onclick: () => renderBoard(w),
-    }, w === S.week ? `This week (${WS(w)})` : `${WL(w)}`)));
+    }, w === S.week ? `This week (${WL(w)})` : w === S.week - 1 ? `Last week (${WL(w)})` : `${WL(w)}`)));
     const tbody = $("#board tbody");
     const cards = $("#board-cards");
     const cardMsg = (t) => { if (cards && cards.replaceChildren) cards.replaceChildren(el("div", { class: "empty" }, t)); };
@@ -1492,12 +1498,12 @@
       el("td", {}, el("span", { class: "addr" }, s.address === S.account ? youLabel() : walletName(s.address)), i === lastWinnerIdx ? el("span", { class: "cut-label" }, "winners' line") : null),
       el("td", { class: "num" }, String(s.pts)),
       el("td", { class: "num" }, s.stake < UNIT ? el("span", { class: "badge badge-free" }, "Free play") : `${amount(s.stake, 0)} VHP`),
-      el("td", { class: "num" }, freePrizeRow(s) ? (rows.indexOf(s) === 0 ? "🥇 Prize" : "🥈 Prize") : !practice && s.winner && s.reward !== undefined && !(b.estimate && s.reward === 0n) ? `${b.estimate ? "~" : ""}${amount(s.reward)} VHP` : "–"))));
+      el("td", { class: "num" }, freePrizeRow(s) ? (rows.indexOf(s) === 0 ? "🥇 Prize" : "🥈 Prize") : !practice && s.winner && s.reward !== undefined && !b.estimate ? `${amount(s.reward)} VHP` : "–"))));
     // Phones: the same standings as cards, your own card pinned on top. Ties: players on the same points as a neighbour.
     if (cards && cards.replaceChildren) {
       const elig = rows.filter((s) => s.eligible);
       const tied = (s) => s.eligible && elig.some((o) => o !== s && o.pts === s.pts);
-      const rewardOf = (s) => (freePrizeRow(s) ? "weekly free-play prize" : !practice && s.winner && s.reward !== undefined && !(b.estimate && s.reward === 0n) ? `${b.estimate ? "~" : ""}${amount(s.reward)} VHP` : null);
+      const rewardOf = (s) => (freePrizeRow(s) ? "weekly free-play prize" : !practice && s.winner && s.reward !== undefined && !b.estimate ? `${amount(s.reward)} VHP` : null);
       const card = (s, i, pinned) => el("div", { class: ["lbc", s.address === S.account ? "me" : "", s.winner ? "win" : "", pinned ? "pinned" : ""].join(" ").trim() },
         el("span", { class: `lbc-place${s.winner ? " lbc-win" : ""}` }, placeOf.get(s) ? `#${placeOf.get(s)}` : "–"),
         el("div", { class: "lbc-who" },
@@ -1511,11 +1517,11 @@
       cards.replaceChildren(...list);
     }
     $("#lb-note").textContent = practice
-      ? "Test week: practice standings. Points count as usual, but there are no rewards or prizes this week; they roll into Week 1's pool (Week 1 starts Monday 16 November)."
+      ? "Test week: practice standings. Points count as usual, but there are no rewards or prizes this week; they roll into Week 4's pool (Week 4 starts Monday 16 November)."
       : kind === "free"
       ? `Free play: wallets with no stake. 1st and 2nd at the end of the week collect the free-play prize. Only the top ${FREE_SHOW} are shown; everyone else stays private.`
       : week === S.week
-      ? "Live standings: points count as soon as each question's blocks are final. The top 30% of staked players win (ties too). Rewards shown with ~ are estimates if the week ended now."
+      ? "Live standings: points count as soon as each question's blocks are final. The top 30% of staked players win (ties too). Rewards are set when the week closes."
       : b.final ? `Final: ${num(b.final.winners)} winner(s) at ${num(b.final.cutoff)}+ points shared ${amount(b.final.pot)} VHP.` : "Final standings.";
     if (week === S.week) $("#stat-players").textContent = String(b.scored.length);
   }
@@ -1812,7 +1818,7 @@
       const at = (r) => `${localHour(r.hour)} (answers close ${localHour((r.hour + 12) % 24)})`;
       return `Your time: new questions Monday to Saturday at ${now.map(at).join(" and ")}.` +
         later.map((r) => ` From ${day(r.from)} also at ${at(r)}.`).join("") +
-        (sharedWeek(S.week) ? " Each week's results are posted by Thursday and final 24 hours later." : ` Winners are final Tuesdays at ${localHour(12)}.`);
+        (sharedWeek(S.week) ? " Each week's results are posted by Thursday and are final 24 hours after they're posted." : ` Winners are final Tuesdays at ${localHour(12)}.`);
     })();
     renderAll();
     loadAds();

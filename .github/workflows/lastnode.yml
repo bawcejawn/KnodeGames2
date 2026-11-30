@@ -1,5 +1,5 @@
-# Last Node Standing recorder (bot/games/lastnode.ts): every 5 minutes during the event (14:00 UTC until the last cut,
-# which runs past midnight when the field is big) and the hour before it, when the next day's field is published.
+# Last Node Standing recorder (bot/games/lastnode.ts): three times an hour, all day (:02, :22, :42 UTC), so it covers the
+# event (14:00 UTC until the last cut, past midnight when the field is big) and the next day's field.
 # It records each hour from the chain once it is irreversible and matches on two nodes, so each cut appears a few
 # minutes after the hour. The page works the live cut out itself from public chain data; these files are final.
 #
@@ -15,9 +15,7 @@ name: Last Node Standing recorder
 
 on:
   schedule:
-    - cron: "2-57/5 13-23 * * *"   # every 5 minutes from 13:02 to 23:57 UTC
-    - cron: "2-57/5 0-3 * * *"     # and after midnight, for a big field's late cuts
-    - cron: "7 4-12 * * *"         # hourly overnight, for the largest fields (up to 23 nodes, ending by 13:00)
+    - cron: "2,22,42 * * * *"      # three times an hour, all day (23 Nov: GitHub skipped most runs of the old 5-minute ranges)
   workflow_dispatch: {}
 
 concurrency:
@@ -72,6 +70,7 @@ jobs:
         env:
           RPC: ${{ vars.RPC || 'https://koinos.armana.io' }}
           RPC_CHECK: ${{ vars.RPC_CHECK || 'https://api.koinosblocks.com' }}
+          RPC_SPARE: ${{ vars.RPC_SPARE }}   # optional spare node for failing reads (bot/node.ts)
           LASTNODE_PREV: ${{ runner.temp }}/prev/lastnode
           LASTNODE_OUT: ${{ runner.temp }}/games-data/lastnode
           LASTNODE_VHP_DATA: ${{ runner.temp }}/vhp-data
@@ -1199,14 +1198,16 @@ jobs:
               return (start_ms - GENESIS_MS) // WEEK_MS
 
 
+          FORECAST_FORM_MAX = 1040000   # the form that scales a forecast is capped at 104% (D-588), as in vhp-ruler.js
+
+
           def forecast_expected(row):
-              """The blocks a producer is forecast to sign in a game, millionths: its card's k (VHP share), scaled down by its form
-              (never up: form above 100% adds nothing), and never above the luck cap. D-383."""
+              """The blocks a producer is forecast to sign in a game, millionths: its card's k (VHP share) times its form, the form capped
+              at FORECAST_FORM_MAX (104%). No cap on the blocks (D-588: the 1,000-block cap made Over win for big producers)."""
               k, form = _int(row["k"]), _int(row["form"])
               if k < 0 or form < 0:
                   raise ValueError("k and form can't be negative")
-              e = k * (form if form < M else M) // M
-              return e if e < LUCK_CAP else LUCK_CAP
+              return k * (form if form < FORECAST_FORM_MAX else FORECAST_FORM_MAX) // M
 
 
           def median_line_halves(expected):
@@ -2104,7 +2105,7 @@ jobs:
           _rid = [0]
           def rpc(url, method, params):
               _rid[0] += 1
-              req = urllib.request.Request(url, data=json.dumps({"jsonrpc": "2.0", "id": _rid[0], "method": method, "params": params}).encode(), headers={"Content-Type": "application/json"})
+              req = urllib.request.Request(url, data=json.dumps({"jsonrpc": "2.0", "id": _rid[0], "method": method, "params": params}).encode(), headers={"Content-Type": "application/json", "User-Agent": "knode-vhp-ruler-publish"})  # without one, the node answers 403 (23 Nov)
               last = None
               for attempt in range(3):
                   try:
@@ -2160,12 +2161,14 @@ jobs:
                   try: why = edges_on(u, t0, t1, frm, to)
                   except Exception as e: bad("%s: %s couldn't be read on the chain (%s); tried again next run" % (f, what, str(e)[:200])); return
                   if why: bad("%s: %s, blocks %d-%d: %s (on %s)" % (f, what, frm, to, why, u)); return
+          # chain.read_contract args are base64url WITH its "=" padding: both nodes answer -32601 "parameters could not be parsed"
+          # to unpadded args whose length isn't a multiple of 3 (24 Nov: every publish from Mon 23 refused).
           def picks_on(url, rnd):
               """Picks list_picks for game 13, round rnd: [player, start, time] / [player, start, time, backup], as the recorder keeps them."""
               out, after = [], b""
               for page in range(1000):
                   args = pb_varint(1 << 3) + pb_varint(13) + pb_varint(2 << 3) + pb_varint(rnd) + (pb_varint(3 << 3 | 2) + pb_varint(len(after)) + after if after else b"") + pb_varint(4 << 3) + pb_varint(100)
-                  r = rpc(url, "chain.read_contract", {"contract_id": PICKS, "entry_point": 2118033200, "args": base64.urlsafe_b64encode(args).decode().rstrip("=")})
+                  r = rpc(url, "chain.read_contract", {"contract_id": PICKS, "entry_point": 2118033200, "args": base64.urlsafe_b64encode(args).decode()})
                   raw = r.get("result") or ""
                   rows = [v for f, v in pb_fields(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))) if f == 1]
                   for row in rows:
@@ -2255,18 +2258,29 @@ jobs:
 
           # ── the rules (ports of lastnode-math.js cutsFrom and playerResult; the board as the recorder builds it) ──
           BONUS_STAYED, BONUS_JUMPED = 5, 3
-          def ruler_cuts_from(field, hours):
-              """Port of lastnode-math.js rulerCutsFrom."""
+          FINAL_LUCK_FROM_WEEK = 7   # AB-076 (owner D3, option B), as lastnode-math.js
+          def ruler_cuts_from(field, hours, week=None):
+              """Port of lastnode-math.js rulerCutsFrom (with its week: from week 7 a final-hour void can't end the event)."""
+              final_luck = type(week) is int and week >= FINAL_LUCK_FROM_WEEK
               standing, cuts = [x["a"] for x in field["nodes"]], []
               done = len(standing) <= 1
               for hr, hrow in enumerate(hours):
                   if done: break
-                  rows, at, out, rest = (hrow.get("rows") or {}), hr + 1, [], []
+                  rows, at, out, rest, soft = (hrow.get("rows") or {}), hr + 1, [], [], []
                   for a in sorted(standing):
                       r = rows.get(a)
-                      if r is not None and r.get("void") is True: out.append({"at": at, "a": a, "why": "void", "fpct": None})
-                      elif r is None or r.get("entry") is not True or not dec(r.get("fpct")): out.append({"at": at, "a": a, "why": "no entry", "fpct": None})
+                      has_f = r is not None and dec(r.get("fpct"))
+                      if r is not None and r.get("void") is True:
+                          out.append({"at": at, "a": a, "why": "void", "fpct": None})
+                          if has_f: soft.append((int(r["fpct"]), a))
+                      elif r is None or r.get("entry") is not True or not has_f:
+                          out.append({"at": at, "a": a, "why": "no entry", "fpct": None})
+                          if has_f: soft.append((int(r["fpct"]), a))
                       else: rest.append((int(r["fpct"]), a))
+                  if final_luck and soft and len(rest) <= 1 and len(rest) + len(soft) >= 2:
+                      keep = {a for _, a in soft}
+                      out = [c for c in out if c["a"] not in keep]
+                      rest = rest + soft
                   rest.sort(key=lambda x: (-x[0], x[1]))
                   if len(rest) >= 2: w = rest.pop(); out.append({"at": at, "a": w[1], "why": "luck", "fpct": str(w[0])})
                   for c in out: cuts.append(c); standing.remove(c["a"])
@@ -2294,7 +2308,7 @@ jobs:
           def replay(j):
               """The cuts and players a day file's own field, hours and picks give (None for a void or field-less day)."""
               if "void" in j or not j["field"]: return None
-              res = ruler_cuts_from(j["field"], j["hours"])
+              res = ruler_cuts_from(j["field"], j["hours"], j.get("week"))
               names = {x["a"] for x in j["field"]["nodes"]}
               by = {}
               for row in j["picks"].get("0", []): by[row[0]] = (row[1], row[3] if len(row) == 4 else None)
@@ -2358,11 +2372,11 @@ jobs:
               elif why == ALLOUT:
                   # The VHP ruler: the event's own field and (checked) hours leave no node standing.
                   if not j["field"]: bad("%s: void for every node out, without a field" % f); return
-                  rr = ruler_cuts_from(j["field"], j["hours"])
+                  rr = ruler_cuts_from(j["field"], j["hours"], j.get("week"))
                   if not (rr["done"] and rr["winner"] is None): bad("%s: void for every node out, but its hours leave a node standing" % f)
               elif why == NOCARD_48H:
                   if not j["field"]: bad("%s: void for a missing hour card, without a field" % f); return
-                  rr = ruler_cuts_from(j["field"], j["hours"])
+                  rr = ruler_cuts_from(j["field"], j["hours"], j.get("week"))
                   if rr["done"]: bad("%s: void for a missing hour card, but its hours already decide it" % f); return
                   t1 = j["start"] + (len(j["hours"]) + 1) * H
                   if now < t1 + 48 * H: bad("%s: made void for a missing hour card before the 48-hour grace ended" % f); return
@@ -2495,7 +2509,7 @@ jobs:
           ONE_VHP = 100000000
           FREE_MIN_EVENTS, FREE_AMOUNTS = 3, (2, 1)
           def call_on(url, contract, entry, args):
-              r = rpc(url, "chain.read_contract", {"contract_id": contract, "entry_point": entry, "args": base64.urlsafe_b64encode(args).decode().rstrip("=")})
+              r = rpc(url, "chain.read_contract", {"contract_id": contract, "entry_point": entry, "args": base64.urlsafe_b64encode(args).decode()})
               raw = r.get("result") or ""
               return pb_fields(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
           def pb_addr(field, a): b = b58_bytes(a); return pb_varint(field << 3 | 2) + pb_varint(len(b)) + b
@@ -2610,7 +2624,7 @@ jobs:
                   if "void" in j or not j.get("field") or not j.get("done"): continue
                   # The VHP ruler: credited against expected blocks from each hour card, over the hours the node raced (up to and
                   # including the hour it went out), as watchWeek in bot/games/lastnode.ts.
-                  out_at = {c["a"]: c["at"] for c in ruler_cuts_from(j["field"], j["hours"])["cuts"]}
+                  out_at = {c["a"]: c["at"] for c in ruler_cuts_from(j["field"], j["hours"], j.get("week"))["cuts"]}
                   for n in j["field"]["nodes"]:
                       s = by.setdefault(n["a"], {"got": 0, "exp": 0, "wins": 0, "events": 0, "chi": 0, "m": 0, "ev": []})
                       g, e = 0, 0
