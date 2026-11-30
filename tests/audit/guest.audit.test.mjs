@@ -126,7 +126,8 @@ test("AB-05 a sponsor refusal at send time gives a guest a guest message, not Ko
   await connectAsGuest(w);
   const err = await w.KW.send("answer A", [w.op(GAME, ANSWER)]).catch((e) => e);
   const s = appSrc.indexOf("  function friendlyError("), e = appSrc.indexOf("\n  }\n", s) + 4;
-  const ctx = {}; vm.createContext(ctx); vm.runInContext(appSrc.slice(s, e) + "\nthis.f = friendlyError;", ctx);
+  // friendlyError reads window.KWallet (KOIN Vault wording); the bare sandbox needs a window.
+  const ctx = { window: {} }; vm.createContext(ctx); vm.runInContext(appSrc.slice(s, e) + "\nthis.f = friendlyError;", ctx);
   const shown = ctx.f(String(err.message || err));
   assert.doesNotMatch(shown, /Kondor|KOIN Vault|hold a little KOIN/, `a guest is shown: "${shown}"`);
 });
