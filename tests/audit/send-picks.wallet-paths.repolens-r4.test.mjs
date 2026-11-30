@@ -19,7 +19,7 @@ const op = { call_contract: { contract_id: "1LmgqBGctL9F2YkyjTXgieTXwnYHh8Y6Pm",
 
 function kondorWith(payer) {
   const env = { sent: 0 };
-  const make = new Function("env", `const W = env.W, lib = env.lib, window = env.window; const checkSigned = () => {};
+  const make = new Function("env", `const W = env.W, lib = env.lib, window = env.window; const checkSigned = () => {}; const progress = () => {};
     ${fnSrc("sendKondorWith")}; return sendKondorWith;`);
   env.W = { address: "1Player", provider: { wait: async () => true }, status: () => {} };
   env.window = { kondor: { getSigner: () => ({}) } };
@@ -43,7 +43,7 @@ test("2. the KOIN Vault request carries only the session, the operations and man
   let body = null;
   const make = new Function("env", `const W = env.W, VAULT = "https://vault.example", STATUS_CALLS = new Set(["request-status"]);
     const fetch = async (url, init) => { env.body = init.body ? JSON.parse(init.body) : null; return { ok: false, status: 400, json: async () => ({ ok: false, error: "stop" }) }; };
-    const dropVault = () => {}, connectVault = async () => null, h = () => null, open = () => {}, sleep = async () => {};
+    const progress = () => {}, dropVault = () => {}, connectVault = async () => null, h = () => null, open = () => {}, sleep = async () => {};
     ${creds}
     ${fnSrc("vaultApi")}
     ${fnSrc("sendVault")}

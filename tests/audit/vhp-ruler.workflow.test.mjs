@@ -58,6 +58,7 @@ test("#E-14 / #B-5 N-3: the fill's chunk jobs cover every chunk the plan can hav
 // ── the publish step, run for real against a local bare repository ──
 const g = makeChain({ seed: 41, hours: 99, np: 3, n0: 33480, busy: 0.01 });   // 33,480 = day 1,395 × 24
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "vhp-publish-"));
+process.on("exit", () => fs.rmSync(sandbox, { recursive: true, force: true }));   // leave no temp folder behind (some are ~2 GB)
 const bare = path.join(sandbox, "origin.git");
 execFileSync("git", ["init", "-q", "--bare", bare]);
 const script = publishRun.replace(/remote="https:\/\/x-access-token:\$\{GH_TOKEN\}@github\.com\/\$\{GITHUB_REPOSITORY\}\.git"/, `remote="${bare}"`);
