@@ -362,3 +362,14 @@ table.fx-t { width: 100%; border-collapse: collapse; font-size: 14px; }
   .fx-next { margin-top: 10px; padding: 8px 12px; }
   .fx-next-t { font-size: 14px; }
 }
+
+/* phones (320–380 px, DoD-4): the team sheet's header on one line, and an empty slot's label wraps instead of
+   being cut ("Add your cap…" at 320 px), so the court starts higher and every word shows. Page look only. */
+@media (max-width: 380px) {
+  .fx-sheet { padding: 14px 12px; }
+  .fx-sheet-top { flex-wrap: nowrap; align-items: baseline; }
+  .fx-sheet h2 { font-size: 17px; }
+  .fx-lock { font-size: 11px; }
+  .fx-lock b { font-size: 16px; }
+  .fx-open .who { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; line-height: 1.2; }
+}

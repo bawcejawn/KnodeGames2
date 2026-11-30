@@ -45,3 +45,11 @@ test("captain wording: 'Captain: double points', no multiplier sign anywhere in 
   assert.match(js, /title: "Captain: double points", text: "C"/);
   assert.doesNotMatch(js, /×\s*\d|\bx2\b/i);
 });
+
+// DoD-4 (phones 320–380 px): an empty slot's label wraps instead of being cut, and the sheet header is compact.
+test("phones: empty-slot labels wrap; the sheet header is compact at 380 px and below", () => {
+  const m = css.slice(css.indexOf("@media (max-width: 380px) {"));
+  assert.ok(m.length > 30, "the 380 px block exists");
+  assert.match(m, /\.fx-open \.who \{ white-space: normal; overflow: visible; text-overflow: clip;/);
+  assert.match(m, /\.fx-sheet h2 \{ font-size: 17px; \}/);
+});
