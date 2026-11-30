@@ -42,6 +42,10 @@ test("wide window: a later start waits while an earlier open start has no file; 
   let h = await run(C.start(N0) - 170 * MIN);
   assert.ok(!h.published.includes(scheduleName(N0)), "N0 failed this run");
   assert.ok(!h.published.includes(scheduleName(N0 + 1)), "N0 + 1 waits for N0 (it would carry the queue without N0)");
+  // M-905: "the data isn't in yet" is the designed wait: a warning, never an error (no email)
+  const said = (k: "errors" | "warnings") => (h.result!.alerts[k] as string[]).filter((e) => /schedule file couldn't be made/.test(e));
+  assert.equal(said("errors").length, 0, JSON.stringify(h.result!.alerts.errors));
+  assert.equal(said("warnings").length, 1, JSON.stringify(h.result!.alerts.warnings));
   // 145 min before N0: N0's window is still open; both files are made now, in order.
   h = await run(C.start(N0) - 145 * MIN);
   assert.ok(h.published.includes(scheduleName(N0)) && h.published.includes(scheduleName(N0 + 1)), h.published.join());
