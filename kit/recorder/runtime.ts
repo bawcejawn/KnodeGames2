@@ -148,7 +148,7 @@ const stateList = (m: States<any>) => [...m.entries()].sort((x, y) => (x[0] < y[
 
 /** One node's picks for the week from the Picks contract (every round's pickRound, and each extra source's rounds) and
  *  the vault stakes of every wallet that picked or carries a state. */
-async function readPicksWeek(m: GameModule<any, any, any>, node: KitNode, vault: NodeReader, budget: Budget, game: number, w: number, now: number, span: any, rounds: Round[], carried: string[]): Promise<SourceRead<any, any>> {
+async function readPicksWeek(m: GameModule<any, any, any>, node: KitNode, vault: NodeReader, budget: Budget, game: number, w: number, now: number, span: any, rounds: Round[], carried: string[], openUnregistered = false): Promise<SourceRead<any, any>> {
   const [main, ...extras] = sourcesOf(m);
   if (!Number.isSafeInteger(main.gameId)) throw new Error("picks-contract needs a gameId");
   const pr = budgeted(node.contract("picks"), budget);
@@ -169,7 +169,7 @@ async function readPicksWeek(m: GameModule<any, any, any>, node: KitNode, vault:
   }
   const wallets = new Set<string>(carried);
   for (const xs of picks.values()) for (const p of xs) wallets.add(p.wallet);
-  const st = await readVaultStakes(vault, game, [...wallets], w, now);
+  const st = await readVaultStakes(vault, game, [...wallets], w, now, openUnregistered);
   return { active: st.live, picks, extra, stakes: st.stakes, min: st.min };
 }
 
@@ -441,10 +441,11 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   // FC-26: a vault file only for a week the game earns, by the vault's own rule (Kpred gameEarns / earnedWeek):
   // from its from_week, before its last week, or a week the vault already closed with it. Game 1 is gated by its own
   // source (inputs.active, the v6.1 rule week). Read on both nodes; they must agree.
-  let earns = true;
+  let earns = true, registered = true;
   if (cfg.game !== 1) {
     const ga = await agree(`game ${cfg.game}'s vault registration`, () => va.read("get_game", { game: cfg.game, week: String(w) }), () => vb.read("get_game", { game: cfg.game, week: String(w) }));
     earns = gameEarnsWeek(ga, w);
+    registered = !!ga?.game;
     if (!earns) alerts.notes.push(`week ${w}: game ${cfg.game} doesn't earn this week in the vault (not registered, before its from_week, or stopped): no vault file (FC-26)`);
   }
 
@@ -513,7 +514,10 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   if (ids.size !== rounds.length) throw new Error(`${cfg.slug}: roundsFor gave a round id twice`);
   if (!ra) {
     const carried = carry ? [...carry.keys()] : [];
-    const [x, y] = await Promise.all([readPicksWeek(m, A, va, budget, cfg.game, w, now, span, rounds, carried), readPicksWeek(m, B, vb, budget, cfg.game, w, now, span, rounds, carried)]);
+    // D-1013: the open copy (K4) of a game the vault doesn't list at all (Survivor in its practice season) reads no
+    // stakes, so it can show the week's decided days before the week ends; a registered game's open copy still waits.
+    const openUnregistered = o.live === true && !registered;
+    const [x, y] = await Promise.all([readPicksWeek(m, A, va, budget, cfg.game, w, now, span, rounds, carried, openUnregistered), readPicksWeek(m, B, vb, budget, cfg.game, w, now, span, rounds, carried, openUnregistered)]);
     if (!sameJson(x, y)) throw new Disagree(`week ${w}'s picks or stakes`, toJson(x), toJson(y));
     ra = x;
     if (ra.active === false) {

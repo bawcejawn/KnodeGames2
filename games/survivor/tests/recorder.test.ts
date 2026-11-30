@@ -211,3 +211,28 @@ test("end to end: with no ruler data the days stay pending and nothing is guesse
   assert.equal(h.result?.state, "pending");
   assert.ok(rp.read("W002.json").rounds.every((r: any) => r[3] === "p"));
 });
+
+// D-1013 (practice copy): Survivor isn't registered in the vault in its practice season, so nobody can be staked in it.
+// The kit's open copy (K4) then reads no stakes and shows the week's decided days before the week ends; once the game is
+// registered, the open copy waits for the week's end as before (stakes are read only after the week, RECORDER §2.5).
+test("D-1013: an unregistered Survivor's open copy shows the decided days mid-week, everyone on Free play; a registered one waits", async () => {
+  const picks = { [W[0]]: [PA, PB, PC, PD, PE, PA], [W[1]]: [PE, PD, PC, PB, PA, PE] };
+  const L = R.ledger(timeline());
+  const mid = (games: World["games"]) => { const wd = seasonWorld(picks, [W[0]]); wd.time = at(WEEK, 3, 3); wd.games = games; return wd; };
+
+  const wd = mid({ 3: null }), rp = new Replay(makeGame(WEEK) as any, cfgAt());
+  const h = await rp.hour(nodes(wd), wd.time + 5 * 60000, { vhpLedger: L });
+  assert.equal(h.error, undefined, h.error);
+  const open = rp.read("W002.json");
+  assert.ok(open, "the open copy is published mid-week");
+  assert.equal(open.state, "open");
+  assert.ok(open.rounds.some((r: any) => r[3] === "s"), `some days decided: ${open.rounds.map((r: any) => r[3])}`);
+  assert.ok(open.players.every((p: any) => p[1] === "0" && p[2] === "0"), "no stakes read: everyone is on the Free play board");
+  assert.equal(rp.read("vault/W2.json"), null, "no vault file for an open week");
+
+  const wr = mid({ 3: { from_week: 0 } }), rr = new Replay(makeGame(WEEK) as any, cfgAt());
+  const hr = await rr.hour(nodes(wr), wr.time + 5 * 60000, { vhpLedger: L });
+  assert.equal(hr.error, undefined, hr.error);
+  assert.equal(rr.read("W002.json"), null, "a registered game's open copy still waits for the week's end");
+  assert.ok(JSON.stringify(hr.result?.alerts).includes("only after the week has ended"), "and says why");
+});
