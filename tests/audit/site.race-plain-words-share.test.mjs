@@ -38,6 +38,8 @@ test("no stale prize date; staking says 'all week' and when a stake counts", () 
   assert.doesNotMatch(js, /from Week 4 \(the week of Mon 16 Nov\)/);
   assert.match(js, /prize: "1st and 2nd at the end of the week win 2 and 1 VHP\." \}/);
   assert.match(js, /have at least 1 VHP staked in the Producer Race all week\. A stake added during a week counts from the next week\./);
+  assert.match(html, /board is for wallets with at least 1 VHP staked in the Producer Race all week; they share the Race's part of the weekly reward\. A stake added during a week counts from the next week\./, "Rules: Vault's words");
+  assert.doesNotMatch(html, /Producer Race that week|reward bucket/);
 });
 
 test("Share your week: a closed fold under the leaderboard, read only", () => {
