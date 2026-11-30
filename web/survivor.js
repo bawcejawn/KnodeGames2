@@ -63,7 +63,7 @@ export function weekFromParts(parts) {
   }
   rounds.sort((a, b) => a[1] - b[1] || cmp(a[0], b[0]));
   const fallbacks = Array.isArray(opt.fallbacks) ? opt.fallbacks.map((f) => f[0]) : [];
-  return { week, start, state, min, players, rounds, pk, next, fallbacks };
+  return { week, start, state, min, players, rounds, pk, next, fallbacks, stakesUnread: opt.stakesUnread === true };
 }
 
 /** A week from the one-file form (W<NNN>.json): the same shape as weekFromParts (no pk column). */
@@ -71,11 +71,12 @@ export function weekFromFile(j) {
   if (!j || !Array.isArray(j.rounds) || !Array.isArray(j.players)) throw new Error("not a kit week file");
   const rounds = j.rounds.map(([id, day, fun, status, rows]) => [id, day, fun, status, rows.map((r) => [j.players[r[0]][0], r[1]])]);
   const fallbacks = Array.isArray(j.fallbacks) ? j.fallbacks.map((f) => f[0]) : [];
-  return { week: j.week, start: j.start, state: j.state, min: j.min, players: j.players, rounds, pk: new Map(), next: Array.isArray(j.next) ? j.next : [], fallbacks };
+  return { week: j.week, start: j.start, state: j.state, min: j.min, players: j.players, rounds, pk: new Map(), next: Array.isArray(j.next) ? j.next : [], fallbacks, stakesUnread: j.stakesUnread === true };
 }
 
-/** Is a player row a counted stake (the vault's rule, as the kit's K1 reads it: peak ≥ the week's minimum, not voided)? */
-const staked = (p, min) => { try { return !p[3] && BigInt(p[2]) >= BigInt(min); } catch { return false; } };
+/** Is a player on the season's Staked board (the kit's K1 rule: peak ≥ the week's minimum)? A withdrawal (voided) keeps
+ *  the board: AB-070 (D-1015, kit B3); the vault still pays a voided wallet nothing that week. */
+const staked = (p, min) => { try { return BigInt(p[2]) >= BigInt(min); } catch { return false; } };
 /** A part's file name as the kit writes it (never a path elsewhere). */
 const PART_FILE = /^(wk|d[1-7]|p\/[0-9a-f]{1,2})\.[0-9a-f]{12}\.json$/;
 
@@ -121,11 +122,15 @@ export function seasonView(weeks) {
     });
   }
   for (const x of P.values()) x.board = boardOf.has(x.a) ? "staked" : "free";
-  return { players: [...P.values()], decided, days: dayList };
+  // B3: the season's first week as an open copy has its stakes unread (all zero) until its own run after the week ends.
+  const stakesUnread = weeks.length > 0 && weeks[0].stakesUnread === true;
+  return { players: [...P.values()], decided, days: dayList, stakesUnread };
 }
 
 /** The Picks contract's limits for game 3 (bot/picks.ts SURVIVOR_GAME maxChanges, picksPerDay; pinned by picks-pin.test.ts). */
 export const MAX_CHANGES = 5, PICKS_PER_DAY = 20;
+/** Shown while the season's first week is still open (kit B3 stakesUnread). Repo Lens 3 checks the words. */
+export const STAKES_UNREAD = "Stakes are read when this week ends, so until then everyone shows on the Free play board.";
 
 /** The play days a pick can be offered for at time `t` (ms): only season play days (so nothing before Season 1's day 1,
  *  Mon 30 Nov 2026, even while the contract already takes picks for earlier days), open on the contract (7 days ahead,
@@ -555,6 +560,8 @@ function start() {
       ? `${rows.length} staked player${rows.length === 1 ? "" : "s"}. ${viewSeason === 1 ? "Season 1 is practice: nothing is paid. " : ""}Each paid week the vault pays the top 30% of that week's staked players from Survivor's bucket.`
       : pays(viewSeason) ? `${rows.length} free player${rows.length === 1 ? "" : "s"}. Free players play for the season prize.`
       : `${rows.length} free player${rows.length === 1 ? "" : "s"}. The Free play board pays no VHP for now: it's for the standings only.`;
+    // B3: until the season's first week ends, stakes aren't read, so every player shows on the Free play board.
+    if (view.stakesUnread) $("board-note").textContent += " " + STAKES_UNREAD;
     $("standings-rows").replaceChildren(...rows.slice(0, 100).map((x) => el("tr", { class: `${x.outN === null ? "" : "gone"} ${x.a === who ? "me" : ""}` },
       el("td", { class: "num", text: String(x.place) }),
       el("td", { class: "mono" }, addrLink(x.a)),
