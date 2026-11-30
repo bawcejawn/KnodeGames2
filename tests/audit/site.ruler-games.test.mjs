@@ -37,3 +37,9 @@ test("wording rules: no bet, odds, gambling, earn, returns, guaranteed, and no R
   assert.doesNotMatch(t, /\b(bet|bets|odds|gambling|earn|earns|returns|guaranteed)\b/i);
   assert.doesNotMatch(t, /\bmode [A-D]\b/i);
 });
+
+test("Block X: points in plain words, no 'times' (D-957, M-952)", () => {
+  const b = sec.match(/id="blockx"[\s\S]*?<\/article>/)[0].replace(/<[^>]+>/g, " ");
+  assert.match(b, /up to 120 points\./);
+  assert.doesNotMatch(b, /times the base points|×/);
+});
