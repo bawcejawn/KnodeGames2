@@ -15,7 +15,7 @@ const js = read("web/send-progress.js");
 function page() {
   const w = new JSDOM("<!doctype html><html><head></head><body></body></html>", { runScripts: "outside-only", url: "https://knodegames.com/race.html" }).window;
   w.eval(js);
-  w.say = (phase, text) => w.dispatchEvent(new w.CustomEvent("kwallet:status", { detail: { phase, text } }));
+  w.say = (phase, text, more = {}) => w.dispatchEvent(new w.CustomEvent("kwallet:status", { detail: { phase, text, ...more } }));
   return w;
 }
 
@@ -43,13 +43,38 @@ test("signing, then sent with a moving line, then done hides itself; failed hide
   assert.equal(d.querySelector(".sp-text").textContent, "Confirm in your wallet…");
   w.say("sent");
   assert.match(d.querySelector(".sp-text").textContent, /Waiting for the next block \(about 15–20 seconds\)/);
-  w.say("done");
+  w.say("done", "", { inBlock: true });
   assert.equal(d.querySelector(".sp-text").textContent, "Done! It's on the chain.");
   assert.equal(d.querySelector(".sp-fill").style.width, "100%");
   w.say("sent"); w.say("failed");
   assert.equal(bar.hidden, true, "failed: the page's own message explains");
   w.say("bogus");
   assert.equal(bar.hidden, true, "unknown phases are ignored");
+});
+
+test("Repo Lens 4 (M-980): \"on the chain\" only when inBlock is true; otherwise \"Sent. It can take a minute to show.\"", () => {
+  for (const more of [{}, { inBlock: false }, { inBlock: "yes" }, { inBlock: 1 }]) {
+    const w = page(), d = w.document;
+    w.say("sent"); w.say("done", "", more);
+    assert.equal(d.querySelector(".sp-text").textContent, "Sent. It can take a minute to show.", JSON.stringify(more));
+    assert.doesNotMatch(d.querySelector(".sp-text").textContent, /on the chain/);
+    w.say("failed");
+  }
+  const w = page(), d = w.document;
+  w.say("done", "", { inBlock: true });
+  assert.equal(d.querySelector(".sp-text").textContent, "Done! It's on the chain.");
+  w.say("failed");
+});
+
+test("Repo Lens 4 (M-980): a guest send says \"Sending…\", a wallet send says \"Confirm in your wallet…\"", () => {
+  const w = page(), d = w.document;
+  w.say("signing", "", { guest: true });
+  assert.equal(d.querySelector(".sp-text").textContent, "Sending…");
+  w.say("signing");
+  assert.equal(d.querySelector(".sp-text").textContent, "Confirm in your wallet…");
+  w.say("signing", "", { guest: "true" });
+  assert.equal(d.querySelector(".sp-text").textContent, "Confirm in your wallet…", "only a real true counts");
+  w.say("failed");
 });
 
 test("only our own plain words, never the event's detail.text (Hub, M-929)", () => {

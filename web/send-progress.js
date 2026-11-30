@@ -3,6 +3,8 @@
    Display only: it listens for the "kwallet:status" event that wallet.js fires (Hub's W1 PR, M-903):
      window.dispatchEvent(new CustomEvent("kwallet:status", { detail: { phase, text } }))
      phase: "signing" (waiting for the wallet), "sent" (waiting for the block), "done", "failed".
+     Repo Lens 4 (M-980): "done" says it's on the chain only when detail.inBlock === true, else "Sent. It can take a minute to
+     show."; a guest send (detail.guest === true, no wallet to confirm in) says "Sending…" instead of "Confirm in your wallet…".
    Until wallet.js fires that event this file shows nothing. It touches no wallet code, reads and stores nothing, no HTML strings.
    It shows only its own plain words for each phase, never the text the event carries (Hub, M-929). On phones it sits above the
    bottom menu (nav.tabbar, 66 px; Repo Lens 3/4, M-929).
@@ -14,8 +16,10 @@
   var bar = null, textEl = null, fill = null, timer = null, hideT = null, t0 = 0;
   var WORDS = {
     signing: "Confirm in your wallet…",
+    sending: "Sending…",
     sent: "Sent. Waiting for the next block (about 15–20 seconds)…",
     done: "Done! It's on the chain.",
+    unseen: "Sent. It can take a minute to show.",
   };
 
   function build() {
@@ -45,11 +49,12 @@
   }
   function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
   function hide() { stopTimer(); if (bar) bar.hidden = true; }
-  function show(phase) {
+  function show(phase, d) {
     build();
     clearTimeout(hideT);
     bar.hidden = false;
-    textEl.textContent = WORDS[phase];
+    textEl.textContent = phase === "signing" && d.guest === true ? WORDS.sending
+      : phase === "done" && d.inBlock !== true ? WORDS.unseen : WORDS[phase];
     if (phase === "signing") { stopTimer(); fill.style.width = "8%"; }
     else if (phase === "sent") {
       t0 = Date.now(); stopTimer();
@@ -61,6 +66,6 @@
     var d = (e && e.detail) || {};
     var phase = typeof d.phase === "string" ? d.phase : "";
     if (phase === "failed") { hide(); return; }
-    if (phase === "signing" || phase === "sent" || phase === "done") show(phase);   // our own words only: the event text is never shown
+    if (phase === "signing" || phase === "sent" || phase === "done") show(phase, d);   // our own words only: the event text is never shown
   });
 })();
