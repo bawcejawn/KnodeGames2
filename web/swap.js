@@ -148,8 +148,6 @@
     if (window.KWallet && window.KWallet.kind === "vault") return `KOIN Vault says: ${text.slice(0, 240)}`;
     // Plain words for the failures players meet most (FAILURES-HUB causes 1-3, 9, 10). KOIN Vault's own text is kept above.
     if (/\bnonce\b/i.test(text)) return "Your last action is still being added. Wait a few seconds, then try again.";
-    if (/failed to fetch|networkerror|network request failed|load failed|timed? ?out|ECONN|ENOTFOUND/i.test(text)) return "We couldn't reach the network just now. Nothing was sent. Tap again in a moment.";
-    if (/\b(closed|locked|ended|expired)\b/i.test(text)) return "This round has locked, so your pick didn't go in.";
     if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(text)) return `not enough Mana. The free Mana may be used up for today; in KOIN Vault, hold a little KOIN; or wait for Mana to refill. (${text.slice(0, 90)})`;
     return text.slice(0, 180);
   }

@@ -234,18 +234,29 @@ test("friendlyError (app.js, swap.js): a KOIN Vault wallet gets the real error t
 });
 
 // FAILURES-HUB causes 1-3 and 9: plain words, and the word "nonce" never reaches a player; KOIN Vault keeps its own text.
-test("friendlyError (app.js, swap.js): plain words for network, too-fast, and locked-round failures", () => {
+test("friendlyError (app.js, swap.js): plain words for too-fast, network and locked-round failures", () => {
   for (const f of ["web/app.js", "web/swap.js"]) {
     const src = read(f);
     const i = src.indexOf("function friendlyError(");
     const body = src.slice(i, src.indexOf("\n  }\n", i));
-    const fe = new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}")({ KWallet: { kind: "kondor" } });
+    const mk = (kind) => new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}")({ KWallet: { kind } });
+    const fe = mk("kondor");
     assert.equal(fe("invalid nonce, expected 5"), "Your last action is still being added. Wait a few seconds, then try again.");
-    assert.equal(fe("TypeError: Failed to fetch"), "We couldn't reach the network just now. Nothing was sent. Tap again in a moment.");
-    assert.equal(fe('[{"msg":"round is locked"}]'), "This round has locked, so your pick didn't go in.");
     assert.doesNotMatch(fe("nonce mismatch"), /nonce/i);
-    const vault = new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}")({ KWallet: { kind: "vault" } });
-    assert.equal(vault("invalid nonce"), "KOIN Vault says: invalid nonce");
+    assert.equal(mk("vault")("invalid nonce"), "KOIN Vault says: invalid nonce");
+    if (f === "web/app.js") {
+      // A failed fetch is not proof that nothing was sent (R4 M-1): the line points to My activity.
+      assert.equal(fe("TypeError: Failed to fetch"), "We couldn't reach the network just now. Check My activity before you try again.");
+      assert.doesNotMatch(fe("TypeError: Failed to fetch"), /Nothing was sent/);
+      assert.equal(fe('[{"msg":"round is locked"}]'), "This round has locked, so your pick didn't go in.");
+      assert.equal(fe("the round has ended"), "This round has locked, so your pick didn't go in.");
+      // R4 L-1: other words that look alike are not the locked line.
+      assert.doesNotMatch(fe("The connection expired. Try again."), /locked/);
+      assert.doesNotMatch(fe("The session closed. Try again."), /locked/);
+    } else {
+      // The swap has no rounds and no picks: it has neither line.
+      assert.doesNotMatch(body, /This round has locked|couldn't reach the network/);
+    }
   }
 });
 
