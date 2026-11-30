@@ -67,7 +67,8 @@ export type Fallback = (why: string) => Promise<void>;
 export const FALLBACK_GRACE_MS = 48 * 3_600_000;
 /** K1 (Survivor): a season game's (game.json seasonWeeks) scoring context. seasonStaked: the wallets with a counted
  *  stake in this game (peak stake at least the week's minimum, not voided: the vault's rule) in ANY week of the season
- *  so far, this week included. Earlier weeks come only from their final week files, so nothing is guessed. */
+ *  so far, this week included. Earlier weeks come only from their final week files, so nothing is guessed.
+ *  AB-070 (D-1015): "counted" here ignores voided (a mid-season withdrawal keeps the board; it still isn't paid). */
 /** B3 (K1b, D-212): firstStaked: the wallets with a counted stake in the season's FIRST week (equal to seasonStaked in
  *  the first week); in later weeks only they can be paid. */
 export type SeasonCtx = { seasonStaked: Set<string>; firstStaked: Set<string>; seasonStart: number; seasonWeek: number };

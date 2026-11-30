@@ -267,10 +267,12 @@ const isAddrList = (xs) => {
   for (let i = 0; i < xs.length; i++) if (!isAddr(xs[i]) || (i > 0 && cmp(xs[i - 1], xs[i]) >= 0)) return false;
   return true;
 };
-/** B3 (K1b): a week file's counted stakers (peak at least the week's min, not voided: the vault's rule, K1), sorted. */
-export function countedStakers(j) {
+/** B3 (K1b, AB-070 D-1015): a week file's season stakers, sorted: peak at least the week's min, voided IGNORED. A week's
+ *  stake was in place when the week began (a deposit counts from the next week) and a withdrawal never lowers the peak,
+ *  so a wallet that withdraws mid-season keeps its season board. Payment is separate: tally still pays no voided row. */
+export function seasonStakers(j) {
   const min = BigInt(j.min);
-  return j.players.filter((p) => !p[3] && BigInt(p[2]) >= min).map((p) => p[0]).sort(cmp);
+  return j.players.filter((p) => BigInt(p[2]) >= min).map((p) => p[0]).sort(cmp);
 }
 /** "" when the week file is in the kit's shape for this game and name, else why not. */
 export function weekShape(j, name, cfg) {
@@ -868,7 +870,7 @@ export function checkGame(cfg, inDir, pubDir, now, release = "", cardsOk = null,
     if (j.firstStaked !== undefined) {
       const fw = okWeeks.get(j.season) ?? pubWeek(j.season);
       if (!fw || !(fw.state === "final" || (j.state === "open" && fw.state === "pending"))) { hold(f, `its season's first week (${j.season}) isn't ${j.state === "open" ? "published" : "final"}: firstStaked can't be checked (K1b)`); continue; }
-      if (JSON.stringify(countedStakers(fw)) !== JSON.stringify(j.firstStaked)) { hold(f, `its firstStaked isn't week ${j.season}'s counted stakers (K1b)`); continue; }
+      if (JSON.stringify(seasonStakers(fw)) !== JSON.stringify(j.firstStaked)) { hold(f, `its firstStaked isn't week ${j.season}'s season stakers (K1b)`); continue; }
     }
     if (j.state === "open") {
       if (!(cfg.liveWeek && w === cw)) { hold(f, "an open week other than this week, by this job's clock"); continue; }

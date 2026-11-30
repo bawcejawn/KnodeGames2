@@ -2,6 +2,7 @@
 //  K1b: firstStaked in the season context: the wallets with a counted stake in the season's FIRST week; in the season's
 //       later weeks the week file names them (firstStaked) and only they can be paid (tally: staked rows and the staked
 //       board); the publish check rebuilds them from the first week's file.
+//  AB-070 (D-1015): the season's board ignores voided (a mid-season withdrawal keeps it); payment still skips voided.
 //  K9:  ctx.decided in inputsFor and resultOf: the season's published rounds by id, "card" or "fallback".
 //  Non-season games: no new key, no ctx.decided.
 import test from "node:test";
@@ -15,7 +16,7 @@ import { at, DAY, HOUR as H } from "../testing/fake-clock.ts";
 import { tally, weekShape, checkGame, canon, weekHash } from "../publish/check.inline.mjs";
 import type { GameModule, SeasonCtx } from "../recorder/types.ts";
 
-const A = "1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", B = "1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", C = "1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
+const A = "1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", B = "1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", C = "1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC", D = "1DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD";
 const weekOf = (ms: number) => Math.floor((ms - at(0)) / (7 * DAY));
 const seen = new Map<number, SeasonCtx>();
 const decidedSeen = new Map<number, Map<string, string> | undefined>();
@@ -31,7 +32,7 @@ const g: GameModule<any, any, any> = {
   },
 };
 const cfg = { ...exampleCfg(), seasonWeeks: 2 };
-const entry = (a: string, staked: boolean, ids: number[]) => ({ address: a, entry: { stake: staked ? "500000000" : "0", peak_stake: staked ? "500000000" : "0", voided: false, answers: ids.map((q) => ({ question_id: q, option: 0 })) } });
+const entry = (a: string, staked: boolean, ids: number[], voided = false) => ({ address: a, entry: { stake: staked ? "500000000" : "0", peak_stake: staked ? "500000000" : "0", voided, answers: ids.map((q) => ({ question_id: q, option: 0 })) } });
 
 function qworld() {
   const wd = world(at(5, 0, 2));
@@ -42,7 +43,7 @@ function qworld() {
   wd.next = id;
   wd.players = [];
   wd.playersByWeek = {
-    4: [entry(A, true, ids[4]), entry(B, false, ids[4])],                          // A stakes in the season's first week
+    4: [entry(A, true, ids[4]), entry(B, false, ids[4]), entry(D, true, ids[4], true)], // A stakes; D stakes, then withdraws (voided)
     5: [entry(A, true, ids[5]), entry(B, false, ids[5]), entry(C, true, ids[5])],  // C stakes only in its second week
     6: [entry(B, true, ids[6]), entry(C, true, ids[6])],                           // a new season
   };
@@ -63,14 +64,16 @@ test("K1b: a season's second week names the first week's stakers; a second-week-
   const w4 = rp.read("W004.json");
   assert.equal(w4.state, "final");
   assert.equal(w4.firstStaked, undefined, "the season's first week has no firstStaked key");
-  assert.deepEqual([...seen.get(4)!.firstStaked], [A], "in the first week, firstStaked = this week's counted stakers");
+  assert.deepEqual([...seen.get(4)!.firstStaked].sort(), [A, D], "in the first week, firstStaked = this week's season stakers");
+  assert.deepEqual([...seen.get(4)!.seasonStaked].sort(), [A, D], "AB-070: D withdrew mid-week but keeps the season's staked board");
+  assert.deepEqual(rp.read("vault/W4.json").rows.map((x: any) => x.player), [A], "AB-070: D (voided) still gets no paid row");
   const h = await weekTo(rp, wd, 5);
   assert.deepEqual(h.held, [], JSON.stringify(h.held));
   const w5 = rp.read("W005.json");
   assert.equal(w5.state, "final");
-  assert.deepEqual(w5.firstStaked, [A], "week 5's file names the season's first-week stakers");
-  assert.deepEqual([...seen.get(5)!.seasonStaked].sort(), [A, C], "seasonStaked is unchanged (K1)");
-  assert.deepEqual([...seen.get(5)!.firstStaked], [A]);
+  assert.deepEqual(w5.firstStaked, [A, D], "week 5's file names the season's first-week stakers (D too: AB-070)");
+  assert.deepEqual([...seen.get(5)!.seasonStaked].sort(), [A, C, D], "seasonStaked spans the season (K1)");
+  assert.deepEqual([...seen.get(5)!.firstStaked].sort(), [A, D]);
   const t = tally(w5, cfg);
   const c = t.rows.find((r: any) => r.a === C)!;
   assert.equal(c.staked, false, "C staked only in week 5: no staked row");
@@ -101,11 +104,11 @@ test("K1b: the publish check requires firstStaked in a season's later weeks only
   const pub = rp.pub, inDir = fs.mkdtempSync(path.join(rp.root, "tamper-"));
   const prevW5 = fs.readFileSync(path.join(pub, "W005.json"), "utf8");
   fs.rmSync(path.join(pub, "W005.json"));
-  const bad = { ...w5, firstStaked: [A, C].sort() };
+  const bad = { ...w5, firstStaked: [A, C, D].sort() };
   bad.seen = { hash: weekHash(bad), at: w5.seen.at };
   fs.writeFileSync(path.join(inDir, "W005.json"), canon(bad));
   const r = checkGame(cfg, inDir, pub, w5.seen.at + 60000, "", null);
-  assert.ok(r.held.some((x: any) => x.name === "W005.json" && /firstStaked isn't week 4's counted stakers/.test(x.why)), JSON.stringify(r.held));
+  assert.ok(r.held.some((x: any) => x.name === "W005.json" && /firstStaked isn't week 4's season stakers/.test(x.why)), JSON.stringify(r.held));
   fs.writeFileSync(path.join(pub, "W005.json"), prevW5);
 });
 

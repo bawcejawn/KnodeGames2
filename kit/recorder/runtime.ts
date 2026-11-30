@@ -15,7 +15,7 @@
 // The module never sees the clock, files or the network except through what this passes it.
 import fs from "node:fs";
 import path from "node:path";
-import { dayOf, isSunday, pad3, tally, countedStakers, weekHash, resolveRound, roundsChange, canon, sha256, isAddr, allTimeOf, KIT_FILE_VERSION, MAX_ROUNDS, MAX_FILE_BYTES, MAX_BEHIND_MS, MAX_PARTS_WEEK_BYTES, MAX_STATE_BYTES, MAX_EXTRAS_BYTES, rollingClock, rollingId, rollingNo, scheduleName, startDay, rollingProblem, MAX_SCHEDULE_BYTES, rollingCancelled, inScheduleWindow } from "../publish/check.inline.mjs";
+import { dayOf, isSunday, pad3, tally, seasonStakers, weekHash, resolveRound, roundsChange, canon, sha256, isAddr, allTimeOf, KIT_FILE_VERSION, MAX_ROUNDS, MAX_FILE_BYTES, MAX_BEHIND_MS, MAX_PARTS_WEEK_BYTES, MAX_STATE_BYTES, MAX_EXTRAS_BYTES, rollingClock, rollingId, rollingNo, scheduleName, startDay, rollingProblem, MAX_SCHEDULE_BYTES, rollingCancelled, inScheduleWindow } from "../publish/check.inline.mjs";
 import { clockFromState, rollingRounds, type VaultClock } from "./clock.ts";
 import { agree, budgeted, Budget, DEFAULT_BUDGETS, Disagree, OutOfBudget, ReadFailed, sameJson, toJson, type Budgets, type KitNode } from "./nodes.ts";
 import { Prev, Out, MAX_WRITE_BYTES, MAX_PARTS_WEEK_WRITE_BYTES } from "./store.ts";
@@ -563,16 +563,17 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
     const start = seasonStartOf();
     const staked = new Set<string>();
     const minNow = BigInt(ra.min);
-    for (const [a, st] of ra.stakes) if (!st.voided && BigInt(st.peak) >= minNow) staked.add(a);
+    // AB-070 (D-1015): voided is ignored for the season's board (a mid-season withdrawal keeps it); payment still skips it.
+    for (const [a, st] of ra.stakes) if (BigInt(st.peak) >= minNow) staked.add(a);
     for (let u = start; u < w; u++) {
       const f = prev.week(u);
       if (!f || (f.state !== "final" && !o.live)) {
         alerts.errors.push(`week ${w} waits on week ${u}, an earlier week of its season, which ${f ? "isn't final" : "has no week file"}: who staked this season isn't known yet (K1)`);
         return { week: w, state: "waiting", alerts, written: out.written };
       }
-      for (const a of countedStakers(f)) staked.add(a);
+      for (const a of seasonStakers(f)) staked.add(a);
     }
-    const firstStaked = new Set<string>(start === w ? staked : countedStakers(prev.week(start)));
+    const firstStaked = new Set<string>(start === w ? staked : seasonStakers(prev.week(start)));
     seasonCtx = { seasonStaked: staked, firstStaked, seasonStart: start, seasonWeek: w - start + 1 };
   }
 
