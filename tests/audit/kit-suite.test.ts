@@ -33,6 +33,7 @@ import "../../kit/tests/fallback.test.ts";
 import "../../kit/tests/live-week.test.ts";
 import "../../kit/tests/season.test.ts";
 import "../../kit/tests/b3-season.test.ts";
+import "../../kit/tests/b3-first-week-final.repolens-r5.test.ts";
 import "../../kit/tests/first-week.test.ts";
 import "../../kit/tests/g82-3.test.ts";
 import "../../kit/tests/g79-1.test.ts";
