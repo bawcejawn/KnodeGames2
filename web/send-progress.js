@@ -4,6 +4,8 @@
      window.dispatchEvent(new CustomEvent("kwallet:status", { detail: { phase, text } }))
      phase: "signing" (waiting for the wallet), "sent" (waiting for the block), "done", "failed".
    Until wallet.js fires that event this file shows nothing. It touches no wallet code, reads and stores nothing, no HTML strings.
+   It shows only its own plain words for each phase, never the text the event carries (Hub, M-929). On phones it sits above the
+   bottom menu (nav.tabbar, 66 px; Repo Lens 3/4, M-929).
    On "failed" it simply hides: the page's own message says what happened. */
 (function () {
   "use strict";
@@ -35,6 +37,7 @@
     var css = document.createElement("style");
     css.id = "sp-css";
     css.textContent = ".sp-bar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:950;width:min(440px,calc(100vw - 24px));box-sizing:border-box;padding:10px 14px 12px;border-radius:14px;background:var(--navy,#14213D);color:var(--navy-ink,#fff);font-size:14px;line-height:1.35;box-shadow:0 10px 30px rgba(0,0,0,.3)}" +
+      "@media (max-width:760px){.sp-bar{bottom:calc(66px + 10px + env(safe-area-inset-bottom,0px))}}" +
       ".sp-bar[hidden]{display:none}.sp-text{display:block}.sp-track{display:block;height:5px;margin-top:8px;border-radius:999px;background:rgba(255,255,255,.22);overflow:hidden}" +
       ".sp-fill{display:block;height:100%;width:0;border-radius:999px;background:#3CF2A5;transition:width .5s linear}";
     document.head.appendChild(css);
@@ -42,11 +45,11 @@
   }
   function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
   function hide() { stopTimer(); if (bar) bar.hidden = true; }
-  function show(phase, text) {
+  function show(phase) {
     build();
     clearTimeout(hideT);
     bar.hidden = false;
-    textEl.textContent = WORDS[phase] || text || "Working…";
+    textEl.textContent = WORDS[phase];
     if (phase === "signing") { stopTimer(); fill.style.width = "8%"; }
     else if (phase === "sent") {
       t0 = Date.now(); stopTimer();
@@ -58,6 +61,6 @@
     var d = (e && e.detail) || {};
     var phase = typeof d.phase === "string" ? d.phase : "";
     if (phase === "failed") { hide(); return; }
-    if (phase === "signing" || phase === "sent" || phase === "done") show(phase, typeof d.text === "string" ? d.text.slice(0, 160) : "");
+    if (phase === "signing" || phase === "sent" || phase === "done") show(phase);   // our own words only: the event text is never shown
   });
 })();

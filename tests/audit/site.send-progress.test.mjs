@@ -52,6 +52,21 @@ test("signing, then sent with a moving line, then done hides itself; failed hide
   assert.equal(bar.hidden, true, "unknown phases are ignored");
 });
 
+test("only our own plain words, never the event's detail.text (Hub, M-929)", () => {
+  const w = page(), d = w.document;
+  w.say("signing", "<b>RAW ERROR 0x12</b>");
+  assert.equal(d.querySelector(".sp-text").textContent, "Confirm in your wallet…");
+  w.say("sent", "rpc timeout at node 3");
+  assert.doesNotMatch(d.querySelector(".sp-text").textContent, /rpc|timeout|node 3/);
+  w.say("failed");   // stops the moving line's timer
+  assert.doesNotMatch(js, /d\.text|detail\.text/, "the event text is never read");
+});
+
+test("on phones the line sits above the bottom menu (nav.tabbar 66 px, shown at 760 px and below; Repo Lens 3/4, M-929)", () => {
+  assert.ok(js.includes("@media (max-width:760px){.sp-bar{bottom:calc(66px + 10px + env(safe-area-inset-bottom,0px))}}"));
+  assert.match(read("web/styles.css"), /@media \(max-width: 760px\) \{[^]*?\.tabbar \{ display: grid;/, "the tab bar's own breakpoint");
+});
+
 test("send-progress.js touches no wallet code, storage, network or HTML strings", () => {
   assert.doesNotMatch(js, /KWallet|\.send\(|localStorage|sessionStorage|indexedDB|fetch\(|XMLHttpRequest|innerHTML|insertAdjacentHTML|eval\(/);
 });
