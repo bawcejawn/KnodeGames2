@@ -1,76 +1,47 @@
-/* Start sheet (Hub UI C). Tapping "Play free" on the home page (the big button or the one in the top banner) opens a small sheet: play as a guest (the Producer Race's picks),
-   or connect a wallet. Free play is never gated: the guest button is a plain link, and if this script does not run, the home
-   "Play free" button is still a plain link to the same place. It touches no wallet code: "Connect a wallet" only presses the
-   page's own Connect button. Plain: no network, no storage. Esc, the backdrop and Close shut it; focus goes back to the button. */
+/* Home "Play free" (UI Hub, M-889 item 1, owner D-959). The big "Play free" on the home page and the "Play free" button in the
+   top banner start play in ONE popup, not two:
+   - Nobody connected yet: it asks the wallet layer to start a guest. When wallet.js offers KWallet.startGuest (Hub's PR), the
+     guest is made and connected at once with no popup; until then it opens the wallet's own chooser, whose first, big option
+     is "Play as a guest (free)", with Kondor and KOIN Vault below it. Once someone is connected, it goes straight to the picks.
+   - Someone already connected on this device (or the chooser was closed): nothing extra; a connected player follows the link.
+   Free play is never gated: if this script, wallet.js or the chain library does not load, or on the ?demo preview, "Play free"
+   stays a plain link to the picks. This file touches no wallet code (it only calls KWallet's public connect / startGuest),
+   and uses no network, no storage and no HTML strings. */
 (function () {
   "use strict";
-  // The big "Play free" on the home page and the "Play free" button in the top banner open the same sheet.
+  // The big "Play free" on the home page and the "Play free" button in the top banner behave the same.
   var triggers = [document.getElementById("welcome-go"), document.querySelector(".top .btn-play-free")].filter(Boolean);
   if (!triggers.length) return;
-  var back = null, last = null;
+  var busy = false;
 
-  function el(tag, cls, text) {
-    var n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text) n.textContent = text;
-    return n;
+  function someone(W) {
+    try { return !!(W.address || (typeof W.accounts === "function" && W.accounts().length)); } catch (e) { return false; }
   }
-  function close() {
-    if (!back) return;
-    document.removeEventListener("keydown", onKey, true);
-    back.remove();
-    back = null;
-    document.documentElement.classList.remove("sheet-open");
-    if (last && last.focus) last.focus();
+  function goTo(dest) {
+    if (!dest) return;
+    if (dest.charAt(0) === "#") location.hash = dest;
+    else location.assign(dest);
   }
-  function onKey(e) {
-    if (e.key === "Escape") { e.preventDefault(); close(); return; }
-    if (e.key !== "Tab" || !back) return;
-    var f = back.querySelectorAll("a, button");
-    if (!f.length) return;
-    var first = f[0], end = f[f.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); end.focus(); }
-    else if (!e.shiftKey && document.activeElement === end) { e.preventDefault(); first.focus(); }
+  function start(W) {
+    // One popup at most: startGuest (instant guest) when wallet.js has it, else the wallet's own chooser (guest first).
+    return typeof W.startGuest === "function" ? W.startGuest() : W.connect();
   }
-  function open() {
-    if (back) return;
-    last = document.activeElement;
-    back = el("div", "ss-back");
-    var card = el("div", "ss-card");
-    card.setAttribute("role", "dialog");
-    card.setAttribute("aria-modal", "true");
-    card.setAttribute("aria-labelledby", "ss-title");
-    var h = el("h2", "", "Start playing");
-    h.id = "ss-title";
-    card.appendChild(h);
-    card.appendChild(el("p", "", "Play free as a guest. No sign-up needed. Have a Koinos wallet? Connect it instead."));
-    var go = el("a", "ss-go", "Play as a guest");
-    go.href = "race.html#pick-zone";
-    var wallet = el("button", "ss-wallet", "Connect a wallet");
-    wallet.type = "button";
-    wallet.addEventListener("click", function () {
-      var real = document.getElementById("connect");
-      close();
-      if (real) real.click();
-    });
-    var x = el("button", "ss-close", "Close");
-    x.type = "button";
-    x.addEventListener("click", close);
-    card.appendChild(go);
-    card.appendChild(wallet);
-    card.appendChild(x);
-    back.appendChild(card);
-    back.addEventListener("click", function (e) { if (e.target === back) close(); });
-    document.body.appendChild(back);
-    document.documentElement.classList.add("sheet-open");
-    document.addEventListener("keydown", onKey, true);
-    go.focus();
-  }
+
   triggers.forEach(function (t) {
     t.addEventListener("click", function (e) {
-      if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // new tab etc.: plain link
+      var W = window.KWallet;
+      if (!W || typeof W.connect !== "function" || /[?&]demo\b/.test(location.search)) return;          // plain link
+      if (someone(W)) return;                                                                           // already playing: plain link
       e.preventDefault();
-      open();
+      if (busy) return;
+      busy = true;
+      var dest = t.getAttribute("href");
+      Promise.resolve()
+        .then(function () { return start(W); })
+        .then(function (addr) { if (addr || W.address) goTo(dest); })
+        .catch(function () { /* the wallet layer shows its own message; stay on this page */ })
+        .then(function () { busy = false; });
     });
   });
 })();
