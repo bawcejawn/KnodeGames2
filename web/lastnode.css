@@ -184,3 +184,7 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
   .ln-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ln-go { font-size: 20px; padding: 11px 20px; }
 }
+
+/* DoD-4 share (30 Nov): the copy-text row under the run card. */
+.ln-share-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.ln-share { flex-basis: 100%; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
