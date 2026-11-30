@@ -85,3 +85,35 @@ test("players strip: on the Games page, loaded after player-data.js, real number
   assert.doesNotMatch(js, /innerHTML/);
   assert.doesNotMatch(js, /\b(earn|earnings|bet|bets|odds|wager|gamble|guaranteed)\b/i);
 });
+
+// R4-92: every page that loads player-data.js can read what it reads (boards, stats file); Race board was the only one counted.
+test("every page that loads player-data.js lets the CSP read race-data, games-data and stats-data", () => {
+  const pages = fs.readdirSync(new URL("../../web/", import.meta.url)).filter((f) => f.endsWith(".html") && /src="player-data\.js"/.test(read("web/" + f)));
+  assert.ok(pages.includes("games.html") && pages.includes("me.html"), pages.join());
+  for (const p of pages) {
+    const c = read("web/" + p).match(/connect-src ([^;"]*)/)[1];
+    for (const d of ["race-data", "games-data", "stats-data"]) assert.ok(c.includes(`https://raw.githubusercontent.com/bawcejawn/KnodeGames2/${d}/`), `${p}: connect-src has ${d}`);
+  }
+});
+
+function bootWithStats(stats) {
+  const win = {};
+  const fetchJson = async (url) => {
+    if (url === "games.json") return { games: [{ id: "race", name: "Race", icon: "🏇", status: "live", href: "race.html", board: { data: "race-data/board.json", columns: [{ label: "Points" }] } }] };
+    if (/stats-data\/stats\.json$/.test(url)) { if (!stats) throw new Error("404"); return stats; }
+    return { v: 1, week: { rows: [row(ME, { ranked: true }), row(OTHER)] }, today: { rows: [] }, lastWeek: { rows: [] }, allTime: { rows: [row(ME), row(OTHER)] } };
+  };
+  new Function("window", "fetch", read("web/player-data.js"))(win, async (u) => ({ ok: true, json: async () => fetchJson(u) }));
+  return win.KPlayers;
+}
+test("counts use stats.json: totals and per-game week from players.byGame, Daily Questions added; no file means the boards", async () => {
+  const st = { players: { week: 30, lastWeek: 5, allTime: 80, today: 2, byGame: { questions: { week: 21, lastWeek: 4 }, race: { week: 12, lastWeek: 3 }, evil: { week: -1, lastWeek: 0 } } } };
+  const c = await bootWithStats(st).counts();
+  assert.equal(c.totalAll, 80); assert.equal(c.totalWeek, 30);
+  const q = c.games.find((g) => g.id === "questions");
+  assert.deepEqual([q.week, q.staked, q.free, q.readable], [21, null, null, true]);
+  assert.equal(c.games.find((g) => g.id === "race").week, 12);
+  assert.ok(!c.games.some((g) => g.id === "evil"), "a bad row is ignored");
+  const b = await bootWithStats(null).counts();
+  assert.equal(b.totalAll, 2); assert.ok(!b.games.some((g) => g.id === "questions"));
+});

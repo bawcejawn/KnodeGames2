@@ -1,7 +1,6 @@
 /* The players strip (M-890 B3, D-958): how many players each game has, and in total, staked and free. A shared piece: put
    <div data-players-strip></div> on any page and load player-data.js, then this file. Real numbers always; under 10 the
-   strip says "Be one of the first" instead of a small number. Counts are wallets on each game's published weekly board
-   (Daily Questions has no board file yet, so it is not in these numbers). Read-only; text only. */
+   strip says "Be one of the first" instead of a small number. Counts come from stats-data/stats.json (players.byGame, Daily Questions included) and each game's board for the staked / free split. Read-only; text only. */
 (() => {
   "use strict";
   const P = window.KPlayers;
@@ -39,7 +38,7 @@
       el("div", { class: "ps-g" }, ...c.games.filter((g) => g.readable).map((g) => {
         const href = /^[a-z0-9-]+\.html(#[a-z0-9-]+)?$/.test(g.href || "") ? g.href : null;
         const chip = el(href ? "a" : "span", { href }, el("span", { "aria-hidden": "true", text: g.icon }), el("span", { text: g.name }), el("b", { text: g.week >= 10 ? g.week.toLocaleString("en-US") : "Be one of the first" }));
-        chip.title = `${g.name}: ${plural(g.staked, "staked player")} and ${plural(g.free, "free player")} this week; ${plural(g.all, "player")} in all`;
+        chip.title = g.staked === null ? `${g.name}: ${plural(g.week, "player")} this week` : `${g.name}: ${plural(g.staked, "staked player")} and ${plural(g.free, "free player")} this week; ${plural(g.all, "player")} in all`;
         return chip;
       })));
   }
