@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-30T11:39:10.698Z",
+  "updated": "2026-11-30T12:02:57.437Z",
   "days": [
     "questions/W000-D1.json",
     "questions/W000-D2.json",
@@ -53,6 +53,7 @@
     "questions/W005-D5.json",
     "questions/W005-D6-00.json",
     "questions/W005-D6.json",
-    "questions/W006-D1-00.json"
+    "questions/W006-D1-00.json",
+    "questions/W006-D1.json"
   ]
 }
