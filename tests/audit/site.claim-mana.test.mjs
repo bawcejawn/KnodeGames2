@@ -62,7 +62,7 @@ function kondorWorld(signPayer) {
   }
   const ctx = vm.createContext({
     W: { address: "1Player", provider: { wait: async () => {} } }, lib: { Transaction },
-    window: { kondor: { getSigner: () => ({}) } }, JSON,
+    window: { kondor: { getSigner: () => ({}) } }, JSON, progress: () => {},
   });
   vm.runInContext(wallet.slice(s0, s1) + "\nthis.sendKondor = sendKondor;", ctx);
   return { log, send: (opts) => ctx.sendKondor("collect week 1 reward", [{ call_contract: { contract_id: "1MpmfKpredContract", entry_point: 0xdd1b3c31, args: "" } }], opts) };

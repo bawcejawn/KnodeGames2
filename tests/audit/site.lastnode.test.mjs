@@ -28,9 +28,10 @@ test("lastnode.html: strict CSP (games-data, race-data and blocks-data only), sc
   for (const b of ["games-data", "race-data", "blocks-data"]) assert.match(csp, new RegExp(`connect-src [^;]*https://raw\\.githubusercontent\\.com/bawcejawn/KnodeGames2/${b}/`));
   assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
   assert.match(csp, /frame-src 'none'/); assert.match(csp, /object-src 'none'/);
-  // No origin beyond what the race page already allows (plus the games-data branch).
+  // No origin beyond what the race page already allows (plus the games-data branch, and prize-settings for the free-prize
+  // switch the page reads: M-987, Repo Lens 3).
   const race = read("race.html").match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)[1];
-  assert.equal(csp.replace(" https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/", ""), race);
+  assert.equal(csp.replace(" https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/", "").replace(" https://raw.githubusercontent.com/bawcejawn/KnodeGames2/prize-settings/", ""), race);
   assert.doesNotMatch(h, /<script>(?!<\/script>)|\son[a-z]+="/, "no inline scripts or handlers");
   const order = ["guest.js", "wallet.js", "header-wallet.js", "nav.js", "chain-blocks.js", "race-math.js", "lastnode-math.js", "board.js", "lastnode.js"].map((f) => h.indexOf(f === "lastnode.js" ? `<script type="module" src="${f}"></script>` : `<script src="${f}"></script>`));
   assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), "script order");
@@ -90,14 +91,20 @@ test("owner 2026-10-29: nothing is picked during the race; the backup is set wit
   assert.match(js, /if \(who !== mineWho\) \{ drafts\.clear\(\); myPicks\.clear\(\); mineWho = who; mineOk = false; mineErr = false; \}/);
 });
 
-test("lastnode.js: a late ruler card is said plainly, with what the 48-hour fallback does (Last Node chat, 15 Nov 2026)", () => {
+test("lastnode.js: a late ruler card is said plainly, with what the 48-hour fallback does (Last Node chat, 15 Nov 2026; M-805 timings)", () => {
   const js = read("lastnode.js");
   const a = js.indexOf("  const RULER_LATE"), b = js.indexOf("  function renderRuler(");
   assert.ok(a > 0 && b > a);
   const lateNote = new Function(`${js.slice(a, b)}; return lateNote;`)();
-  assert.match(lateNote(5 * 60000), /waiting for the hour's ruler card/);
-  assert.doesNotMatch(lateNote(5 * 60000), /late/);
-  assert.match(lateNote(45 * 60000), /running late \(this hour's card is 45 minutes overdue\).*in about 47 hours, today's event is cancelled and no one scores/);
-  assert.match(lateNote(10 * 3600000), /about 10 hours overdue.*in about 38 hours/);
-  assert.match(lateNote(49 * 3600000), /Today's event is being cancelled: no one scores/);
+  // Normal: the ruler's data lands 1 to 2.5 hours after the hour (D-921), so "waiting" for 3 hours, no "late", no cancel talk.
+  for (const t of [5 * 60000, 45 * 60000, 2.5 * 3600000]) {
+    assert.match(lateNote(t), /waiting for the ruler's data for this hour \(usually 1 to 2\.5 hours\)/);
+    assert.doesNotMatch(lateNote(t), /late|called off|cancel/);
+  }
+  // After 3 hours: "late", still no cancel talk until 24 hours.
+  assert.match(lateNote(4 * 3600000), /the ruler's data for this hour is late \(about 4 hours since the hour ended\)/);
+  assert.doesNotMatch(lateNote(10 * 3600000), /called off|cancel/);
+  // From 24 hours: the 48-hour rule, counted from the hour's end.
+  assert.match(lateNote(30 * 3600000), /about 30 hours since the hour ended.*in about 18 hours, today's race is called off and no one scores/);
+  assert.match(lateNote(49 * 3600000), /Today's race is being called off: no one scores/);
 });
