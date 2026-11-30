@@ -12,6 +12,9 @@ test("the Prizes rule says when staking starts, that rewards can be zero, and th
   assert.match(prizes, /which can be zero/);
   assert.match(prizes, /you can always withdraw it/);
   assert.match(prizes, /Knode Games' own wallets don't play More or Fewer for prizes/);
+  // owner's choice (b): a public note on the owner's nodes, matching the code (recorder.ts: the pool node never plays)
+  assert.match(prizes, /swap desk node and the owner's node: they play like any other producer/);
+  assert.match(prizes, /the vault's own pool node doesn't play/);
   assert.doesNotMatch(prizes, /Staking comes later|This is a TEST/);
   assert.doesNotMatch(prizes, /\b(payout|wager|odds|pot|bet)\b/i);
 });
