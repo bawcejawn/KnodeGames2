@@ -833,7 +833,7 @@
   const opOf = async (contract, fn, args) => (await contract.functions[fn](args, { onlyOperation: true })).operation;
 
   function friendlyError(msg) {
-    const plain = window.KGSendQueue && window.KGSendQueue.plainError(msg);
+    const plain = typeof window !== "undefined" && window.KGSendQueue ? window.KGSendQueue.plainError(msg) : null;   // (friendlyError also runs alone in a test, with no window)
     if (plain) return plain;
     const m = msg.match(/"([^"]{6,140})"/);
     const text = m ? m[1] : msg;

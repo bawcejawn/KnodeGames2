@@ -95,7 +95,7 @@ test("the Questions page sends every answer through the line, one tap per questi
   assert.match(app, /\(S\.demo \|\| wordingHashed\(q\)\) && !sendingNow\(q\.chainId\);/);
   assert.match(app, /sending: "Sending…"/);
   assert.match(app, /done: "Done ✓"/);
-  assert.match(app, /window\.KGSendQueue\.plainError\(msg\)/);
+  assert.match(app, /window\.KGSendQueue \? window\.KGSendQueue\.plainError\(msg\) : null;/);
 });
 
 test("new questions: loaded even when the state read fails, and every 20 s for 20 minutes after a round opens", () => {
