@@ -9,7 +9,7 @@ Since cutover (Sun 22 Nov 2026, D-239/D-240) the hourly workflows run on the sam
 | Workflow | Times (UTC) | Switch |
 |---|---|---|
 | `bot.yml` | `7 * * * *`, `48 11 * * 1-6` (release run), `48 23 * * 0-5` (00:00 round) | `BOT_ENABLED` |
-| `vhp-ruler.yml` | `12 * * * *` | `VHP_RULER_ENABLED` |
+| `vhp-ruler.yml` | `12 * * * *` (the Worker also starts it at :22 and :51, M-805) | `VHP_RULER_ENABLED` |
 | `names.yml` | `4 * * * *` | `NAMES_ENABLED` |
 | `race.yml` | `37 * * * *` | `RACE_ENABLED` |
 | `race-samples.yml` | `*/15 * * * *` | `RACE_ENABLED` |
