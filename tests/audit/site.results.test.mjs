@@ -8,7 +8,11 @@ const APP = process.env.APP || ".";
 const read = (p) => fs.readFileSync(`${APP}/${p}`, "utf8");
 
 test("results.js only reads and draws: no sending, storage, eval or HTML from data", () => {
-  const js = read("web/results.js");
+  // One exception (Speed, M-981, Race's idea): a read of Race's own "pr-type" (the race length last used), never a write.
+  const ALLOWED_READ = 'localStorage.getItem("pr-type")';
+  const raw = read("web/results.js");
+  assert.ok(raw.split(ALLOWED_READ).length <= 2, "at most one pr-type read");
+  const js = raw.replace(ALLOWED_READ, "");
   assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|localStorage|sessionStorage|indexedDB|sendTransaction|\.send\(|signTransaction/);
   assert.match(js, /RAW \+ "race-data\/index\.json"/);
   assert.match(js, /race-data\/W\$\{String\(w\)\.padStart\(3, "0"\)\}\.json/, "week files by number only");
