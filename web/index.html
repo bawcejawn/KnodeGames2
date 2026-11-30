@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <!-- Only these sources may run scripts, load data or be framed. 'unsafe-eval' is needed by koilib (its protobuf
        encoder builds functions at run time); CDN scripts are pinned by their integrity hash. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinosblocks.com https://api.koinos.io https://koinvault.app https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/names-data/ https://us.i.posthog.com https://raw.githubusercontent.com/bawcejawn/KnodeGames2/stats-data/ https://data.knodegames.com/ https://live.knodegames.com/live.json; manifest-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinosblocks.com https://api.koinos.io https://koinvault.app https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/names-data/ https://us.i.posthog.com https://raw.githubusercontent.com/bawcejawn/KnodeGames2/stats-data/ https://data.knodegames.com/ https://live.knodegames.com/live.json; manifest-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Knode Games: the daily Koinos prediction game</title>
@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="vault-card.css">
   <link rel="stylesheet" href="board.css">
   <link rel="stylesheet" href="page-box.css">
+  <link rel="stylesheet" href="quick-call.css">
   <!-- Speed (Tue 24 Nov): start every script download now, all at once. The CSP tag above stops the browser looking
        ahead, so without these lines the 23 scripts at the end of the page download one after another (~15 s on a slow
        phone, ~5.5 s with them). These are only hints: the script tags at the end of the page still load and run each file in the same
@@ -57,6 +58,7 @@
   <link rel="preload" as="script" href="nav.js">
   <link rel="preload" as="script" href="stake-panel.js">
   <link rel="preload" as="script" href="weeks.js">
+  <link rel="preload" as="script" href="send-queue.js">
   <link rel="preload" as="script" href="app.js">
   <link rel="preload" as="script" href="board.js">
   <link rel="preload" as="script" href="leaders.js">
@@ -68,6 +70,7 @@
   <link rel="preload" as="script" href="start-sheet.js">
   <link rel="preload" as="script" href="vendor/posthog-1.438.13.js" fetchpriority="low">
   <link rel="preload" as="script" href="analytics.js" fetchpriority="low">
+  <link rel="preload" as="script" href="quick-call.js">
   <link rel="stylesheet" href="hub-ui.css">
 </head>
 <body class="play-wait">
@@ -85,17 +88,17 @@
           <summary>Games</summary>
           <div class="dd-menu">
             <a href="games.html">All games</a>
-            <a href="#play" data-view="play"><span class="mi" aria-hidden="true">🎯</span>Daily Questions</a>
-            <a href="race.html"><span class="mi" aria-hidden="true">🏇</span>Producer Race</a>
-            <a href="blockx.html"><span class="mi" aria-hidden="true">🧱</span>Who Signs Block X</a>
-            <a href="bracket.html"><span class="mi" aria-hidden="true">🏆</span>Producer Bracket</a>
-            <a href="golf.html"><span class="mi" aria-hidden="true">⛳</span>Block Golf</a>
-            <a href="fantasy.html"><span class="mi" aria-hidden="true">📋</span>Fantasy Producers</a>
-            <a href="lastnode.html"><span class="mi" aria-hidden="true">🏁</span>Last Node Standing</a>
-            <a href="survivor.html"><span class="mi" aria-hidden="true">🛡️</span>Survivor</a>
-            <a href="vs.html"><span class="mi" aria-hidden="true">🆚</span>Knode Games VS</a>
-            <a href="overunder.html"><span class="mi" aria-hidden="true">↕️</span>More or Fewer</a>
-            <a href="combo.html"><span class="mi" aria-hidden="true">🎟️</span>Combo Card · Preview</a>
+            <a href="#play" data-view="play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span>Daily Questions</a>
+            <a href="race.html"><span class="mi gi acc-blue" aria-hidden="true">🏇</span>Producer Race</a>
+            <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span>Who Signs Block X</a>
+            <a href="bracket.html"><span class="mi gi acc-sun" aria-hidden="true">🏆</span>Producer Bracket</a>
+            <a href="golf.html"><span class="mi gi acc-hot" aria-hidden="true">⛳</span>Block Golf</a>
+            <a href="fantasy.html"><span class="mi gi acc-blue" aria-hidden="true">📋</span>Fantasy Producers</a>
+            <a href="lastnode.html"><span class="mi gi acc-violet" aria-hidden="true">🏁</span>Last Node Standing</a>
+            <a href="survivor.html"><span class="mi gi acc-blue" aria-hidden="true">🛡️</span>Survivor</a>
+            <a href="vs.html"><span class="mi gi acc-mint" aria-hidden="true">🆚</span>Knode Games VS</a>
+            <a href="overunder.html"><span class="mi gi acc-sun" aria-hidden="true">↕️</span>More or Fewer</a>
+            <a href="combo.html"><span class="mi gi acc-hot" aria-hidden="true">🎟️</span>Combo Card · Preview</a>
           </div>
         </details>
         <a href="#leaderboard" data-view="leaderboard">Leaderboards</a>
@@ -151,13 +154,23 @@
           </div>
           <img class="stage-blocky" src="media/blocky-happy.svg" alt="" width="260" height="260">
         </div>
+        <!-- Quick Call (UI Hub, M-889 item 3): one practice call, no wallet, real chain data. Hidden until quick-call.js runs. -->
+        <section class="qc" id="quick-call" aria-labelledby="qc-h" hidden>
+          <h2 id="qc-h">Quick Call <span class="qc-tag">practice</span></h2>
+          <p>Who builds the next block? A few computers take turns building Koinos blocks, about one every 3 seconds. They're called producers.</p>
+          <p class="muted">Tap one. No wallet needed. Nothing is sent.</p>
+          <div class="qc-picks" id="qc-picks"></div>
+          <div class="qc-out" id="qc-out" role="status" aria-live="polite"></div>
+        </section>
         <section class="how-strip" aria-labelledby="how-h">
           <h2 id="how-h">How it works</h2>
           <ol class="how-steps">
-            <li><span>1</span><div><b>Play free.</b> Make a pick as a guest, no wallet needed. <a href="games.html">Pick a game</a></div></li>
-            <li><span>2</span><div><b>See your results.</b> Check the weekly board for how your picks did. <a href="#leaderboard">Leaderboards</a></div></li>
-            <li><span>3</span><div><b>Stake if you want.</b> It's optional, and you can withdraw any time. <a href="stake.html">Stake</a></div></li>
+            <li><span>1</span><div><b>Pick</b> which computer builds the next block.</div></li>
+            <li><span>2</span><div><b>See the result</b> in seconds.</div></li>
+            <li><span>3</span><div>Play free: in <a href="games.html">games with a free prize</a>, the top 2 free players each week win VHP (2 and 1), guests included.</div></li>
+            <li><span>4</span><div>A guest collects a prize after moving its wallet to Kondor.</div></li>
           </ol>
+          <p class="how-gloss">VHP is the Koinos token the prizes are paid in. Kondor is a Koinos wallet app.</p>
           <ul class="how-links">
             <li><a href="games.html"><b>Play</b><span>Pick a game and make your first call.</span></a></li>
             <li><a href="#leaderboard"><b>Leaders</b><span>See who is on top this week in each game.</span></a></li>
@@ -173,12 +186,12 @@
           <a class="also-card gtile" href="#play" data-game="questions"><span class="gi acc-violet" aria-hidden="true">🎯</span><div><b>Daily Questions</b><p>Quick questions, Monday to Saturday.</p></div></a>
           <a class="also-card gtile" href="blockx.html" data-game="blockx"><span class="gi acc-mint" aria-hidden="true">🧱</span><div><b>Who Signs Block X</b><p>Pick who signs the next milestone block.</p></div></a>
           <a class="also-card gtile" href="bracket.html" data-game="bracket"><span class="gi acc-sun" aria-hidden="true">🏆</span><div><b>Producer Bracket</b><p>Pick every matchup in a weekly knockout.</p></div></a>
-          <a class="also-card gtile" href="golf.html" data-game="golf"><span class="gi acc-hot" aria-hidden="true">⛳</span><div><b>Block Golf</b><p>Your places in the other games set your score. Practice in Week 4 (from Mon 16 Nov).</p></div></a>
+          <a class="also-card gtile" href="golf.html" data-game="golf"><span class="gi acc-hot" aria-hidden="true">⛳</span><div><b>Block Golf</b><p>Your places in the other games set your score.</p></div></a>
           <a class="also-card gtile" href="fantasy.html" data-game="fantasy"><span class="gi acc-blue" aria-hidden="true">📋</span><div><b>Fantasy Producers</b><p>Draft 5 producers under a salary cap.</p></div></a>
           <a class="also-card gtile" href="lastnode.html" data-game="lastnode"><span class="gi acc-violet" aria-hidden="true">🏁</span><div><b>Last Node Standing</b><p>Every hour the unluckiest node is knocked out. Ride the last one standing.</p></div></a>
           <a class="also-card gtile" href="vs.html" data-game="vs"><span class="gi acc-mint" aria-hidden="true">🆚</span><div><b>Knode Games VS</b><p>Pick which producers beat our node. One call a day.</p></div></a>
           <a class="also-card gtile" href="overunder.html" data-game="overunder"><span class="gi acc-sun" aria-hidden="true">↕️</span><div><b>More or Fewer</b><p>Call whether a producer signs more or fewer blocks than the number shown. A new game every 30 minutes.</p></div></a>
-          <a class="also-card gtile" href="combo.html" data-game="combo"><span class="gi acc-hot" aria-hidden="true">🎟️</span><div><b>Combo Card</b><p><span class="tile-tag">Preview</span> Build a card of 2 to 10 calls. Every leg must hit. Practice from Wed 25 Nov.</p></div></a>
+          <a class="also-card gtile" href="combo.html" data-game="combo"><span class="gi acc-hot" aria-hidden="true">🎟️</span><div><b>Combo Card</b><p><span class="tile-tag">Preview</span> Build a card of 2 to 10 picks. Every pick must be right. Practice play now.</p></div></a>
           <a class="also-card gtile" href="survivor.html" data-game="survivor"><span class="gi acc-blue" aria-hidden="true">🛡️</span><div><b>Survivor</b><p><span class="tile-tag">Practice</span> One producer a day, two lives. Season 1 starts Mon 30 Nov.</p></div></a>
           <a class="also-more" href="games.html">See every game and your standing →</a>
           <h2 class="game-head">More from Knode Games</h2>
@@ -197,7 +210,7 @@
         <ol class="welcome-steps">
           <li><span>1</span><div><b>Pick a horse (free, no sign-up)</b><p>Open the Race and tap a producer. You're playing as a guest on this device. Nothing to install.</p></div></li>
           <li><span>2</span><div><b>Watch it run</b><p>Each block a producer signs moves its horse forward. <span id="rt-step2">After 6 hours, the horse furthest ahead wins.</span></p></div></li>
-          <li><span>3</span><div><b>The best free players win VHP</b><p><span id="rt-free-pts">A win is 3 points and a 2nd or 3rd is 1.</span> Each week the 2 best free players win 2 VHP and 1 VHP, starting with Week 4 (Mon 16 Nov).</p></div></li>
+          <li><span>3</span><div><b>The best free players win VHP</b><p><span id="rt-free-pts">A win is 3 points and a 2nd or 3rd is 1.</span> Each week the 2 best free players win 2 VHP and 1 VHP.</p></div></li>
           <li class="last"><span>4</span><div><b>Want more? Stake to share the pool</b><p>With a Koinos wallet (KOIN Vault on a phone, Kondor on a computer), stake 1 VHP or more in a game to share that game's part of the week's rewards. Your stake is never spent: take it back any time. <a href="get.html">No wallet or VHP yet?</a></p></div></li>
         </ol>
         </details>
@@ -321,6 +334,16 @@
         <h1>Rules</h1>
         <p class="muted">The rules for every open game. Pick one to see how it works in a minute.</p>
       </div>
+      <div class="rules-shared" id="rewards-all">
+        <h2>How rewards work for every game</h2>
+        <p class="muted">The same for every game that takes a stake. Each game's own tab below has its own points and scoring.</p>
+        <ol class="steps">
+          <li><h3>Play free, or stake VHP</h3><p>Everyone can play every game free. In games that pay a free prize, the 2 best free players each week win 2 VHP and 1 VHP (ties share); each game's page says whether its free prize is on. To share a game's rewards, stake at least 1 VHP in it (whole numbers only; KOIN works too, it is turned into VHP). A stake counts from the next week. You can withdraw any amount at any time on the <a href="stake.html">Stake page</a>.</p></li>
+          <li><h3>Pick in any game</h3><p>Each game has its own points and its own weekly board, and each game's page explains its own scoring.</p></li>
+          <li><h3>The week closes</h3><p>Each week the vault's block rewards go to the players. A flat 5% fee is taken first. Then the free prizes are paid: in each game with a free prize, 2 VHP to the best free player and 1 VHP to the second. The rest is split across the staked games by each game's share of the VHP staked that week. Inside each game, the top 30% of staked players with at least 1 point share that game's part: 40% by place and stake counted up to 10 VHP, 60% by place and full stake. The bot closes the week. Each game's results are posted by Thursday 00:00 UTC (Wednesday 7 PM ET) and are final 24 hours after they're posted. If a game has no staked winners, its part carries into that game's next week. The free prizes are still paid to its free players.</p><p>In a thin week the free prizes can be smaller. An unused free prize goes back into next week's rewards.</p></li>
+          <li><h3>Collect your reward</h3><p>Rewards are paid in VHP and never expire. Collect them on the <a href="stake.html">Stake page</a>, with every game's. Unclaimed rewards wait for you.</p></li>
+        </ol>
+      </div>
       <div class="rules-tabs" role="tablist" aria-label="Rules for">
         <button type="button" role="tab" id="rt-game" data-rules="game" aria-controls="rp-game"><span aria-hidden="true">🎯</span>Daily Questions</button>
         <button type="button" role="tab" id="rt-race" data-rules="race" aria-controls="rp-race"><span aria-hidden="true">🏇</span>Producer Race</button>
@@ -334,10 +357,10 @@
         <div class="rules-short"><h2>In short</h2><p>Answer quick questions every day about Koinos block producers. Every right answer is a point, and each week the best players share that week's pool.</p></div>
         <ol class="rules-steps">
           <li><span class="ri" aria-hidden="true">👛</span><div><b>Connect</b><p>Kondor on a computer, KOIN Vault on a phone, or play as a guest: free, no wallet needed.</p></div></li>
-          <li><span class="ri" aria-hidden="true">🔒</span><div><b>Stake 1 VHP or more, or play free</b><p>Staking lets you share the weekly pool. Your stake is never spent: take it back any time.</p></div></li>
-          <li><span class="ri" aria-hidden="true">✍️</span><div><b>Answer the day's questions</b><p>Two rounds a day, Monday to Saturday, at <b class="lt" data-utc-hour="0">00:00 UTC</b> and <b class="lt" data-utc-hour="12">12:00 UTC</b>: 4 questions each, 8 a day, 48 a week. Each round is open for 12 hours.</p></div></li>
+          <li><span class="ri" aria-hidden="true">🔒</span><div><b>Stake 1 VHP or more, or play free</b><p>Free to play. To share this game's weekly rewards, stake at least 1 VHP in it. Your stake is never spent: take it back any time.</p></div></li>
+          <li><span class="ri" aria-hidden="true">✍️</span><div><b>Answer the day's questions</b><p>Two rounds a day, Monday to Saturday, at <b class="lt" data-utc-hour="0">00:00 UTC</b> and <b class="lt" data-utc-hour="12">12:00 UTC</b>: 4 questions each, 8 a day, 48 a week. Each round is open for 12 hours. Every correct answer is one point; a question that is voided scores for nobody. A normal week has 48 questions, so 48 is the top score. Sunday is results day. To share this game's weekly rewards, answer at least 2 questions that week (a voided question doesn't count).</p></div></li>
           <li><span class="ri" aria-hidden="true">📈</span><div><b>Climb the weekly leaderboard</b><p>Results come straight from the blocks. Check them on the Results page.</p></div></li>
-          <li><span class="ri" aria-hidden="true">🏆</span><div><b>Collect your reward</b><p>From Week 4 (the week of 16 November) Daily Questions is paid like every vault game: each week's results are posted by Thursday <b class="lt" data-utc-hour="0">00:00 UTC</b> and are final 24 hours later, and you collect on the <a href="stake.html#g1">Stake page</a>. Rewards are paid in VHP and never expire.</p></div></li>
+          <li><span class="ri" aria-hidden="true">🏆</span><div><b>Collect your reward</b><p>Rewards are paid in VHP and collected on the <a href="stake.html#g1">Stake page</a>, with every game's. They never expire. (Rewards from weeks before 16 November are collected on this page.)</p></div></li>
         </ol>
         <div class="q-more" id="questions-more">
           <p class="schedule" id="schedule"></p>
@@ -349,19 +372,11 @@
         </div>
         <div class="rules-good"><h3>Good to know</h3><ul>
           <li><b>Free to play.</b> Knode Games pays the Mana (the network's transaction fee) for you, within daily limits.</li>
-          <li><b>Who wins:</b> the top 30% of staked players with at least 1 point share Daily Questions' part of the week's rewards: the vault's block rewards, after a flat 5% fee and the free prizes, are split across the staked games by each game's stake. The 2 best free players win 2 VHP and 1 VHP.</li>
+          <li><b>How the week is paid:</b> Each week the vault's block rewards go to the players. A flat 5% fee is taken first. Then the free prizes are paid: in each game with a free prize, 2 VHP to the best free player and 1 VHP to the second. The rest is split across the staked games by each game's share of the VHP staked that week. Inside each game, the top 30% of staked players with at least 1 point share that game's part: 40% by place and stake counted up to 10 VHP, 60% by place and full stake. The bot closes the week. Each game's results are posted by Thursday 00:00 UTC (Wednesday 7 PM ET) and are final 24 hours after they're posted. If a game has no staked winners, its part carries into that game's next week. The free prizes are still paid to its free players. <a href="#rewards-all">How rewards work for every game</a>.</li>
           <li><b>A stake counts from the next week.</b> You can withdraw any amount at any time, on the <a href="stake.html#g1">Stake page</a> (it works the same for every game).</li>
-          <li><b>Reward split since the week of Monday 2 November:</b> 40% shared by place × stake up to 10 VHP, 60% by place × full stake. Details below.</li>
         </ul></div>
         <h3 class="rules-more">The details</h3>
-        <details class="rules-d"><summary>How rewards are worked out</summary>
-      <ol class="steps">
-        <li><h3>Play free, or stake VHP</h3><p>Anyone can answer and climb the leaderboard for free, and each week the 2 best free players win 2 VHP for 1st and 1 VHP for 2nd (from Week 4, the week of 16 November; ties share; from 16 November, up to 10 wallets share a place, and if more tie, the 10 whose last point came earliest, then by wallet address, so ties at the same time go to the lower address; a free player is one who never held the minimum stake that week; from the October 2026 contract update). To share in the rewards, stake at least 1 VHP (whole numbers only), or KOIN, which is burned into VHP. A stake counts from the next week. You can withdraw any amount at any time, down to the last decimal. Withdraw part during a week and you keep playing with the lower stake; withdraw everything and you're out for that week.</p></li>
-        <li><h3>Answer daily questions</h3><p>48 questions a week, Monday to Saturday, in two rounds a day: 4 at 00:00 UTC (answers close at 12:00 UTC) and 4 at 12:00 UTC (answers close at 00:00 UTC), each 12 hours later and before the blocks they ask about are produced. Every correct answer is one point. Sunday is results day.</p></li>
-        <li><h3>The week closes</h3><p><strong>The vault's block rewards go to the players</strong> after a flat 5% fee: first the free players' prizes, then the rest is split across the staked games by each game's stake. Daily Questions' part goes to the top 30% of its staked players who scored at least one point, ties included. Higher places win a bigger share: 40% is shared by place × stake counted up to 10 VHP per wallet, so a small stake still wins a real share, and 60% by place × full stake, so staking more pays more. From Week 4 (the week of 16 November) Daily Questions works like every vault game: the bot closes the week, its results are posted by Thursday 00:00 UTC and are final 24 hours later. No staked winners? The free players' prize is still paid, and the rest carries into next week.</p></li>
-        <li><h3>Collect your reward</h3><p>Your reward is paid in VHP. From Daily Questions' part of the week's rewards, the top 30% of staked players who scored at least one point win, counted by headcount, and ties at the line win too. Each place weighs 1/√rank, so first place weighs the most. The pot is two baskets: 40% shared by place weight times your stake counted up to 10 VHP per wallet (so a small stake still wins a real share), and 60% shared by place weight times your full stake. Every correct answer is one point, so the week's top score is the number of questions that week (48 in a normal week). (These rules apply from the first full week after the October 2026 contract update; before it, the first basket was shared by place alone.) Unclaimed rewards wait for you, and keep producing for the pool meanwhile. Rewards from weeks before 16 November are collected on this page; from Week 4 on, on the Stake page, with every game's.</p></li>
-      </ol>
-        </details>
+        <p class="muted rules-link"><a href="#rewards-all">How rewards work for every game</a>: free prizes, the 5% fee, the split between games and the top 30%.</p>
         <details class="rules-d"><summary>Anyone can move the results: voids and the VHP rule</summary>
       <div class="section-head" id="open-network">
         <h2>Anyone can move the results</h2>
@@ -390,10 +405,10 @@
           <li><span class="ri" aria-hidden="true">📺</span><div><b>Watch it live, then check the board</b><p><span id="rt-watch-pts">A win is 3 points, a show (2nd or 3rd) is 1.</span> Leaderboards for today, this week and all time.</p></div></li>
         </ol>
         <div class="rules-good"><h3>Good to know</h3><ul>
-          <li><b>Free.</b> No entry fee, no wager, no prize pool. Knode Games pays the Mana for picks.</li>
+          <li><b>Free.</b> Playing costs nothing: no entry fee, and no KOIN is spent. Knode Games' Mana sponsor pays the Mana for most plays; a wallet with plenty of its own Mana uses that instead. If you stake, your VHP stays yours and can be withdrawn any time.</li>
           <li><b>Picks are limited by your Mana, not by a count.</b> Knode Games gives every wallet a daily Mana allowance (a rolling 24 hours) for picks and everything else on the platform.</li>
-          <li><b>Two boards:</b> Staked (at least 1 VHP staked in the Race, sharing its weekly rewards) and Free play (everyone else; from Week 4, the week of Mon 16 Nov, 1st and 2nd win 2 VHP and 1 VHP).</li>
-          <li><b>Scored by the VHP Ruler</b> from Week 4 (Mon 16 Nov): each producer is measured against its own size, so a big and a small producer have the same chance to win. The horses are a live estimate; the final 1st, 2nd and 3rd come from the Ruler once the race's blocks are in (usually 1 to 2 hours). <a href="ruler.html">How the Ruler works</a>.</li>
+          <li><b>Two boards:</b> Staked (at least 1 VHP staked in the Race, sharing its weekly rewards) and Free play (everyone else; each week 1st and 2nd win 2 VHP and 1 VHP).</li>
+          <li><b>Scored by the VHP Ruler</b>: each producer is measured against its own size, so a big and a small producer have the same chance to win. The horses are a live estimate; the final 1st, 2nd and 3rd come from the Ruler once the race's blocks are in (usually 1 to 2 hours). <a href="ruler.html">How the Ruler works</a>.</li>
           <li><b>Results are final</b> once the race's blocks are irreversible and match on two independent Koinos nodes.</li>
         </ul></div>
         <div class="rules-good rules-soon" id="race-types-soon"><h3 id="rt-soon-h">Coming soon: more races</h3><ul>
@@ -416,7 +431,7 @@
           <li><span class="ri" aria-hidden="true">👛</span><div><b>Connect, or play as a guest</b><p>Kondor, KOIN Vault, or a free guest wallet. Knode Games pays the Mana (the network fee) for your picks.</p></div></li>
           <li><span class="ri" aria-hidden="true">👆</span><div><b>Pick who signs a target</b><p>About a day of targets is always open: every block whose number is a multiple of 1,200, about one an hour. Change a pick until it locks, 100 blocks before the target.</p></div></li>
           <li><span class="ri" aria-hidden="true">📈</span><div><b>Score when you're right</b><p>A right pick scores from ×1 for the biggest producer up to ×5 for the smallest. A wrong pick scores 0.</p></div></li>
-          <li><span class="ri" aria-hidden="true">🏆</span><div><b>Climb the weekly board</b><p>The Free play board's top 2 win 2 VHP and 1 VHP every week, from Week 4 (Mon 16 Nov). Players staked in Block X share its weekly rewards.</p></div></li>
+          <li><span class="ri" aria-hidden="true">🏆</span><div><b>Climb the weekly board</b><p>The Free play board's top 2 win 2 VHP and 1 VHP every week. Players staked in Block X share its weekly rewards.</p></div></li>
         </ol>
         <div class="rules-good"><h3>Good to know</h3><ul>
           <li><b>Picks are limited by your Mana, not by a count.</b> Knode Games gives every wallet a daily Mana allowance (a rolling 24 hours) for picks and everything else on the platform.</li>
@@ -432,7 +447,7 @@
           <li><span class="ri" aria-hidden="true">👛</span><div><b>Connect, or play as a guest</b><p>Kondor, KOIN Vault, or a free guest wallet. Knode Games pays the Mana (the network fee) for your bracket.</p></div></li>
           <li><span class="ri" aria-hidden="true">👆</span><div><b>Fill in your bracket</b><p>From Sunday 00:00 UTC, tap the winner of every matchup, from the first round to the champion. Your whole bracket is sent in one go, and you can change it until Monday 23:55 UTC.</p></div></li>
           <li><span class="ri" aria-hidden="true">📈</span><div><b>Score as the rounds are played</b><p>A right winner scores 1, 2, 4, 8 or 16 points by round, plus 2 for the champion.</p></div></li>
-          <li><span class="ri" aria-hidden="true">🏆</span><div><b>Climb the weekly board</b><p>Players staked in the Bracket share its weekly rewards. On the Free play board, 1st and 2nd (with at least 1 point) win 2 and 1 VHP in each week there is a bracket, from Week 5 (the week of Mon 23 Nov).</p></div></li>
+          <li><span class="ri" aria-hidden="true">🏆</span><div><b>Climb the weekly board</b><p>Players staked in the Bracket share its weekly rewards. On the Free play board, 1st and 2nd (with at least 1 point) win 2 and 1 VHP in each week there is a bracket.</p></div></li>
         </ol>
         <div class="rules-good"><h3>Good to know</h3><ul>
           <li><b>Ties:</b> points first, then a right champion, then more right picks, then whoever sent their bracket first.</li>
@@ -445,7 +460,7 @@
         <div class="rules-short"><h2>In short</h2><p>Draft five Koinos block producers under a salary cap, pick a captain, and score on how reliably they sign their blocks. There is a weekly league and a Weekly Rival.</p></div>
         <div class="rules-good"><h3>Good to know</h3><ul>
           <li><b>Your score:</b> the total of your five producers' day scores, with the captain counted twice.</li>
-          <li><b>Week 4 is a free test week</b> (to Sun 22 Nov, 7 PM ET). Week 5 (to Sun 29 Nov, 7 PM ET) is free play too. Stake now: it counts from week 6 (Sun 29 Nov, 7 PM ET). The full rules are on the Fantasy page.</li>
+          <li><b>Staking is open:</b> a stake added during a week counts from the next week. The full rules are on the Fantasy page.</li>
         </ul></div>
         <p class="rules-cta"><a class="btn btn-primary btn-big" href="fantasy.html">Go to Fantasy Producers</a></p>
       </div>
@@ -480,17 +495,17 @@
   <div class="more-sheet" id="more-sheet" hidden>
     <nav class="more-panel" aria-label="More pages">
       <p class="ms-h">Play</p>
-      <a href="#play" data-view="play"><span class="mi" aria-hidden="true">🎯</span><span>Daily Questions</span></a>
-      <a href="race.html"><span class="mi" aria-hidden="true">🏇</span><span>Producer Race</span></a>
-      <a href="blockx.html"><span class="mi" aria-hidden="true">🧱</span><span>Who Signs Block X</span></a>
-      <a href="bracket.html"><span class="mi" aria-hidden="true">🏆</span><span>Producer Bracket</span></a>
-      <a href="golf.html"><span class="mi" aria-hidden="true">⛳</span><span>Block Golf</span></a>
-      <a href="fantasy.html"><span class="mi" aria-hidden="true">📋</span><span>Fantasy Producers</span></a>
-      <a href="lastnode.html"><span class="mi" aria-hidden="true">🏁</span><span>Last Node Standing</span></a>
-      <a href="survivor.html"><span class="mi" aria-hidden="true">🛡️</span><span>Survivor</span></a>
-      <a href="vs.html"><span class="mi" aria-hidden="true">🆚</span><span>Knode Games VS</span></a>
-      <a href="overunder.html"><span class="mi" aria-hidden="true">↕️</span><span>More or Fewer</span></a>
-      <a href="combo.html"><span class="mi" aria-hidden="true">🎟️</span><span>Combo Card · Preview</span></a>
+      <a href="#play" data-view="play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span><span>Daily Questions</span></a>
+      <a href="race.html"><span class="mi gi acc-blue" aria-hidden="true">🏇</span><span>Producer Race</span></a>
+      <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span><span>Who Signs Block X</span></a>
+      <a href="bracket.html"><span class="mi gi acc-sun" aria-hidden="true">🏆</span><span>Producer Bracket</span></a>
+      <a href="golf.html"><span class="mi gi acc-hot" aria-hidden="true">⛳</span><span>Block Golf</span></a>
+      <a href="fantasy.html"><span class="mi gi acc-blue" aria-hidden="true">📋</span><span>Fantasy Producers</span></a>
+      <a href="lastnode.html"><span class="mi gi acc-violet" aria-hidden="true">🏁</span><span>Last Node Standing</span></a>
+      <a href="survivor.html"><span class="mi gi acc-blue" aria-hidden="true">🛡️</span><span>Survivor</span></a>
+      <a href="vs.html"><span class="mi gi acc-mint" aria-hidden="true">🆚</span><span>Knode Games VS</span></a>
+      <a href="overunder.html"><span class="mi gi acc-sun" aria-hidden="true">↕️</span><span>More or Fewer</span></a>
+      <a href="combo.html"><span class="mi gi acc-hot" aria-hidden="true">🎟️</span><span>Combo Card · Preview</span></a>
       <a href="#results" data-view="results"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"></path><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"></path></svg><span>Results</span></a>
       <a href="#how" data-view="how"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"></path><path d="M9 9h6M9 13h6"></path></svg><span>Rules</span></a>
       <p class="ms-h">Tools</p>
@@ -559,6 +574,7 @@
   <script src="nav.js"></script>
   <script src="stake-panel.js"></script>
   <script src="weeks.js"></script>
+  <script src="send-queue.js"></script>
   <script src="app.js"></script>
   <script src="board.js"></script>
   <script src="leaders.js"></script>
@@ -568,6 +584,7 @@
   <script src="stats.js"></script>
   <script src="vault-card.js"></script>
   <script src="start-sheet.js"></script>
+  <script src="quick-call.js"></script>
   <script src="vendor/posthog-1.438.13.js" defer></script>
   <script src="analytics.js" defer></script>
 </body>

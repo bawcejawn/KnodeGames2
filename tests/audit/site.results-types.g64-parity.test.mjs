@@ -41,6 +41,9 @@ async function run({ now, files }) {
   win.window = win;
   vm.runInContext(read("web/results.js"), ctx);
   for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5));
+  // Speed (M-906): the page opens on the 6-hour races; the other lengths' files load when their tab is opened. Tap "All".
+  const allTab = (function find(e) { if (!e || !e.kids) return null; if (e.tag === "button" && e._text === "All") return e; for (const k of e.kids) { const f = find(k); if (f) return f; } return null; })(gPart);
+  if (allTab && allTab.listeners.click) { allTab.listeners.click(); for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5)); }
   return gPart.textContent;
 }
 const RR = await import(`${process.env.APP ? process.env.APP : "."}/bot/race-ruler.ts`.replace(/^(?!\/)/, process.cwd() + "/"));

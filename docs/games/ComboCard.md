@@ -4,7 +4,7 @@
 > **Legend:** ✅ verified · 💬 from a chat · 👤 owner · ❓ unknown
 
 ## Purpose
-A staked "parlay" game: combine several predictions from the Producer Race and Block X into one card. Every leg must hit, so longer cards are riskier but worth far more. It is the most advanced game and needs its own upgrade of the Picks contract (the CARD type).
+A points game: combine several picks from the Producer Race and Block X into one card. A card scores only if every pick on it is right; longer cards score more points. It is the most advanced game and needs its own upgrade of the Picks contract (the CARD type).
 
 ## Gameplay
 - **Legs:** Win, Show and Top half on 6-hour Producer Race races, plus Block X legs. Up to 3 legs per race (one of each kind); one leg per producer per card, Block X included. 💬

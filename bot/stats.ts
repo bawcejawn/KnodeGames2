@@ -56,7 +56,16 @@ export type Inputs = {
   raceBoard: any;                                          // race-data board.json
   blockxBoard: any;                                        // games-data blockx/board.json
   recentBlocks: any;                                       // blocks-data recent-blocks.json
+  boards?: Record<string, any>;                            // games-data <slug>/board.json of the other games (byGame)
 };
+/** The other games whose board.json is on games-data (M-894 / M-890: players per game for Hub). */
+export const BOARD_GAMES = ["bracket", "combo", "fantasy", "golf", "lastnode", "overunder", "survivor", "vs"] as const;
+/** Wallets on a board's week / last week section (by the week's start, never a stale week). */
+export function boardCounts(board: any, start: number): { week: number; lastWeek: number } {
+  const { week, last } = boardWeeks(board, start);
+  const n = (rows: any[]) => new Set(rows.map((r) => r?.a).filter((a) => typeof a === "string" && ADDR.test(a))).size;
+  return { week: n(week), lastWeek: n(last) };
+}
 /** Characters a game name may not contain: < >, control characters, and invisible or direction-changing ones (Repo
  *  Lens C9-5). The same rule is in stats.js and the publish job. */
 export const BAD_NAME = /[<>\u0000-\u001f\u007f-\u009f\u00a0\u00ad\u034f\u115f\u1160\u180e\u3000\ufff9-\ufffb\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\u3164]/;
@@ -150,6 +159,14 @@ export function buildStats(x: Inputs) {
     blocks: { vault24h: blocksBy(fresh(x.recentBlocks, now), VAULT, 24) },
     today: { open: openIds.size, closes, answers: todayAnswers },
     top: { questions: top3(questionPoints(qLast, x.outcomes)), race: top3(pts(raceLast)), blockx: top3(pts(bxLast)) },
+    // Players per game (M-894, for Hub): wallets on each game's own board this week / last week. A board's section counts
+    // only when its week is this one (or last); a missing board counts 0. Lower bounds when a board lists only its top rows.
+    byGame: {
+      questions: { week: new Set(qWeek.map((r) => r.address)).size, lastWeek: new Set(qLast.map((r) => r.address)).size },
+      race: boardCounts(x.raceBoard, week.start),
+      blockx: boardCounts(x.blockxBoard, week.start),
+      ...Object.fromEntries(BOARD_GAMES.map((g) => [g, boardCounts(x.boards?.[g], week.start)])),
+    },
   };
 }
 
@@ -172,6 +189,9 @@ export function checkStats(s: any): string | null {
     if (!Array.isArray(l) || l.length > 5) return "top " + k;
     for (const r of l) if (!ADDR.test(r.a) || !int(r.pts) || !int(r.place) || r.place < 1 || r.place > 3) return "top " + k;
   }
+  const bg = s.byGame, slugs = ["questions", "race", "blockx", ...BOARD_GAMES];
+  if (!bg || typeof bg !== "object" || Object.keys(bg).join() !== slugs.join()) return "byGame";
+  for (const k of slugs) if (!bg[k] || Object.keys(bg[k]).join() !== "week,lastWeek" || !int(bg[k].week) || !int(bg[k].lastWeek)) return "byGame " + k;
   if (JSON.stringify(s).length > MAX_BYTES) return "size";
   return null;
 }
@@ -275,6 +295,7 @@ export async function gather(now: number, v: Reader, dataDir: string, openQs = o
   return {
     now, week, totalStake: BigInt(st.totals?.total_stake || 0), ...poolFigures(st), games, qWeek, qLastWeek, qAll, outcomes, open: openQs,
     raceBoard: readJson(path.join(dataDir, "board.json")), blockxBoard: readJson(path.join(dataDir, "blockx-board.json")), recentBlocks: readJson(path.join(dataDir, "recent-blocks.json")),
+    boards: Object.fromEntries(BOARD_GAMES.map((g) => [g, readJson(path.join(dataDir, `${g}-board.json`))])),
   };
 }
 

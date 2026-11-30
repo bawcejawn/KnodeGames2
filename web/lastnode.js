@@ -28,6 +28,29 @@ import * as SP from "./js/lib/send-picks.js";
   const MAINNET_CHAIN_ID = "EiBZK_GGVP0H_fXVAM3j6EAuz3-B-l3ejxRSewi7qIBfSA==";
   const RACE_DATA = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/";
   let DATA = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/lastnode/";
+  // The owner's free-prize switches (bot/free-prizes.ts, the prize-settings branch; the same file the Games page reads).
+  // M-892 / D-957: the page says plainly whether this week's free play pays the 2 + 1 VHP prize (a guest can win it).
+  // data-source.js serves it from the data mirror (data.knodegames.com) and falls back to GitHub; both are in the CSP.
+  const PRIZE_URL = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/prize-settings/free-prizes.json";
+  let prizeRows = null;   // game 13's switch history, [{ from, on }], or null until read
+  async function loadPrize() {
+    try { const j = await fetchJson(PRIZE_URL); const g = j && j.v === 1 && j.games && j.games["13"]; prizeRows = Array.isArray(g) ? g : []; } catch { /* keep the last answer */ }
+  }
+  /** Is game 13's free prize on in vault week `wk`? true / false, or null when the page can't tell yet. */
+  function freePrizeOn(wk) {
+    if (!Array.isArray(prizeRows) || !Number.isInteger(wk)) return null;
+    let on = false;
+    for (const r of prizeRows) if (r && Number.isInteger(r.from) && r.from <= wk && typeof r.on === "boolean") on = r.on;
+    return on;
+  }
+  /** The vault week of the published board (board.json's `week` is the weekly board { week, start, rows }; R3-53 bug B). */
+  function boardWeek(b) { const w = b && b.week && b.week.week; return Number.isInteger(w) ? w : null; }
+  function prizeLine(wk) {
+    const on = freePrizeOn(wk);
+    return on === true ? "Free play: the two best free players this week win 2 VHP and 1 VHP. Guests can win too."
+      : on === false ? "Free play: your points count on the Free play board. This week it pays no VHP prize."
+      : "";
+  }
   const EXPLORER = "https://koinosscan.com/address/";
   const NAMES = { "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "KnodeGames pool", "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR": "KnodeGames Swap" };
   const ROOT = new URL("../", location.href);
@@ -116,7 +139,7 @@ import * as SP from "./js/lib/send-picks.js";
     }
     return { hours, partial: null };
   }
-  function result(df) { return RULER ? L.rulerCutsFrom(df.field, df.hours || []) : L.cutsFrom(df.field, (df.hours || []).map((h) => ({ blocks: h.blocks, hh: h.hh }))); }
+  function result(df) { return RULER ? L.rulerCutsFrom(df.field, df.hours || [], df.week) : L.cutsFrom(df.field, (df.hours || []).map((h) => ({ blocks: h.blocks, hh: h.hh }))); }
   /** The ruler's view of an event: the recorded cuts (final once each hour's card is in) and, for the hour running now,
    *  an ESTIMATE of each standing node's luck from the blocks so far (its blocks ÷ its share of the field's blocks, by
    *  the field card's VHP). The ruler's own card for the hour decides; the page never cuts anyone itself. */
@@ -305,26 +328,30 @@ import * as SP from "./js/lib/send-picks.js";
    *  knocked-out ones with why (luck, void, no entry), the clock to the next cut. */
   /** The status line while an hour's ruler card is due (Last Node chat, 15 Nov 2026). The card usually lands within minutes;
    *  past 30 minutes the page says plainly that the ruler is late, and what the 48-hour fallback does (owner, 14 Nov). */
-  const RULER_LATE = 30 * 60000, RULER_GRACE = 48 * 3600000;
+  // M-805 / D-921 (25 Nov): the ruler's data for an hour usually lands 1 to 2.5 hours after the hour, by design. So the
+  // page says "waiting" for 3 hours, "late" after that, and mentions the 48-hour cancel rule only after 24 hours.
+  const RULER_LATE = 3 * 3600000, RULER_CANCEL_NOTE = 24 * 3600000, RULER_GRACE = 48 * 3600000;
   // Live check, 24 Nov (M-570): when the recorder itself hasn't run (board.json's `updated` is old), the hour isn't late
   // on the ruler: say that the page's results are behind, not that the ruler is late or that the event may be cancelled.
   const DATA_STALE = 45 * 60000;
   const agoText = (ms) => (ms < 90 * 60000 ? `${Math.round(ms / 60000)} minutes` : `about ${Math.round(ms / 3600000)} hours`);
   function lateNote(late, stale) {
     if (stale >= DATA_STALE) return ` · this page's results were last updated ${agoText(stale)} ago (normally every 20 minutes). Nothing is lost: the next update catches up.`;
-    if (!(late >= RULER_LATE)) return " · waiting for the hour's ruler card (it decides the cut)";
+    if (!(late >= RULER_LATE)) return " · waiting for the ruler's data for this hour (usually 1 to 2.5 hours). The cut waits for it.";
     const left = Math.max(0, RULER_GRACE - late) / 3600000;
     const ago = agoText(late);
-    return ` · the VHP ruler is running late (this hour's card is ${ago} overdue). The cut waits for it: nothing is decided without it.` +
-      (left > 0 ? ` If it's still missing in about ${Math.max(1, Math.round(left))} hours, today's event is cancelled and no one scores.` : " Today's event is being cancelled: no one scores.");
+    return ` · the ruler's data for this hour is late (${ago} since the hour ended). The cut waits for it: nothing is decided without it.` +
+      (late < RULER_CANCEL_NOTE ? "" : left > 0 ? ` If it's still missing in about ${Math.max(1, Math.round(left))} hours, today's race is called off and no one scores.` : " Today's race is being called off: no one scores.");
   }
   function renderRuler(now, ev, df, track, tag) {
     const V = rulerView(df, now), res = V.res, n = df.field.nodes.length;
     const nextCut = res.done ? null : df.start + (V.hour + 1) * H;
     tag(res.done ? "Finished" : now < ev.start ? "Picks open" : "Live", res.done ? "done" : now < ev.start ? "wait" : "live");
     $("ev-clockbox").className = `ln-clock${res.done ? " done" : now >= ev.start && nextCut - now < 60000 ? " hot" : ""}`;
-    $("ev-clock").textContent = res.done ? (res.winner ? nameOf(res.winner) : "No winner") : timer((now < ev.start ? ev.start : nextCut) - now);
-    $("ev-clock-label").textContent = res.done ? "Last Node Standing" : now < ev.start ? "until the drop" : `until hour ${V.hour + 1}'s cut`;
+    // M-892: past the hour's end the clock no longer sits at 0:00 (it looked stuck): it says the cut is waiting for the hour's data.
+    const waiting = !res.done && now >= ev.start && now >= nextCut;
+    $("ev-clock").textContent = res.done ? (res.winner ? nameOf(res.winner) : "No winner") : waiting ? "Next cut soon" : timer((now < ev.start ? ev.start : nextCut) - now);
+    $("ev-clock-label").textContent = res.done ? "Last Node Standing" : now < ev.start ? "until the race starts" : waiting ? `hour ${V.hour + 1} has ended; its cut comes when the hour's data is in` : `until hour ${V.hour + 1}'s cut`;
     $("ev-sub").textContent = res.done ? `${res.cuts.length} nodes out over ${V.hour} hours, ${clock(ev.start)} to ${clock(df.start + V.hour * H)}.`
       : now < ev.start ? `${n} nodes. Picks close at ${clock(cutoff(ev.round))}, first cut at ${clock(ev.start + H)}.`
       : `${V.standing.length} of ${n} still standing${now >= nextCut ? lateNote(now - nextCut, board && board.updated ? now - Date.parse(board.updated) : 0) : V.live ? " · luck this hour is an estimate until the hour's card is in" : ""}`;
@@ -391,8 +418,10 @@ import * as SP from "./js/lib/send-picks.js";
     const res = RULER ? result(df) : L.cutsFrom(df.field, liveHours(df, now).hours);
     if (res.done) return;
     const nextCut = df.start + ((RULER ? (df.hours || []).length : res.cuts.length) + 1) * H;
-    $("ev-clock").textContent = timer((now < ev.start ? ev.start : nextCut) - now);
-    $("ev-clockbox").className = `ln-clock${now >= ev.start && nextCut - now < 60000 ? " hot" : ""}`;
+    // Repo Lens 3 R3-53 bug A: tick runs every second, so it must keep "Next cut soon" too (it overwrote it with 0:00).
+    const waiting = now >= ev.start && now >= nextCut;
+    $("ev-clock").textContent = waiting ? "Next cut soon" : timer((now < ev.start ? ev.start : nextCut) - now);
+    $("ev-clockbox").className = `ln-clock${now >= ev.start && !waiting && nextCut - now < 60000 ? " hot" : ""}`;
     // Audit LN-17: while the blocks are late after a cut, redraw at most every 15 seconds (not every second), so taps
     // on the cards aren't lost to a redraw.
     if ((now >= ev.start && $("ev-tag").textContent !== "Live") || (now >= nextCut + 2 * 60000 && now - lastStale >= 15000)) { lastStale = now; render(); }
@@ -468,13 +497,16 @@ import * as SP from "./js/lib/send-picks.js";
   }
   function renderMe(ev, df, res, st) {
     const box = $("me"), now = nowT(), who = me(), parts = [];
-    $("me-who").textContent = !picksContract ? "" : who ? `as ${nameOf(who)}${W.kind === "guest" ? " (guest: can play, can't win; this is a staked game)" : ""}` : "";
+    $("me-who").textContent = !picksContract ? "" : who ? `as ${nameOf(who)}${W.kind === "guest" ? " (playing free as a guest)" : ""}` : "";
     if (!picksContract) { box.replaceChildren(); return; }
     const nx = nextEntry(now), nf = days.get(nx.day);
     if (!who) {
-      box.replaceChildren(el("p", { class: "ln-cta", text: `Pick a node for the ${clock(nx.start)} drop` }),
-        el("p", { class: "note", style: "margin:0", text: TESTNET ? "Play free gives you a Test wallet with test KOIN in one tap." : "Connect a wallet to pick (Kondor, KOIN Vault or a guest wallet)." }),
-        ...(TESTNET ? [el("button", { class: "ln-go", type: "button", onclick: () => walletButton() }, "Play free")] : []));
+      const pl = TESTNET ? "" : prizeLine(boardWeek(board));
+      box.replaceChildren(el("p", { class: "ln-cta", text: `Pick a node for the ${clock(nx.start)} race` }),
+        el("p", { class: "note", style: "margin:0", text: TESTNET ? "Play free gives you a Test wallet with test KOIN in one tap."
+          : "A node is one of the computers that run the Koinos network. Pick the one you think lasts longest. It's free: no crypto needed. Tap the button, then \"Play as a guest\"." }),
+        ...(pl ? [el("p", { class: "note", style: "margin:0", text: pl })] : []),
+        el("button", { class: "ln-go ln-go-big", type: "button", onclick: () => (TESTNET || !W || typeof W.connect !== "function" ? walletButton() : W.connect()) }, "Play free: pick a node"));
       return;
     }
     // Fix-check LNF-25: between the lock and the start, your locked pick for the race about to start.
@@ -512,6 +544,7 @@ import * as SP from "./js/lib/send-picks.js";
         backup ? el("button", { class: "btn ghost", type: "button", onclick: () => { drafts.set(kB, null); render(); } }, "No backup") : null,
         go));
     }
+    if (W.kind === "guest" && !TESTNET) { const pl = prizeLine(boardWeek(board)); if (pl) parts.push(el("p", { class: "note", style: "margin:0", text: pl })); }
     box.replaceChildren(...parts);
   }
 
@@ -735,7 +768,7 @@ import * as SP from "./js/lib/send-picks.js";
     unranked: TESTNET ? "On the testnet, wallets holding at least 1 test KOIN are ranked. Nothing here is paid." : "The Staked board is for wallets with at least 1 VHP staked in Last Node Standing that week. Everyone else plays on Free play.",
     // Free play (owner, 3 Nov; D-081): its own board. Its 2 + 1 VHP prize is switched OFF (prize-settings, game 13, from
     // week 3; owner 10 Nov: a new game ships with the free prize off). The owner turns it on with `npm run prizes -- on 13`.
-    free: TESTNET ? null : { show: 6, prize: "The Free play board pays no VHP prize for now. Players staked in Last Node Standing share its weekly bucket." },
+    free: TESTNET ? null : { show: 6, prize: "When the free prize is on, the top two each week win 2 VHP and 1 VHP; the play area says if it's on this week. Players staked in Last Node Standing share its weekly bucket." },
     // Medals: last week's free winners as the recorder settled them (board.json lastWeek.prizes; ties share).
     freeWinners: (part) => new Map((part && Array.isArray(part.prizes) ? part.prizes : []).filter((x) => x && isAddr(x.player) && (x.place === 1 || x.place === 2)).map((x) => [x.player, x.place])),
   }) : null;
@@ -779,7 +812,7 @@ import * as SP from "./js/lib/send-picks.js";
   (async () => {
     const picksReady = setupPicks().catch((e) => { if (TESTNET) say(String((e && e.message) || e)); });
     if (TESTNET) await picksReady;      // the test page's data folder comes from its testnet settings
-    await loadAll(); render(); renderBoard();
+    await Promise.all([loadAll(), TESTNET ? null : loadPrize()]); render(); renderBoard();
     await loadBlocks(); render();
     await picksReady; await loadMine(); render();
     setInterval(() => { if (!document.hidden) loadBlocks().then(render); }, 30000);
