@@ -45,7 +45,7 @@ function world({ kind = "kondor", sign } = {}) {
   const ctx = {
     W: { kind, address: PLAYER, provider: { wait: async () => {} }, session: { sessionId: "s", secret: "x", expiresAt: Date.now() + 1e6 } },
     lib: { Transaction }, window: { kondor: { getSigner: () => signer } }, JSON, Date, Number,
-    creds: () => ({ sessionId: "s", secret: "x" }), dropVault: () => {}, h: () => ({}), open: () => ({}), close: () => {}, sleep: async () => {},
+    creds: () => ({ sessionId: "s", secret: "x" }), dropVault: () => {}, h: () => ({}), open: () => ({}), close: () => {}, sleep: async () => {}, progress: () => {},
     vaultApi: async (path, { body } = {}) => { if (path === "request") { log.vaultBodies.push(body); throw Object.assign(new Error("stop here"), { status: 500 }); } return {}; },
   };
   vm.createContext(ctx);
