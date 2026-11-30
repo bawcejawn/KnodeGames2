@@ -238,7 +238,7 @@
   }
 
   // ── the stage (the next target) and the open targets ──
-  const multText = (m) => (m == null ? "×?" : `×${fmt(m, 2)}`);
+  const multText = (m) => (m == null ? "points soon" : `${fmt(m, 2)} points`);   // D-957 (owner): plain points words, never a "×" sign
   const shareText = (x) => `${fmt(x * 100, x < 0.01 ? 2 : 0)}%`;
   /** Seconds until a height, from the head and ~3 s a block, counting down between heads. */
   const secsTo = (h) => Math.max(0, Math.round(((h - head.height) * X.BLOCK_MS - (Date.now() - head.seenAt)) / 1000));
@@ -280,7 +280,7 @@
     renderYou();
     const whoLine = $("picks-who");
     whoLine.replaceChildren();
-    if (!card && ps.length) whoLine.append("Showing the producers signing right now. Multipliers appear with the first handicap card (the recorder takes one within the hour).");
+    if (!card && ps.length) whoLine.append("Showing the producers signing right now. Points appear with the first handicap card (the recorder takes one within the hour).");
     if (!card && !TESTNET && picksContract && rounds.length) whoLine.append("Picks open when the next handicap card is published (within the hour).");
     // Late-card rule: the producers come from a card more than 2 hours old (the race recorder is late).
     if (card && !TESTNET && Date.now() - card.at > X.CARD_LATE_MS) whoLine.append(el("span", { class: "bx-late", text: `Producers from the last handicap card (${dayTime(card.at)}); the next card is late. ` }));
@@ -334,7 +334,7 @@
     // D-743: a change is never in a batch, so only a first pick can be added to "Send my picks".
     const add = batchOn() && !mineP ? el("button", { class: "btn ghost", type: "button", onclick: () => { queue.set(r, a); closeModal(); renderQueue(); } }, "Add to my picks") : null;
     pickModal("info", `${nameOf(a)} for block ${fmt(h)}?`, [
-      el("p", {}, "About ", el("b", { text: dayTime(about(h)) }), ` · scores ${multText(mult)} if right`),
+      el("p", {}, "About ", el("b", { text: dayTime(about(h)) }), ` · ${multText(mult)} if right`),
       ...(mineP ? [`Your pick now: ${nameOf(mineP)}. You can change it ${changesWord()}, with your own Mana, until it locks.`] : []),
     ], add ? [pick, add, other] : [pick, other]);
     // The ✕ in the corner, as well as a tap outside, closes it to choose another.
@@ -574,7 +574,7 @@
       : W.kind === "guest" ? "Free: the Knode Mana sponsor pays the Mana."
       : W.kind === "vault" ? "KOIN Vault chooses who pays the Mana for this pick."
       : "Free when the Knode Mana sponsor can pay; if it can't, your wallet asks to use your own Mana.";
-    pickModal("busy", W.kind === "guest" || W.kind === "test" ? "Sending your pick…" : `Confirm in ${wallet}`, [what, `Scores ×${fmt(mult, 2)} if right.`, change ? "A change: your own Mana pays. Approve it in your wallet." : mana]);
+    pickModal("busy", W.kind === "guest" || W.kind === "test" ? "Sending your pick…" : `Confirm in ${wallet}`, [what, `${fmt(mult, 2)} points if right.`, change ? "A change: your own Mana pays. Approve it in your wallet." : mana]);
     try {
       const { operation } = await picksContract.functions.pick({ player: who, game: G.GAME_ID, round: String(r), producers: [producer], number: "0" }, { onlyOperation: true });
       const id = await W.send(`${change ? "change your pick to" : "pick"} ${nameOf(producer)} for block ${fmt(h)}`, [operation], change ? { noSponsor: true } : {});
@@ -666,16 +666,16 @@
     $("ruler-box").hidden = false;
     const mon = new Date(M.weekStart(from)).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
     $("ruler-when").textContent = curMode === "on"
-      ? `Who Signs Block X is scored by the VHP ruler from ${mon} (00:00 UTC). It replaces the ×5 cap.`
+      ? `Who Signs Block X is scored by the VHP ruler from ${mon} (00:00 UTC). It replaces the old 5-point limit.`
       : `Who Signs Block X switches to the VHP ruler on ${mon} (00:00 UTC). This week the ruler runs beside the game as a trial: its scores below count for nothing.`;
-    if (curMode === "on") for (const e of document.querySelectorAll('[data-bx="capx"]')) e.textContent = "×120";
+    if (curMode === "on") for (const e of document.querySelectorAll('[data-bx="capx"]')) e.textContent = "120 points";
     // Repo Lens #G-35 G35-4: in an ON week a pick's points are the ruler's (the W file keeps the old-rule points).
     rulerOn = new Map();
     for (const j of files) if (modeAt(j.week, j.mode) === "on" && j.mode === "on") for (const e of j.targets) rulerOn.set(e.height, e);
     renderResults(); renderMults();
     const rows = files.flatMap((j) => j.targets.map((e) => ({ ...e, shadow: j.shadow }))).sort((a, b) => b.height - a.height).slice(0, 8);
     $("ruler-list").replaceChildren(...rows.map((e) => {
-      const what = e.void ? "void: no pick on it counts" : isFallback(e) ? "the ruler's data was late: scored the old way" : e.card ? `${nameOf(e.signer)} signed: a right pick scores ×${(e.points / 100).toFixed(2)}` : "the ruler's score comes in once the block's data is in";
+      const what = e.void ? "void: no pick on it counts" : isFallback(e) ? "the ruler's data was late: scored the old way" : e.card ? `${nameOf(e.signer)} signed: a right pick scores ${(e.points / 100).toFixed(2)} points` : "the ruler's score comes in once the block's data is in";
       return el("div", { class: "bx-row" }, el("b", { text: `Block ${fmt(e.height)}` }), el("span", { text: ` ${what}${e.shadow ? " (trial)" : ""}` }));
     }));
   }
@@ -787,7 +787,7 @@
   function renderMults() {
     const ps = producers();
     $("mult-sub").textContent = rulerOn.size
-      ? "This week the VHP ruler scores every target: each target's multiplier is in \"Measured by the VHP ruler\" below (capped at ×120). The table shows the old handicap card, for reference only."
+      ? "This week the VHP ruler scores every target: each target's points are in \"Measured by the VHP ruler\" below (at most 120 points). The table shows the old handicap card, for reference only."
       : card
       ? `Share of blocks each producer should sign, from the handicap card of ${dayTime(card.at || cardAt)}, and what a right pick on it scores now. Each target is scored with the card taken at or before its lock.`
       : `Waiting for the ${NET.cards === "self" ? "recorder's first handicap card (it takes one within the hour)" : "race recorder's card"}.`;
