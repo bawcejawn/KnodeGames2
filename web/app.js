@@ -842,17 +842,20 @@
     return new lib.Contract({ id: S.dep.contract, abi: S.abi, provider: S.provider });
   }
 
-  // M-891: one send at a time (web/send-queue.js). Answers tapped quickly wait in line instead of being built with the
-  // same nonce, and a send refused for its nonce is tried once more with a fresh one. S.sending[key] is what the
-  // question card shows while it goes: "waiting", "sending", "retrying" or "done".
+  // One send at a time and one retry on a nonce refusal now live in KWallet.send for every page (D-1009, #224), so the
+  // Questions page's own line (web/send-queue.js, M-891) is gone. KWallet calls opts.onState(phase) for each step of a
+  // send; S.sending[key] is what the question card shows: "waiting", "sending", "retrying" or "done".
   S.sending = {};
-  const SQ = window.KGSendQueue || null;
-  const sendQ = SQ ? SQ.create({ onState: (key, state) => {
-    if (key === undefined || key === null) return;
-    if (state === "failed") delete S.sending[key]; else S.sending[key] = state;
-    if (state === "done") setTimeout(() => { if (S.sending[key] === "done") { delete S.sending[key]; renderPlay(); } }, 8000);
-    renderPlay();
-  } }) : null;
+  const PHASE = { waiting: "waiting", signing: "sending", sent: "sending", retrying: "retrying", done: "done" };
+  function cardState(key, label) {
+    return (phase) => {
+      if (key === undefined || key === null) return;
+      if (phase === "retrying" && window.KWallet && window.KWallet.kind === "kondor") toast(`The network was still saving your last answer. Confirm “${label}” again in ${window.KWallet.label()}…`, 20000);
+      if (!PHASE[phase]) delete S.sending[key]; else S.sending[key] = PHASE[phase];
+      if (phase === "done") setTimeout(() => { if (S.sending[key] === "done") { delete S.sending[key]; renderPlay(); } }, 8000);
+      renderPlay();
+    };
+  }
   const SEND_STATE = { waiting: "Waiting for your last answer to finish…", sending: "Sending…", retrying: "The network was still saving your last answer. Trying again…", done: "Done ✓" };
   const sendingNow = (key) => key !== undefined && key !== null && ["waiting", "sending", "retrying"].includes(S.sending[key]);
 
@@ -867,12 +870,8 @@
         ? " This one must use your own Mana: the page can't check who KOIN Vault charges, so in KOIN Vault make sure your wallet pays (not the game)."
         : " This one uses your own Mana: leave Kondor's free Mana option off.";
       toast(window.KWallet.kind === "guest" ? `Sending “${label}” from your guest wallet (free)…` : `Confirm “${label}” in ${window.KWallet.label()}…${ownMana}`, 20000);
-      const key = opts.key;   // (KWallet ignores it)
-      const go = (attempt) => {
-        if (attempt > 1 && window.KWallet.kind !== "guest") toast(`The network was still saving your last answer. Confirm “${label}” again in ${window.KWallet.label()}…`, 20000);
-        return window.KWallet.send(label, ops, opts);
-      };
-      const id = sendQ ? await sendQ.run(key, go) : await go(1);
+      if (opts.key !== undefined) opts = { ...opts, onState: cardState(opts.key, label) };   // the question card follows the send
+      const id = await window.KWallet.send(label, ops, opts);
       toast(id ? `Done: ${label}` : `Sent: ${label}. It may take a minute to show; the page refreshes by itself.`, 8000);
       await loadLive().catch(() => {});
       renderAll();
@@ -886,8 +885,9 @@
   const opOf = async (contract, fn, args) => (await contract.functions[fn](args, { onlyOperation: true })).operation;
 
   function friendlyError(msg) {
-    const plain = typeof window !== "undefined" && window.KGSendQueue ? window.KGSendQueue.plainError(msg) : null;   // (friendlyError also runs alone in a test, with no window)
-    if (plain) return plain;
+    // Plain words for a send that couldn't go (the wallet already says the second nonce refusal plainly).
+    if (/\bnonce\b/i.test(msg)) return "your last answer was still being saved, so this one didn't go through. Wait a few seconds and tap it again.";
+    if (/failed to fetch|networkerror|network request failed|load failed|timed? ?out|ECONN|ENOTFOUND/i.test(msg)) return "the network didn't answer just now. Check your connection and tap it again.";
     const m = msg.match(/"([^"]{6,140})"/);
     const text = m ? m[1] : msg;
     // KOIN Vault's own refusal says what it needs and why (it is KOIN Vault's text, not ours): show it, never our guess about
