@@ -298,7 +298,7 @@ import * as SP from "./js/lib/send-picks.js";
       return el("div", { class: cls },
         badge(nd.a),
         el("div", { class: "ln-who" }, el("b", {}, (won ? "👑 " : "") + nameOf(nd.a), isMine ? el("span", { class: "ln-you", text: "you" }) : null),
-          el("small", { text: gone ? "knocked out" : won ? "Last Node Standing" : danger ? "out if the cut were now" : `×${fmt(nd.h, 2)} a block` })),
+          el("small", { text: gone ? "knocked out" : won ? "Last Node Standing" : danger ? "out if the cut were now" : `${fmt(nd.h, 2)} steps a block` })),
         run,
         el("div", { class: "ln-num", text: steps(t.steps) }, el("em", { text: `${fmt(t.blocks)} blocks` })));
     }));
@@ -479,7 +479,7 @@ import * as SP from "./js/lib/send-picks.js";
       const b = el("button", { type: "button", class: "ln-card", style: `--node:${colorOf(a)}`, "aria-pressed": String(a === want),
         onclick: () => { if (round != null) drafts.set(round, a); render(); } },
         badge(a, "sm"), el("b", { text: NAMES[a] || `${a.slice(0, 4)}…${a.slice(-3)}` }),
-        el("small", {}, el("span", { text: info ? (RULER ? `${fmt(Number(BigInt(info.own) / 100000000n), 0)} VHP` : `×${fmt(info.h, 2)}`) : "" }), el("span", { text: Number.isFinite(r) ? `${fmt(r * 100, 0)}% on par` : "" })),
+        el("small", {}, el("span", { text: info ? (RULER ? `${fmt(Number(BigInt(info.own) / 100000000n), 0)} VHP` : `${fmt(info.h, 2)} steps a block`) : "" }), el("span", { text: Number.isFinite(r) ? `${fmt(r * 100, 0)}% on par` : "" })),
         el("span", { class: "ln-rel", "aria-hidden": "true" }, el("i", { style: `width:${Number.isFinite(r) ? Math.min(100, Math.round(r * 100)) : 0}%` })));
       if (sending) b.disabled = true;
       return b;

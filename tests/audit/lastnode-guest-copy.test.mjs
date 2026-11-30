@@ -88,3 +88,10 @@ test("live check 30 Nov: names wrap at every width (720 px was 766 px wide); clo
   assert.ok((js.match(/setClock\(/g) || []).length >= 6, "setClock is defined and used");
   assert.match(js, /b\.classList\.toggle\("ln-clock-word", !\/\^\[0-9\]\/\.test\(String\(text\)\)\)/);
 });
+
+test("DoD-4 (RL3, 30 Nov): no × sign in the lane words, the title red passes 4.5:1, the free-play note is not dated", () => {
+  assert.doesNotMatch(js, /`×\$\{fmt\(nd\.h, 2\)\} a block`|`×\$\{fmt\(info\.h, 2\)\}`/);
+  assert.match(js, /`\$\{fmt\(nd\.h, 2\)\} steps a block`/);
+  assert.match(read("web/lastnode.css"), /--ln-accent: #CF2C44;/);
+  assert.doesNotMatch(html, /pays no VHP prize for now/);
+});

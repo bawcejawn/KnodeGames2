@@ -6,7 +6,7 @@ body.ln-arena {
      The ln-* names are kept so the rules below read the same; they now point at the site tokens. */
   --ln-night: var(--paper); --ln-panel: var(--surface); --ln-panel-2: var(--violet-soft); --ln-line: var(--line);
   --ln-text: var(--ink); --ln-muted: var(--muted); --ln-storm: var(--rose); --ln-gold: var(--sun); --ln-you: var(--violet);
-  --ln-gold-ink: #8A5A00; --ln-accent: #D62F47; --ln-tint: color-mix(in srgb, var(--ink) 6%, transparent);
+  --ln-gold-ink: #8A5A00; --ln-accent: #CF2C44; /* 4.74:1 on the light page (RL3 DoD-4, 30 Nov: #D62F47 was 4.46:1) */ --ln-tint: color-mix(in srgb, var(--ink) 6%, transparent);
   --ln-display: "Inter", system-ui, sans-serif;
   background: var(--paper);
   color: var(--ln-text);
