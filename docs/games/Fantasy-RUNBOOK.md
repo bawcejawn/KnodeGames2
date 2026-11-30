@@ -22,7 +22,7 @@ Plain steps for the owner. Times are ET. Nothing here sends a chain transaction;
 Two runs an hour apart must agree before a week is final. If runs are failing, see 1. If they are green but nothing moves, tell the Fantasy chat (it reads the run's notes).
 
 ## 4. The vault file is missing on Wednesday
-- At **Wed 7 PM** with no `fantasy/vault/W<n>.json`: nothing is lost. The vault bot rolls the week over (game 4's stake bucket stays in game 4 and joins its next earning week; stakes stay withdrawable). Tell Vault and the Fantasy chat.
+- At **Wed 7 PM** with no `fantasy/vault/W<n>.json`: nothing is lost. Week n pays no one; its rewards carry into Fantasy's week n+1, and stakes stay in and count for week n+1 (Vault's text). The vault bot does it. Tell Vault and the Fantasy chat.
 
 ## 5. The page shows no team sheet, prices or board
 1. Check `games-data/fantasy/` has `inputs/W<this week>.json` and `board.json`.
