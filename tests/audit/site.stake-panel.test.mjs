@@ -294,10 +294,10 @@ test("the status line says when a new stake starts counting, as a date", async (
 
 test("last week, in words: the pot shared by the VHP staked; a rolled-over or voided week says its pot moved on (D-768)", () => {
   const w = { closed: true, finalized: true, weight_set: true, weight: String(500n * UNIT), bucket: String(2n * UNIT) };
-  assert.equal(T.lastText(T.lastWeek(w)), "Last week's pot: 2 VHP; 500 VHP was staked");
-  assert.equal(T.lastText(T.lastWeek({ ...w, finalized: false })), "Last week's pot: 2 VHP (winners decided by Wednesday night)");
-  assert.equal(T.lastText(T.lastWeek({ ...w, rolled_over: true, bucket: String(3674n * UNIT / 100n), weight: "0" })), "No winners last week: its pot (36.74 VHP) rolled into this week");
-  assert.equal(T.lastText(T.lastWeek({ ...w, voided: true })), "No winners last week: its pot (2 VHP) rolled into this week");
+  assert.equal(T.lastText(T.lastWeek(w)), "Last week's rewards: 2 VHP; 500 VHP was staked");
+  assert.equal(T.lastText(T.lastWeek({ ...w, finalized: false })), "Last week's rewards: 2 VHP (winners decided by Wednesday night)");
+  assert.equal(T.lastText(T.lastWeek({ ...w, rolled_over: true, bucket: String(3674n * UNIT / 100n), weight: "0" })), "No winners last week: its rewards (36.74 VHP) carried into this week");
+  assert.equal(T.lastText(T.lastWeek({ ...w, voided: true })), "No winners last week: its rewards (2 VHP) carried into this week");
   assert.equal(T.lastWeek({ ...w, closed: false }), null);
   assert.equal(T.lastWeek({ ...w, weight: "0" }), null, "no stake counted: unknown");
   assert.equal(T.lastWeek(null), null);
@@ -330,7 +330,7 @@ test("Where to stake: every staked game side by side; each opens its card on the
   const items = e.root.all().filter((n) => n.tagName === "li").map((n) => n.textContent);
   assert.equal(items.length, 3, "only games that take stakes");
   assert.match(items[0], /Daily Questions.*Staked 900 VHP.*Yours 10 VHP.*Last week see its page/);
-  assert.match(items[1], /Producer Race.*Staked 250 VHP.*Yours 3 VHP.*Last week's pot: 1 VHP; 200 VHP was staked/);
+  assert.match(items[1], /Producer Race.*Staked 250 VHP.*Yours 3 VHP.*Last week's rewards: 1 VHP; 200 VHP was staked/);
   assert.match(items[0], /Manage →/, "staked there: Manage");
   assert.match(items[2], /Who Signs Block X(Stake|Manage) →/);
   const btns = e.root.all().filter((n) => n.tagName === "a" && /→$/.test(n.textContent)).map((n) => n.attrs.href);
