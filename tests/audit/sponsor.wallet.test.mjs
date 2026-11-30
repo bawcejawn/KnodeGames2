@@ -39,7 +39,7 @@ function world({ payer = "sponsor", sponsor = { address: SPONSOR, covers: [GAME,
   const ctx = {
     W: { kind: "kondor", address: PLAYER, provider, payer, sponsor },
     lib: { Transaction, utils }, window: { kondor: { getSigner: () => signer } }, JSON, Number, BigInt, Uint8Array, Promise, setTimeout,
-    withTimeout: (p) => p,
+    withTimeout: (p) => p, progress: () => {},
   };
   vm.createContext(ctx);
   vm.runInContext(wallet.slice(s0, s1) + "\nthis.sendKondor = sendKondor;", ctx);
@@ -170,7 +170,7 @@ function kondorTamper(tamper, chainId = "EiBZK_GGVP0H_fXVAM3j6EAuz3-B-l3ejxRSewi
     async send() { return {}; }
   }
   const ctx = { W: { kind: "kondor", address: PLAYER, provider: { wait: async () => {} }, payer: "self", chainId }, lib: { Transaction, utils }, window: { kondor: { getSigner: () => ({}) } },
-    JSON, Number, BigInt, Uint8Array, Promise, setTimeout, String, withTimeout: (p) => p };
+    JSON, Number, BigInt, Uint8Array, Promise, setTimeout, String, withTimeout: (p) => p, progress: () => {} };
   vm.createContext(ctx);
   vm.runInContext(wallet.slice(s0, s1) + "\nthis.sendKondorWith = sendKondorWith;", ctx);
   const op = { call_contract: { contract_id: GAME, entry_point: 1, args: "AA" } };

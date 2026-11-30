@@ -14,7 +14,7 @@ const wallet = fs.readFileSync(`${APP}/web/wallet.js`, "utf8");
 const app = fs.readFileSync(`${APP}/web/app.js`, "utf8");
 const PLAYER = "1PlayerXXXXXXXXXXXXXXXXXXXXXXXXXXX", CONTRACT = "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr";
 
-const s0 = wallet.indexOf("  async function send(label"), s1 = wallet.indexOf("  function init(");
+const s0 = wallet.indexOf("  function failText(e)"), s1 = wallet.indexOf("  function init(");
 assert.ok(s0 > 0 && s1 > s0, "send/sendKondor/sendVault in site/wallet.js");
 
 /** wallet.js send+sendKondor+sendVault in a vm. kondor.sign(tx) is what Kondor's signTransaction resolves to;
@@ -45,7 +45,7 @@ function world({ kind = "kondor", sign } = {}) {
   const ctx = {
     W: { kind, address: PLAYER, provider: { wait: async () => {} }, session: { sessionId: "s", secret: "x", expiresAt: Date.now() + 1e6 } },
     lib: { Transaction }, window: { kondor: { getSigner: () => signer } }, JSON, Date, Number,
-    creds: () => ({ sessionId: "s", secret: "x" }), dropVault: () => {}, h: () => ({}), open: () => ({}), close: () => {}, sleep: async () => {},
+    creds: () => ({ sessionId: "s", secret: "x" }), dropVault: () => {}, h: () => ({}), open: () => ({}), close: () => {}, sleep: async () => {}, progress: () => {},
     vaultApi: async (path, { body } = {}) => { if (path === "request") { log.vaultBodies.push(body); throw Object.assign(new Error("stop here"), { status: 500 }); } return {}; },
   };
   vm.createContext(ctx);
