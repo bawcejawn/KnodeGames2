@@ -129,14 +129,9 @@ test("rolling: each schedule file is made once inside its window (213–183 min 
   h = await run(rp, wd, at(6, 0, 13));
   assert.equal(h.error, undefined, h.error);
   assert.deepEqual(h.held, [], JSON.stringify(h.held));
-  // M-905: the owner hears about cancels: one error line counting and naming them (here every round without a schedule:
-  // 336 rounds, 3 scheduled; the first 12 ids are named)
-  const cancelLine = (h.result!.alerts.errors as string[]).filter((e) => /cancelled for everyone/.test(e));
-  assert.equal(cancelLine.length, 1, JSON.stringify(h.result!.alerts.errors));
-  assert.match(cancelLine[0], /^333 round\(s\) cancelled for everyone \(no schedule file was published by the cancel time, D-344\): r\d{5}, /);
-  // ... once: the next run reads them from the published copy and says nothing again
-  const again = await run(rp, wd, at(6, 1, 13));
-  assert.ok(!(again.result?.alerts.errors as string[] ?? []).some((e) => /cancelled for everyone/.test(e)), JSON.stringify(again.result?.alerts.errors));
+  // M-971: at the week's end the cancels are only a note (their emails went out at each cancel time, below)
+  // (this run only emails rounds whose cancel time fell in the last 30 minutes, i.e. next week's first ones, never N0 + 2)
+  assert.ok(!(h.result!.alerts.errors as string[]).some((e) => /cancelled for everyone/.test(e) && e.includes(rollingId(N0 + 2))), JSON.stringify(h.result!.alerts.errors));
   const wk = rp.read("W005.json");
   const st = new Map(wk.rounds.map((r: any) => [r[0], r[3]]));
   assert.equal(st.get(rollingId(N0)), "s");
@@ -344,4 +339,33 @@ test("LR-1: a rolling ruler week file with fewer cards than rounds decided from 
   assert.match(rollingWeekWhy(j, rcfg, sched), /1 rounds decided from a schedule file but only 0 ruler cards/);
   assert.equal(rollingWeekWhy({ ...j, cards: [[{ game: 4 }, "a".repeat(64)]] }, rcfg, sched), "", "one card for the one scheduled round; the cancelled round needs none");
   assert.equal(rollingWeekWhy(j, cfg, sched), "", "a non-ruler rolling game has no card count");
+});
+
+// M-971 (Repo Lens 1 and 5): the owner hears about a cancelled round once, AT its cancel time, with or without liveWeek.
+for (const liveWeek of [false, true]) test(`rolling: one cancel email per cancelled round, at its cancel time (runs every 30 minutes, liveWeek ${liveWeek})`, async () => {
+  const lc: KitGameCfg = { ...cfg, liveWeek };
+  const skip = new Set([N0, N0 + 3]);                                    // these two never get a schedule file
+  const g = { ...game, async scheduleFor(n: number, start: number, ctx: any) {
+    if (skip.has(n)) { const { NotYet } = await import("../recorder/types.ts"); throw new NotYet("not yet: the ruler's data reaches block 1"); }
+    return game.scheduleFor!(n, start, ctx);
+  } } as typeof game;
+  const wd = rworld(), rp = new Replay(g, lc);
+  const said = new Map<string, number[]>();
+  // every 30 minutes, at :07 and :37, from before N0's schedule window to past N0 + 3's cancel time
+  for (let t = C.scheduleFrom(N0) - 37 * MIN; t <= C.cancelAt(N0 + 3) + 3 * H; t += 30 * MIN) {
+    const h = await run(rp, wd, t);
+    assert.equal(h.error, undefined, h.error);
+    for (const e of (h.result?.alerts.errors as string[]) ?? []) {
+      const m = /cancelled for everyone: no schedule file by the cancel time \(D-344\): (.*)$/.exec(e);
+      if (m) for (const id of m[1].split(", ")) said.set(id, [...(said.get(id) ?? []), t]);
+    }
+  }
+  // (rounds before N0 had no run in their window at all: they are cancelled too, and emailed once each the same way)
+  for (const [id, ts] of said) assert.equal(ts.length, 1, `${id}: once ${JSON.stringify(ts)}`);
+  assert.deepEqual([...said.keys()].filter((id) => rollingNo(id)! >= N0).sort(), [rollingId(N0), rollingId(N0 + 3)], JSON.stringify([...said]));
+  for (const n of skip) {
+    const ts = said.get(rollingId(n))!;
+    assert.equal(ts.length, 1, `${rollingId(n)}: once`);
+    assert.ok(ts[0] + 5 * MIN >= C.cancelAt(n) && ts[0] + 5 * MIN < C.cancelAt(n) + 30 * MIN, `${rollingId(n)}: the first run at or after its cancel time`);
+  }
 });
