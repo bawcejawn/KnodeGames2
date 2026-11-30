@@ -53,7 +53,7 @@ A fun, fast race between Koinos block producers, in five race lengths (1-hour, 2
 ## Rewards
 - **Staked:** wallets with at least 1 VHP staked in the Producer Race **all week** (the vault counts each player's lowest stake in the week) share game 7's part of the vault's weekly reward: exactly the top 30% of staked players with a point, tied wallets sharing their level; a tie across the line lets in who reached the score first (D-152). A stake added during a week counts from the next week. ✅
 - **Free play:** 1st and 2nd of the week win 2 VHP and 1 VHP (D-062); each place goes to at most 10 wallets, by earlier score time, then address (D-159). Guests can win. Medals only on weekly boards. ✅
-- **Free-prize switch:** game 7 has no entry in `prize-settings/free-prizes.json`, so the vault's registration (`--free`) decides: **ON**. Week 5 (`vault/W5.json`, final Sun 29 Nov 8:42 PM ET) names a 1st and a 2nd. To turn it off from a week: `npm run prizes -- off 7` (dry run to Vault, then `--send --from <week>`), never within 30 minutes of Sun 7 PM ET; the page's prize lines change in the same week. ✅
+- **Free-prize switch: ON and paying (D-1019).** Game 7 has no entry in `prize-settings/free-prizes.json` (`npm run prizes -- list` shows "on (as registered)"), so the vault's registration (`--free`) decides. Only Golf's (game 6) is off. Week 5 (`vault/W5.json`, final Sun 29 Nov 8:42 PM ET) names a 1st and a 2nd. To turn it off from a week: `npm run prizes -- off 7` (dry run to Vault, then `--send --from <week>`), never within 30 minutes of Sun 7 PM ET; the page's prize lines change in the same week. ✅
 - **Results file:** `race-data:vault/W<week>.json` (game 7): `rows` = staked players with ≥ 1 point (255, 254 … per tied group), `first` / `second` = free winners. `PRIZES_FROM_WEEK` (unset or not a plain number = no prizes, fails closed). ✅
 
 ### A week that pays nothing (Vault, `claude/vault/VOID-WEEK-TEXT.md`)
@@ -73,7 +73,7 @@ A week pays nothing when it has no valid results by its deadline (Wednesday 7 PM
 ## Current status (30 Nov)
 - **Live.** Vault game 7 (staked + free prize) earning since week 3; paying since week 4 (`PRIZES_FROM_WEEK`). Race types live from week 5, points v3 from week 6. ✅
 - **Recorder:** `race.yml` hourly at :37 (two-node, publish guard in the same workflow); VHP samples `race-samples.yml` every 15 minutes. ✅
-- **Next:** move onto the kit (batch 3: shadow from Mon 21 Dec, switch Wed 6 Jan ~8 PM ET); then the Race contract upgrade (1 change on chain, refuse a sponsor-paid change), mid-Jan. The 24-hour handicap list is parked until after the kit switch (owner, 30 Nov). 👤
+- **Next:** move onto the kit (batch 3: shadow from Mon 21 Dec; Questions switches first, Wed 6 Jan ~8 PM ET, then Race, avoiding :37; Architecture sets Race's exact time); then the Race contract upgrade (1 change on chain, refuse a sponsor-paid change), mid-Jan. The 24-hour handicap list is parked until after the kit switch (owner, 30 Nov). 👤
 - *5 Nov status (history):* `game-add 7` sent 3 Nov, `game-apply 7` 5 Nov; the race types were built off and went live from vault week 5 (v2 contract `9993581b…`, `limit 0`).
 
 ## Runbook: "it failed, do this" (owner)
