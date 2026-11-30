@@ -1,20 +1,44 @@
 # Producer Race (game 7)
 
-> **Sources:** `claude/repo-history/CHAT_KNOWLEDGE.md` (Claude project, private) (Race "KG 02 · Hub + Race Show", Hub, Vault, Block X chats), `DECISIONS.md` (D-033 – D-035, D-062, D-063, D-078, D-107, D-125, D-129), the repo. **Last updated:** 5 Nov 2026; previous version `../archive/2026-11-04b/games/ProducerRace.md`.
+> **Sources:** `claude/repo-history/CHAT_KNOWLEDGE.md` (Claude project, private) (Race "KG 02 · Hub + Race Show", Hub, Vault, Block X chats), `DECISIONS.md` (D-033 – D-035, D-062, D-063, D-078, D-107, D-125, D-129), the repo. **Last updated:** 30 Nov 2026 (race lengths, points v3, the change rule, void weeks, runbook); earlier version 5 Nov 2026 (`../archive/2026-11-04b/games/ProducerRace.md`).
 > **Legend:** ✅ verified · 💬 from a chat · 👤 owner · ❓ unknown
 
 ## Purpose
-A fun, fast race between Koinos block producers: four races a day, each a mini "horse race" where handicaps level the field so small producers can win too. It also feeds other games — Combo Card legs and a Block Golf hole.
+A fun, fast race between Koinos block producers, in five race lengths (1-hour, 2-hour, 6-hour, daily, weekly), each a mini "horse race" where handicaps level the field so small producers can win too. It also feeds other games — Combo Card legs and a Block Golf hole.
 
 ## Gameplay
-- **Four 6-hour races a day, Monday to Saturday** (D-125, from vault week 3 = Week 1): 24 races a week, starting 00:00, 06:00, 12:00 and 18:00 UTC. **Sunday UTC is the review day**, but its four races still run as **fun races** (D-129, PR #155 ✅): picked, scored and shown on the Today and All time boards, never on the week's board, medals, prizes or vault file. Handicap cards are taken on Sunday as on any day (Block X scores with them, Repo Lens #C-7 C7-2). Each race has six 1-hour legs with an hourly **handicap card** (races before 27 Oct had 3 cards). ✅
-- Players pick producers ("horses"). Picks lock when a race starts; up to 5 picks a day, changes included. The sponsor pays the Mana. 💬
+- **Five race lengths, every day** (race types live from vault week 5, Mon 23 Nov; D-166):
+
+  | Length | Races | Picks open ahead |
+  |---|---|---|
+  | 6-hour | 4 a day (00:00, 06:00, 12:00, 18:00 UTC) | next 4 races |
+  | 1-hour | 24 a day | next 24 |
+  | 2-hour | 12 a day | next 12 |
+  | Daily | the UTC day | next 1 |
+  | Weekly | Monday to Saturday UTC | next 1 |
+
+  These are the Race contract's lookahead limits. ✅
+- **Monday to Saturday count for the week.** Sunday UTC is the review day; its races still run as **fun races** (D-129): picked, scored and shown on the Today and All time boards, never on the week's board, medals, prizes or vault file. ✅
+- **The field:** a producer races in a typed race if it is expected to sign at least 10 blocks in it (`MIN_K`); the others are in the paddock ("no handicap this hour"; their blocks don't count that hour). The handicap card's producers are the signers of the last 7,200 blocks. ✅
+- **Picks:** one producer per race, locked when the race starts. **The first pick is free** (the Mana sponsor pays). **One change per race, with the player's own Mana** (about 0.9 Mana); a guest wallet, or one without enough Mana, can't change and keeps its first pick (D-743, D-745, D-278). The page enforces the one change and sends a change alone, never sponsored or batched; the contract itself only refuses the same horse again (a contract upgrade for 1 change on chain is planned for mid-Jan, after the kit switch). No daily pick limit on chain (`max_picks_per_day` = 0). ✅
 - A pick's time (`pick.at`) is its latest pick or change. 💬
-- Results use only irreversible blocks that match on two nodes. 💬
-- Owned entirely by the Race chat (D-035). Contract: Race picks `1EN7xU8R9tQXjHvrX79qZvvvGkkKWVnB5K` ✅.
+- Results use only irreversible blocks that match on two nodes. ✅
+- Owned by the Race chat (D-035). Contract: Race picks `1EN7xU8R9tQXjHvrX79qZvvvGkkKWVnB5K` (v2; owner the cold wallet `1LMV8…`). ✅
 
 ## Scoring
-- **Today: win 3 points, show 1 point** (show = 2nd or 3rd with at least one step) (D-033). 💬 **With the race types (D-173, owner 10 Nov): points per place, 1st / 2nd / 3rd:** 1- and 2-hour 3/2/1, 6-hour 4/2/1, daily 6/3/2, weekly 12/6/4. They arrive WITH the types, not before (`TYPES_ON_WEEK`): then the whole history is scored by the new table, except weeks already paid under the old one (`PRIZES_FROM_WEEK` <= week < the types' week), which keep their old points so a board never disagrees with what the vault paid. Ranking and payout rules (D-152, D-159) are unchanged; only the points per place change.
+- **Points v3 (from vault week 6, Sun 29 Nov 7 PM ET = Mon 30 Nov 00:00 UTC; `POINTS_V3_FROM_WEEK = 6` in `race-math.js`, mirrored by the publish job):**
+
+  | Length | 1st / 2nd / 3rd | Weekly cap per wallet |
+  |---|---|---|
+  | 1-hour | 2 / 0 / 0 | 48 points (24 wins) |
+  | 2-hour | 2 / 1 / 0 | 60 points |
+  | 6-hour | 3 / 2 / 1 | none |
+  | Daily | 6 / 3 / 2 | none |
+  | Weekly | 12 / 6 / 4 | none |
+
+  Caps count Monday to Saturday, in race order (the earliest races count first); Sunday fun races use no cap. Weeks before week 6 keep the D-173 table below, so a board never disagrees with what the vault paid. ✅
+- *Before week 6 (D-173):* 1- and 2-hour 3/2/1, 6-hour 4/2/1, daily 6/3/2, weekly 12/6/4; before the types, win 3 / show 1 (D-033).
+- *History:* the D-173 table arrived with the types (`TYPES_ON_WEEK`); weeks already paid under win 3 / show 1 keep their old points. Ranking and payout rules (D-152, D-159) never changed; only the points per place.
 - **Ranking:** points, then wins, then picks placed; wallets still tied share the place (D-034). 💬
 - A race that won't finalize is skipped; its picks don't count and it is listed in `skipped`. 💬 (The skip window was "12 h after the week ends" under the old hold; current value ❓.)
 - Vault file `race-data:vault/W<week>.json`: `rows` = staked players with ≥ 1 point, as 255, 254 … per tied group; `first` / `second` = free winners, at most 10 each. 💬
@@ -27,9 +51,15 @@ A fun, fast race between Koinos block producers: four races a day, each a mini "
 - **On the VHP ruler (owner, 11 Nov 2026; `bot/race-ruler.ts`; docs/VHP-RULER.md "Switching a game onto the ruler"):** switch `RACE_RULER_FROM_WEEK` (empty = off; N = shadow in N − 1, on from N; read strictly). Switch set to 4 (owner, 12 Nov): week 3 shadow, **on from Week 1 (vault week 4, Mon 16 Nov)**. The race types (option A, owner 12 Nov) are scored by the ruler from their first race and only in an ON week (`RULER_TYPES = [0, 1, 2, 3, 4]`, `R<week>-<type>.json`, blocks from the hour ledger, card windows 1,200 / 2,400 / 7,200 / 7,200 / 7,200 by type; shadow cleared from history, `claude/race/SHADOW-FROM-HISTORY-RACE-TYPES-2026-11-12.md`; in any other mode their picks count nothing). A race waiting only for its ruler card keeps an ON week open up to 48 h after the week ends (`RULER_GRACE`), and the owner is alerted 3 h after a race when its card is late (`RULER_FIX`, the Ruler chat's line). Settings (Ruler chat): game 7, c 500000, ownRule spot, minK 10, poolRule min, pooled = the Vault, paying; round = yyyymmddhh × 10 + type; window from the race's own recorded blocks [S0, S1] (its first and last block, about 7,200), L = S0 − 1 (the last block a pick can be in: the contract locks at the start), W1 = L, W0 = L − 7,199. ON: 1st / 2nd / 3rd = fpct order among the producers with entry and not void (equal fpct: by address); a pick on a void producer is a loss; a race whose whole field is void counts no pick; the points per place are unchanged. `R<week>.json` (every week, every mode): `{v, week, rulerFrom, mode, shadow, races: [{id, round, window, card, note, placings}]}`; the W files are unchanged (Block X, Combo and Golf read them; the handicap race is the page's live estimate). The publish job embeds `vhp_ruler.py` (`node tools/race-ruler-embed.mjs` after any change to it), rebuilds every new card from the Race's own settings (`recompute`), checks the placings, refuses a switch change that changes a started week (`switch_change`), and recounts an ON week's vault rows from the ruler's placings (a shadow week's never). 💬
 
 ## Rewards
-- **Staked** (staked in game 7 that week): share the game's bucket; medals go to the vault's top 30% by headcount, rounded up, tied groups whole. 💬
-- **Free play:** 2 VHP for 1st, 1 VHP for 2nd (D-062), from the vault's start. A tie for 1st shares all 3 VHP and 2nd stays empty; more than 10 tied → the 10 with the earliest first pick that week share. Any free player can win — no VHP or minimum play needed. Medals only on weekly boards. 💬 **⚠ This is today's code, not the rule: D-159 pays exactly 10 by earlier score time, then address, never zero for the cap (I-104, fixed in code separately).**
-- **Weeks before the first paid week pay nothing** (owner, 10 Nov): the first paid week is vault week 4 (Mon 16 Nov = players' Week 1); week 3 (Mon 9 – Sun 15 Nov) is a practice week on the same schedule. The recorder and the publish job both read the repository variable `PRIZES_FROM_WEEK` (the one Block X reads; unset or not a plain week number = no prizes, fails closed), so the two games start together. The page's prize text names Mon 16 Nov: change it if the variable changes. 💬 Vault
+- **Staked:** wallets with at least 1 VHP staked in the Producer Race **all week** (the vault counts each player's lowest stake in the week) share game 7's part of the vault's weekly reward: exactly the top 30% of staked players with a point, tied wallets sharing their level; a tie across the line lets in who reached the score first (D-152). A stake added during a week counts from the next week. ✅
+- **Free play:** 1st and 2nd of the week win 2 VHP and 1 VHP (D-062); each place goes to at most 10 wallets, by earlier score time, then address (D-159). Guests can win. Medals only on weekly boards. ✅
+- **Free-prize switch:** game 7 has no entry in `prize-settings/free-prizes.json`, so the vault's registration (`--free`) decides: **ON**. Week 5 (`vault/W5.json`, final Sun 29 Nov 8:42 PM ET) names a 1st and a 2nd. To turn it off from a week: `npm run prizes -- off 7` (dry run to Vault, then `--send --from <week>`), never within 30 minutes of Sun 7 PM ET; the page's prize lines change in the same week. ✅
+- **Results file:** `race-data:vault/W<week>.json` (game 7): `rows` = staked players with ≥ 1 point (255, 254 … per tied group), `first` / `second` = free winners. `PRIZES_FROM_WEEK` (unset or not a plain number = no prizes, fails closed). ✅
+
+### A week that pays nothing (Vault, `claude/vault/VOID-WEEK-TEXT.md`)
+A week pays nothing when it has no valid results by its deadline (Wednesday 7 PM ET of the next week), its results name no winners, or the owner voids it. Then game 7's share **rolls into the Race's next week**, the free prize goes back to the shared pool (paid fee-free at the next close), and stakes stay and count for the next week by themselves. Nobody needs to do anything. Week 5 had no staked winners, so its staked share rolled into week 6 (Vault M-972).
+- Player words, no staked winners: "No staked player qualified in the Producer Race week N, so its staked rewards carry into week N+1. The free prize is still paid to the best free players."
+- Player words, results late: "Producer Race week N's results weren't ready by the deadline (Wednesday 7 PM ET), so week N pays no one. Its rewards carry into the Producer Race's week N+1, and the free prize goes back into next week's rewards. Your stake stays in and counts for week N+1."
 
 ## Dependencies
 - Race picks contract and the recorder `bot/race.ts`, run by `race.yml` hourly at :37 while `RACE_ENABLED=true` ✅; shared rules `race-math.js`. 💬 Race picks owner: the new cold owner `1LMV8EcR…` since 4 Nov ✅.
@@ -40,22 +70,30 @@ A fun, fast race between Koinos block producers: four races a day, each a mini "
 - The VHP sampler (`race-samples.yml`) feeds the handicap cards here and in other games; it takes up to 12 samples a run (PR #67).
 - The Mana sponsor's Race pick row (`../platform/SPONSOR.md`).
 
-## Current status (5 Nov)
-- **Live as a game.** Vault `game-add 7` sent 3 Nov (tx `0x1220d394…`); **`game-apply 7` done 5 Nov** ✅ (on chain `from_week` 3; the Race's week-3 file lists nothing to pay, see above). Free-prize switch: ON (D-082). First paid week 4 (Mon 16 Nov) by the `PRIZES_FROM_WEEK` variable. 👤 / 💬
-- **Race types (D-166, built on `race-types`, off until `TYPES_FROM_WEEK`):** 1-hour (24 a day), 2-hour (12 a day), 6-hour, daily and weekly (Mon–Sat) races; points per place 3/2/1, 3/2/1, 4/2/1, 6/3/2, 12/6/4 (D-173; first version 2/1, 2/1, 3/1, 6/2, 12/4) on the one board; a toggle per type on the page. Contract v2: race = type × 2^48 + index, always below 2^53 so browsers send it exactly (type 0 = the 6-hour race, v1's numbers unchanged; the pick is still three fields, so the Mana sponsor needs no change), daily limit 0 = none. Recorder: the hour ledger (each producer's blocks per UTC hour, both nodes) and `T<week>.json` with the week's 260 typed races; W files and Block X unchanged. Turning it on: upload v2 (Monday 01:40–06:30 UTC), set `TYPES_FROM_WEEK`, `npm run racepicks -- limit 0 --send`. **Owner, 13 Nov: live from vault week 5 (Mon 23 Nov 2026, Week 2), all four types, Ruler mode A** (`TYPES_FROM_WEEK = 5`, merged only after the v2 upload and `limit 0`; v2 `9993581b…` pinned, Repo Lens #G-47; R-RACE-18 done in #287).
-- **Who gets paid (D-152, ties across the line)** and the paid set past 255 scores (I-086): PR #182, Repo Lens fix-check next.
-- **On the weekly rhythm** (#149, #155 merged) and **payout safety merged** (#133, test fix #153). ✅
-- **Pays from 16 Nov (week 4) with its two known handicap gaps open** (the > 6-h hide and VHP added after a card) until the one VHP ruler lands (D-094, D-090, D-093).
-- The v6-ABI stake fix `d7fad7c` (B1-1) and the RV-1 process exit are on `main` (PR #57, Repo Lens round 12 GO; the Race notes said 13, the owner and other files record 12 ❓) ✅. Nicknames on the page (PR #62) ✅.
-- **Guest picks work** ✅ (I-083 closed); the page's wrong "used up" message is still open (I-082, R-RACE-7).
-- Work list: `../platform/CHAT_REQUESTS.md` → Race.
+## Current status (30 Nov)
+- **Live.** Vault game 7 (staked + free prize) earning since week 3; paying since week 4 (`PRIZES_FROM_WEEK`). Race types live from week 5, points v3 from week 6. ✅
+- **Recorder:** `race.yml` hourly at :37 (two-node, publish guard in the same workflow); VHP samples `race-samples.yml` every 15 minutes. ✅
+- **Next:** move onto the kit (batch 3: shadow from Mon 21 Dec, switch Wed 6 Jan ~8 PM ET); then the Race contract upgrade (1 change on chain, refuse a sponsor-paid change), mid-Jan. The 24-hour handicap list is parked until after the kit switch (owner, 30 Nov). 👤
+- *5 Nov status (history):* `game-add 7` sent 3 Nov, `game-apply 7` 5 Nov; the race types were built off and went live from vault week 5 (v2 contract `9993581b…`, `limit 0`).
+
+## Runbook: "it failed, do this" (owner)
+| What you see | What it means | Do this |
+|---|---|---|
+| Email / red run "Producer race" with "held" in the summary | A week's payout file is held (a check disagrees, stakes unreadable, or `RACE_HOLD_WEEKS` names it) | Nothing to send. Paste the run's summary box to the Race chat. If you set `RACE_HOLD_WEEKS`, remove the week when Race says it's fine. The vault waits; the deadline is Wednesday 7 PM ET |
+| Red run, "couldn't read" / node error | A node didn't answer | Nothing. The next hourly run (:37) retries. If three runs in a row are red, tell the Race chat and Architecture |
+| The Race page says a race is "checking" for hours | Its blocks aren't irreversible on both nodes yet, or the Ruler's card is late | Wait 2 hours. Still checking: tell the Race chat (the owner is alerted by the Ruler 3 h after a late card) |
+| No Race run for over 2 hours | GitHub didn't start it, or `RACE_ENABLED` is off | Actions → "Producer race" → Run workflow once. Check `RACE_ENABLED = true` under Variables. Tell Architecture |
+| `vault/W<n>.json` not final by Tuesday | The week is still pending | Tell Race and Vault. Don't edit any data file by hand: a final file is written once |
+| A player says a pick change was refused | Guest wallet, not enough Mana, or the one change was used | Expected (one change, own Mana). Point them to the Rules row "Picks and changes" |
+
+Never: change a published `race-data` file by hand, change scoring or `PRIZES_FROM_WEEK` mid-week, or run a chain command without a dry run checked by Vault.
 
 ## Known issues
 - **I-035:** owner chose option A (3 Nov): accept the risk for now, flag new-wallet free winners in the run notes, use the review day and the hold; revisit (option B: hold ≥ 1 VHP at a random moment) if farming shows up.
 - **I-037 B1-4 (fixed in PR #182):** a bad vault folder (an unexpected or nested file, over 2 MB, not in the recorder's own JSON form) is now held on its own with an alert; the race cards still publish. (B1-5 shipped with PR #57.)
 - **Who gets paid (D-152, PR #182):** exactly the top 30% of earning stakers; a tie across the line lets in who reached the score first (latest scoring pick), the rest take the next place. Free prize: each place up to 10 wallets (D-159), same tie-break.
 - **I-086 (fixed in PR #182):** past 255 different staked scores, the vault values keep the paid set (top 30%) apart: unpaid wallets get 1, paid groups never share it (`rowValues`; the publish job's recompute mirrors it using the board's `earns`).
-- **I-028:** "Staked board" is based on `peak_stake` — a mid-week withdrawal below the minimum forfeits the week; the panel should explain this.
+- **I-028:** the Staked board counts each player's lowest stake in the week: a mid-week withdrawal below 1 VHP forfeits that week's share (the page says so; Vault's "all week" wording).
 - **I-030:** with `RPC_CHECK` off, stakes are classified on one node without a warning. **I-029:** board reads grow with players.
 - **I-027 / I-069:** page text still says the vault isn't live; week labels to refresh.
 - **I-031:** the Race files Block X changed came into `main` with PR #57; the Race chat confirms nothing is left (R-RACE-8).
@@ -64,5 +102,6 @@ A fun, fast race between Koinos block producers: four races a day, each a mini "
 - *Closed:* I-034 (superseded by the weekly rhythm), I-085 and I-087 (PR #133), I-083 (sponsor guest fix).
 
 ## Future plans
-- Move to the one VHP ruler (D-058, D-090, D-093): card credit, highest VHP over a ~2-week look-back, averages for others (R-RACE-5, R-ARCH-1).
+- Done: the one VHP ruler is on from Week 1 (vault week 4).
+- After the kit switch: the 24-hour handicap list (Vault's 3 conditions, M-774), the Race contract upgrade, standard page part 2.
 - Weekly checks that each `vault/W<week>.json` is final and sensible.
