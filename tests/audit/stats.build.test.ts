@@ -251,3 +251,19 @@ test("stats.yml: the publish check knows seed and rewards", () => {
   assert.match(y, /"staked", "seed", "rewards", "prizes"/);
   assert.match(y, /set\(s\["seed"\]\) == \{"vhp"\}/); assert.match(y, /set\(s\["rewards"\]\) == \{"soFar"\}/);
 });
+
+test("M-894: players per game (byGame) from each game's own board; a stale week or a missing board is 0; the check pins its shape", () => {
+  const stale = { v: 1, updated: FRESH, week: { start: START - 2 * W, rows: [{ a: A }] }, lastWeek: { start: START - 3 * W, rows: [{ a: B }] } };
+  const s = buildStats(inputs({ boards: { bracket: board([{ a: A }, { a: B }, { a: B }], [{ a: C }]), fantasy: { v: 1, updated: FRESH, lastWeek: { start: START - W, rows: [{ a: D }, { a: "not an address" }] } }, golf: stale } }));
+  assert.equal(checkStats(s), null);
+  assert.deepEqual(Object.keys(s.byGame), ["questions", "race", "blockx", "bracket", "combo", "fantasy", "golf", "lastnode", "overunder", "survivor", "vs"]);
+  assert.deepEqual(s.byGame.questions, { week: 2, lastWeek: 3 }, "answers only: A and C this week (B has none); A, D and E last week");
+  assert.deepEqual(s.byGame.race, { week: 2, lastWeek: 2 });
+  assert.deepEqual(s.byGame.blockx, { week: 1, lastWeek: 0 });
+  assert.deepEqual(s.byGame.bracket, { week: 2, lastWeek: 1 }, "a wallet counts once");
+  assert.deepEqual(s.byGame.fantasy, { week: 0, lastWeek: 1 }, "no week section yet; a bad address isn't counted");
+  assert.deepEqual(s.byGame.golf, { week: 0, lastWeek: 0 }, "a board for older weeks counts nothing");
+  assert.deepEqual(s.byGame.vs, { week: 0, lastWeek: 0 }, "no board: 0");
+  assert.equal(checkStats({ ...s, byGame: { ...s.byGame, extra: { week: 1, lastWeek: 1 } } }), "byGame");
+  assert.equal(checkStats({ ...s, byGame: { ...s.byGame, vs: { week: -1, lastWeek: 0 } } }), "byGame vs");
+});
