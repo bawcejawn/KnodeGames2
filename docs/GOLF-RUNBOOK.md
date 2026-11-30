@@ -53,7 +53,13 @@ You don't need this normally, because Golf pays nothing.
 ## 6. Turn Golf off
 GitHub → Settings → Secrets and variables → Actions → Variables → `GOLF_ENABLED` = `false`. The page keeps showing the last published files. Set it back to `true` to restart; it carries on from its own files.
 
-## 7. Who to tell
+## 7. Restart game 6 in the vault (only after the kit switch, D-1036)
+This is a chain step, so it is the owner's own, with Vault. It is not needed for Golf to run: Golf is free to play and writes no vault file.
+1. **After Golf's kit switch (Wed 30 Dec), the owner withdraws his 10 VHP from game 6** on the Golf page or the Stake page. While game 6 holds any stake, the vault refuses a restart without `--staked`.
+2. **Then Vault runs `game-add 6 "Block Golf" --free`** (free prize only, never `--staked`). It's a dry run first; Vault checks the output, and only then is it sent.
+3. The free prize itself stays off until the owner switches it on (`npm run prizes -- on 6`, with Vault).
+
+## 8. Who to tell
 | Problem | Chat |
 |---|---|
 | Golf's own run, files or page | Golf |

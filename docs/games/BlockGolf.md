@@ -1,7 +1,7 @@
 # Block Golf (game 6)
 
 > **Last updated:** Mon 30 Nov 2026 (Golf chat). The full design is in `../GOLF.md`; the "it failed: do this" steps are in `../GOLF-RUNBOOK.md`.
-> **Decisions:** D-056 (rules), D-586 (free to play only), D-125 and D-129 (the weekly rhythm), D-1021 (the kit move and the free prize).
+> **Decisions:** D-056 (rules), D-586 (free to play only), D-125 and D-129 (the weekly rhythm), D-1021 and D-1035 (the kit move), D-1036 (the game 6 restart).
 
 ## In two lines
 - **How to play:** nothing to pick. Play the other Knode Games games as usual, and your place on each game's weekly leaderboard becomes your strokes on that hole.
@@ -44,7 +44,7 @@ Daily Questions, Producer Race, Who Signs Block X, Producer Bracket (from week 6
 - **No money moves.** Game 6 is stopped on chain. Golf writes no vault file from week 5 (`FREE_FROM_WEEK` = 5).
 - **`GOLF_STAKED_FROM_WEEK` stays 5.** It's only a label now, but changing or deleting it makes every publish refused.
 - **The owner's old stake in game 6** can be withdrawn any time, on the Golf page or the Stake page.
-- **The free prize stays off until after the kit switch** (D-1021). Then the game is restarted with `game-add 6 --free` and `game-apply 6`, with Vault's OK on the words and the eligibility.
+- **The free prize stays off until after the kit switch** (D-1021, D-1036). Then the owner withdraws his 10 VHP from game 6 (the vault refuses a restart without `--staked` while the game holds stake), and Vault restarts it with `game-add 6 "Block Golf" --free` (dry run first) and `game-apply 6`. The steps are in `../GOLF-RUNBOOK.md` section 7.
 
 ## Where it runs
 | Piece | File |
@@ -54,12 +54,12 @@ Daily Questions, Producer Race, Who Signs Block X, Producer Bracket (from week 6
 | Files | `games-data/golf/`: `index.json`, `W###.json`, `board.json`, `clubhouse.json` |
 | Page | `web/golf.html`, `golf.js`, `golf.css`; the Results tab in `web/results.js` (the `golf` adapter) |
 
-## Moving to the kit (batch 1)
+## Moving to the kit (batch 2)
 - **Plan:** `claude/golf/GOLF-KIT-MODULE-DESIGN-2026-11-30.md`.
 - **Steps:**
   1. Replay weeks 2 to 5 (Thu 3 Dec).
-  2. Two shadow weeks with 0 differences, in its own queue at :07. They start Mon 7 Dec, or Mon 14 Dec at the latest.
-  3. The switch on Wed 23 Dec after 7 PM ET (fallback Wed 30 Dec).
+  2. Two shadow weeks with 0 differences, in its own queue at :07. Weeks starting Mon 14 Dec and Mon 21 Dec (D-1035).
+  3. The switch on Wed 30 Dec after 7 PM ET, in batch 2 with Block X and Combo. Before it, Architecture's kit PR B6 (opens Fri 4 Dec) merges between Wed 9 Dec after 7:30 PM and Sat 12 Dec 6 PM.
   4. The old recorder is deleted one clean week later.
 - Golf keeps its own file format; the kit writes it.
 
