@@ -3169,7 +3169,11 @@ jobs:
                   if old is not None and type(old) is not dict: problems.append(f + ": the published copy is unreadable"); continue
                   # R-BR-7: a week that has started never changes whether the ruler scores it (switch_change, this job's clock;
                   # a published copy without the field counts as unset)
-                  sw = switch_change(old.get("rulerFrom") if old else None, j.get("rulerFrom"), cw)
+                  # M-894 (Sun 29 Nov): only a week that has started is protected. A week file for a later week (the next
+                  # week's file appears before it starts) can't change how a started week is scored, so it isn't compared
+                  # with "unset" here; G20-1 below still makes it carry the owner's variable exactly. M-898: nor is a week
+                  # file that was never published (after its week starts it is still new, with no old switch to compare).
+                  sw = switch_change(old.get("rulerFrom") if old else None, j.get("rulerFrom"), cw) if (w <= cw and old is not None) else None
                   if sw: problems.append(f + ": " + sw); continue
                   # Repo Lens #G-20 G20-1: an open week carries the owner's variable exactly (also before it starts, when
                   # switch_change can't see a difference yet); final, none and void weeks keep the value they closed with
