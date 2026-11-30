@@ -70,8 +70,8 @@ About 1,020 bytes per player. As one file Survivor would stop at about 1,900 pla
 | G7 | `ctx.blockAt(ms)` | On `main` (#280) |
 | K4 | `liveWeek` | In the kit |
 | K8 | `ctx.fallback` | In the kit |
-| K1b | `firstStaked` in the season context: the wallets with a counted stake in the season's first week; and the kit's paid set in a season's later weeks limited to them (owner 16 Nov, Repo Lens J12-1) | **Asked of Architecture** (16 Nov; in its kit PR B3). Needed before Season 1's second week (**week 7, starts Sun 6 Dec 7 PM ET**; merge by Sun 6 Dec 6:30 PM at the latest). Without it, week 7's run stops instead of guessing a board, so Season 1 stalls from day 7 (Mon 7 Dec), practice or not (AB-079) |
-| K9 | `ctx.decided` in `inputsFor` and `resultOf`: each of the season's published rounds by id, decided with its `"card"` or by the game's `"fallback"` | **Asked of Architecture** (14 Nov; in B3). Needed for the no-card rule; until then a day with no card stays pending. Wanted before Survivor joins the vault (owner D-750 D8) and before Season 2 (Sun 13 Dec 7 PM ET) |
+| K1b | `firstStaked` in the season context: the wallets with a counted stake in the season's first week; and the kit's paid set in a season's later weeks limited to them (owner 16 Nov, Repo Lens J12-1) | **Asked of Architecture** (16 Nov). Needed before Season 1's second week (week 8, Mon 14 Dec); until then a second week's run stops instead of guessing a board |
+| K9 | `ctx.decided` in `inputsFor` and `resultOf`: each of the season's published rounds by id, decided with its `"card"` or by the game's `"fallback"` | **Asked of Architecture** (14 Nov). Needed only for the no-card rule; until then a day with no card stays pending |
 | Pin | `vaultGames.3.kit` (with `liveWeek: true`, `seasonWeeks: 2`) | In this PR; the Vault chat confirms |
 | K3, K5 | Free-prize conditions | Later; the free prize is OFF |
 | K6 | The ruler's `mode` in card settings | In the kit; Survivor stays on mode A for Season 1 (Ruler chat, 13 Nov) |
