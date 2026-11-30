@@ -33,6 +33,13 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
 .ln-tag.live::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 7px; vertical-align: 2px; animation: ln-blink 1.6s ease-in-out infinite; }
 .ln-clock { text-align: right; }
 .ln-clock b { display: block; font-family: var(--ln-display); font-weight: 900; font-size: clamp(54px, 10vw, 104px); line-height: .85; font-variant-numeric: tabular-nums; color: var(--ln-gold-ink); }
+.ln-clock b.ln-clock-word { font-size: clamp(28px, 7vw, 44px); line-height: 1.05; }
+/* Live checks, 24 and 30 Nov: a long producer name ("Koinnoisseur's max VHP pool · 18UY…") made the Scouting report
+   wider than its card: 556 px on a 360/390 px phone, 766 px in a 720 px window. The name wraps inside its cell at
+   every width. */
+.ln .hist td.who { white-space: normal; }
+.ln .hist td.who > span.ln-whobox { display: flex; min-width: 0; }
+.ln .hist td.who a { overflow-wrap: anywhere; min-width: 0; }
 .ln-clock span { display: block; font-size: 15px; color: var(--ln-muted); margin-top: 6px; }
 .ln-clock.hot b { color: var(--ln-storm); animation: ln-throb 1s ease-in-out infinite; }
 .ln-clock.done b { font-size: clamp(34px, 6vw, 56px); color: var(--ln-gold-ink); }
@@ -173,11 +180,6 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
   .ln-run { grid-column: 1 / -1; grid-row: 2; }
   .ln .hist .hide-sm { display: none; }
   .ln .hist th, .ln .hist td { padding: 9px 4px; }
-  /* Live check, 24 Nov: a long producer name ("Koinnoisseur's max VHP pool · 18UY…") made the Scouting report 556 px wide
-     on a 360/390 px phone; the name now wraps inside its cell. */
-  .ln .hist td.who { white-space: normal; }
-  .ln .hist td.who > span.ln-whobox { display: flex; min-width: 0; }
-  .ln .hist td.who a { overflow-wrap: anywhere; min-width: 0; }
   .ln .relbar { width: 40px; margin-right: 6px; }
   .ln-runcard { grid-template-columns: auto minmax(0, 1fr); }
   .ln-pts { grid-column: 1 / -1; text-align: left; }
