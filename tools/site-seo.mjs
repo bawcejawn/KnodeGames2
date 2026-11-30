@@ -45,6 +45,8 @@ export const PAGES = [
     desc: "Build a card of 2 to 10 calls on Koinos producers: race wins, top-3 finishes, top half and who signs a block. Every leg must hit; harder legs pay more.", image: "og-knode.png", priority: "0.5" },
   { file: "pulse.html", path: "pulse.html", title: "Koinos network pulse · Blocks, transactions and producers, live", short: "Koinos network pulse",
     desc: "The Koinos chain right now: block time, transactions per hour, who is producing blocks, and how much KOIN is burned into VHP.", image: "og-knode.png", priority: "0.6" },
+  { file: "me.html", path: "me.html", title: "My profile · Knode Games", short: "My Knode Games profile",
+    desc: "Your points, your level and your place in every Knode Games game, on one screen. Share your profile with a link.", image: "og-knode.png", priority: "0.5" },
   { file: "mana.html", path: "mana.html", title: "Mana levels · Check any Koinos wallet's Mana", short: "Koinos Mana levels",
     desc: "Enter any Koinos wallet address to see its Mana tank: how much is left, when it's full again, and how much comes back every hour and day.", image: "og-knode.png", priority: "0.6" },
   { file: "burn.html", path: "burn.html", title: "Burn KOIN into VHP · Knode Games", short: "Burn KOIN into VHP",
