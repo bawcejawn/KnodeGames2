@@ -137,7 +137,7 @@ test("the Donate confirm screen says, in big type, that it is a donation and giv
 test("the Support confirm screen says, in big type, that it is support, who can withdraw it, and that the rewards aren't theirs", () => {
   const c = S.confirmText("support", V(1000), "", false);
   assert.equal(c.title, "You are adding SUPPORT: 1,000 VHP");
-  assert.ok(c.lines.includes("Only you can withdraw your support: any amount, any time."));
+  assert.ok(c.lines.includes("Only you can withdraw your support: any amount up to what you put in, any time."));   // M-916: the same words as the Support box
   assert.ok(c.lines.includes("Your VHP produces blocks for the vault. Its rewards, after a 5% fee, pay the weekly free prizes first; the rest is shared by the players who stake. You receive none of them."));   // Repo Lens 3 #R3-45: the fee is named
   assert.ok(c.lines.some((l) => /not shown on this page/.test(l)));
   const w = S.confirmText("withdraw", V(250));
@@ -183,4 +183,9 @@ test("Vault review B-1: the switch gates Donate and Support only; Withdraw needs
   assert.match(mine, /chainReady\(\)/);
   const send = js.slice(js.indexOf("async function sendPending"), js.indexOf("// ── your record"));
   assert.match(send, /p\.action === "withdraw" \? chainReady\(\) : ready\(\)/, "a withdrawal is sent whatever the switch says");
+});
+
+test("the list says nicknames are on the chain too: an owner-hidden name is hidden on this page only (Repo Lens 3, M-872)", () => {
+  const vis = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.ok(vis.includes("Amounts are always public on the chain. Nicknames are stored on the chain too."));
 });
