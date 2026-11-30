@@ -41,6 +41,7 @@ test("B11-N1: the same in Python (JS = Python on these totals)", () => {
 });
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vhp-b11-"));
+process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));   // leave no temp folder behind (some are ~2 GB)
 const py = (code, data) => { const f = path.join(dir, `in${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, toJson(data)); return PY(`j = json.load(open(${JSON.stringify(f)}))\n${code}`); };
 // 6 producers of equal VHP; ps[5] signs `slots` of every 120 blocks for 15 days (steady at slots/20), then its full 20
 // in the race [S0, S1]; the other 5 share the rest equally
