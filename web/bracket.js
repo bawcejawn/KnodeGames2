@@ -529,7 +529,7 @@
     label: "Bracket leaderboard", hide: ["today"],
     // Staked: wallets with 1 VHP or more staked in the Bracket that week (the Vault's player rule); Free play: the rest
     // owner 14 Nov: the free prize is ON from Week 5 (vault week 5; the recorder gives free-play medals only when game 9's switch is on)
-    free: { show: 6, prize: "1st and 2nd at the end of the week win 2 and 1 VHP (from Week 5, the week of Mon 23 Nov; at least 1 point)." },
+    free: { show: 6, prize: "1st and 2nd at the end of the week win 2 and 1 VHP (at least 1 point)." },
     unranked: "To be on the Staked board, stake at least 1 VHP in the Producer Bracket before the week starts.",
     columns: [{ key: "pts", label: "Points" }, { key: "correct", label: "Right" }],
     scored: (r) => r.pts > 0,
