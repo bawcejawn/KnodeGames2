@@ -83,7 +83,7 @@ test("the Ruler page says which games use it (Race live from Week 4; the others 
   assert.match(text, /Live for every race: 1-hour, 2-hour, 6-hour, daily and weekly\./);
   assert.doesNotMatch(text, /Week 4 is a practice week|from Week [45] \(Mon/);
   assert.match(text, /Decides who is knocked out each hour\.\s*Live\./);
-  assert.match(text, /From Sun 29 Nov, 7 PM ET \(practice week 6\)\./);
+  assert.match(text, /Decides its race legs \(Win, Show, Top half\)\.\s*Live \(practice weeks\)\./);   // M-917 (e)
   assert.doesNotMatch(text, /Planned:|next kit version/);
   assert.match(text, /luck against its own size/);
   assert.doesNotMatch(text, /\bmode [A-D]\b|clear edge|best day|even odds/i, "players are never told about the modes");
