@@ -107,7 +107,7 @@ function bootWithStats(stats) {
   return win.KPlayers;
 }
 test("counts use stats.json: totals and per-game week from players.byGame, Daily Questions added; no file means the boards", async () => {
-  const st = { players: { week: 30, lastWeek: 5, allTime: 80, today: 2, byGame: { questions: { week: 21, lastWeek: 4 }, race: { week: 12, lastWeek: 3 }, evil: { week: -1, lastWeek: 0 } } } };
+  const st = { players: { week: 30, lastWeek: 5, allTime: 80, today: 2 }, byGame: { questions: { week: 21, lastWeek: 4 }, race: { week: 12, lastWeek: 3 }, evil: { week: -1, lastWeek: 0 } } };
   const c = await bootWithStats(st).counts();
   assert.equal(c.totalAll, 80); assert.equal(c.totalWeek, 30);
   const q = c.games.find((g) => g.id === "questions");
@@ -116,4 +116,24 @@ test("counts use stats.json: totals and per-game week from players.byGame, Daily
   assert.ok(!c.games.some((g) => g.id === "evil"), "a bad row is ignored");
   const b = await bootWithStats(null).counts();
   assert.equal(b.totalAll, 2); assert.ok(!b.games.some((g) => g.id === "questions"));
+});
+
+// Repo Lens 3 (R3-54): a bad stats.json never breaks the strip or shows a wrong number.
+test("a bad stats.json (bad types, bad slug) is ignored: the boards are used, and bad rows are dropped one by one", async () => {
+  const bads = [
+    { players: { week: "30", allTime: 80 }, byGame: {} },                 // text where a number belongs
+    { players: { week: 30, allTime: -1 }, byGame: {} },                   // negative
+    { players: { week: 30, allTime: 80.5 }, byGame: {} },                 // not a whole number
+    { players: null }, null, "oops", [],
+  ];
+  for (const b of bads) {
+    const c = await bootWithStats(b).counts();
+    assert.equal(c.totalAll, 2, JSON.stringify(b));                       // the two board wallets, no questions row
+    assert.ok(!c.games.some((g) => g.id === "questions"));
+  }
+  const good = { players: { week: 30, allTime: 80 }, byGame: { "../etc": { week: 9, lastWeek: 9 }, "Bad Slug": { week: 9, lastWeek: 9 }, questions: { week: "5", lastWeek: 1 }, race: { week: 12, lastWeek: 3 } } };
+  const c = await bootWithStats(good).counts();
+  assert.equal(c.totalAll, 80);
+  assert.ok(!c.games.some((g) => g.id === "questions" || /[ .\/]/.test(g.id)), "bad slug and bad types are dropped");
+  assert.equal(c.games.find((g) => g.id === "race").week, 12);
 });

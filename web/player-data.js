@@ -86,7 +86,7 @@
   /** Real numbers always; under 10 players the page says "Be one of the first" instead of a small number. */
   const countText = (n) => (n >= 10 ? n.toLocaleString("en-US") : "Be one of the first");
 
-  /** stats-data/stats.json (Architecture, #187): players this week / ever, and `players.byGame` = { slug: { week, lastWeek } }.
+  /** stats-data/stats.json (Architecture, #187): players this week / ever, and top-level `byGame` = { slug: { week, lastWeek } } (Architecture's file has it beside `players`, not inside).
    *  One file for the counts, Daily Questions included. null when it can't be read; the board counts are used then. */
   const STATS = RAW + "stats-data/stats.json";
   const int = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -95,7 +95,7 @@
       const d = await fetchJson(STATS), p = d && d.players;
       if (!p || !int(p.week) || !int(p.allTime)) return null;
       const by = {};
-      if (p.byGame && typeof p.byGame === "object") for (const [k, v] of Object.entries(p.byGame)) if (/^[a-z0-9-]{1,24}$/.test(k) && v && int(v.week) && int(v.lastWeek)) by[k] = { week: v.week, lastWeek: v.lastWeek };
+      if (d.byGame && typeof d.byGame === "object") for (const [k, v] of Object.entries(d.byGame)) if (/^[a-z0-9-]{1,24}$/.test(k) && v && int(v.week) && int(v.lastWeek)) by[k] = { week: v.week, lastWeek: v.lastWeek };
       return { week: p.week, allTime: p.allTime, by };
     } catch { return null; }
   }
