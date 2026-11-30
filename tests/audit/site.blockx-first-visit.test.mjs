@@ -52,3 +52,9 @@ test("the page top (box, title, stage) carries no dates and no prize amounts", (
   const top = html.slice(html.indexOf("<main"), html.indexOf('id="targets-box"'));
   assert.doesNotMatch(top, /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b \d|\b\d+ (Nov|Dec)\b|VHP|×\d|\bWeek \d/);
 });
+
+test("How it works carries no dates that go stale (Repo Lens 4, M-1008: 'Mon 9 Nov', 'Week 4')", () => {
+  const how = html.slice(html.indexOf('<details class="bx-how" id="how">'), html.indexOf("</details>", html.indexOf('id="how"')));
+  assert.ok(how.length > 200, "found How it works");
+  assert.doesNotMatch(how, /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} (Nov|Dec)\b|\bWeek \d\b|2026/);
+});
