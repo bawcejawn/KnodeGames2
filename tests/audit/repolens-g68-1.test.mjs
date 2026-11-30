@@ -306,3 +306,22 @@ test("M-898 probe: AFTER week W+1 starts, the never-published next week's new fi
   assert.ok(fs.existsSync(path.join(pub, next)), "the next week's file got published:\n" + outs.at(-1));
   assert.equal(JSON.parse(fs.readFileSync(path.join(pub, next), "utf8")).rulerFrom, W, "it carries the owner's switch");
 });
+
+test("M-933: the running week never published 2 h after it started → a loud alert naming the game and week; before 2 h or once published, none", async () => {
+  const field = fieldOf(17), dir = tmp();
+  const o = { raceDir: raceDir(field), picksContract: addr(60), nodeOf: nodeOf(signerFn(field)), picksOf: picksOf([{ player: P(1), number: 5, time: 1 }]), dayCardOf: realCards, rulerFrom: String(W) };
+  await quiet(() => run({ p: "main", check: "check", prev: dir, out: dir, head: headAt(B.seedTime(W) + H), ...o }));
+  await runUntil(B.seedTime(W + 1) - H, o, dir, 60);
+  const pub = tmp(); fs.cpSync(dir, pub, { recursive: true });            // published: week W, never week W+1
+  const next = `W${String(W + 1).padStart(3, "0")}.json`;
+  assert.ok(!fs.existsSync(path.join(pub, next)), "setup: week W+1 never published");
+  const msg = new RegExp(`::error::Producer Bracket: week ${W + 1} started 3 h ago and has never been published \\(no ${next.replace(".", "\\.")} in games-data\\)`);
+  const late = (() => { try { return checkRun(dir, { pub, now: B.weekStart(W + 1) + 3 * H, ruler: String(W), tl: rulerTL().file }); } catch (e) { return String(e.stdout || ""); } })();
+  assert.match(late, msg);
+  assert.ok(heldOf(dir, { pub, now: B.weekStart(W + 1) + 3 * H, ruler: String(W), tl: rulerTL().file }).includes("!alert"), "it emails (an alert)");
+  const early = (() => { try { return checkRun(dir, { pub, now: B.weekStart(W + 1) + H, ruler: String(W), tl: rulerTL().file }); } catch (e) { return String(e.stdout || ""); } })();
+  assert.doesNotMatch(early, /has never been published/, "within 2 h: quiet");
+  fs.writeFileSync(path.join(pub, next), fs.readFileSync(path.join(pub, `W${String(W).padStart(3, "0")}.json`)));   // any published copy
+  const done = (() => { try { return checkRun(dir, { pub, now: B.weekStart(W + 1) + 3 * H, ruler: String(W), tl: rulerTL().file }); } catch (e) { return String(e.stdout || ""); } })();
+  assert.doesNotMatch(done, /has never been published/, "published: quiet");
+});

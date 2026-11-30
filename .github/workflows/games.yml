@@ -3368,6 +3368,23 @@ jobs:
               if why: hold_all(why)
           except Exception as e:
               hold_all("the check could not read this run's files (%s: %s, line %s)" % (type(e).__name__, str(e)[:200], deepest(e)))
+          # M-933 (Architecture + Ruler, after W006 was held from Sat 28 to Sun 29 Nov): loud when the week that is running has
+          # NEVER been published 2 hours after it started, whatever held it. Outside main(), so it speaks even when every file
+          # is held. An alert only: it holds nothing more (holding more could never publish the missing file).
+          def unpublished_week():
+              now_ = int(os.environ.get("CHECK_NOW_MS") or time.time() * 1000); cw_ = (now_ - GENESIS) // WEEK
+              since = now_ - (GENESIS + cw_ * WEEK)
+              if not pub or since <= 2 * HOUR: return None   # more than 2 hours after the week started
+              idx = load(os.path.join(pub, "index.json")) if os.path.isfile(os.path.join(pub, "index.json")) else None
+              weeks_ = idx.get("weeks") if type(idx) is dict else None
+              if type(weeks_) is not list or (cw_ - 1) not in weeks_: return None   # only when the game ran last week (else not running)
+              if os.path.isfile(os.path.join(pub, "W%03d.json" % cw_)): return None
+              return "week %d started %d h ago and has never been published (no W%03d.json in games-data); players can't see or pick it" % (cw_, since // HOUR, cw_)
+          try:
+              m_ = unpublished_week()
+              if m_: RULER_ALERT.append(m_)
+          except Exception as e:
+              RULER_ALERT.append("the unpublished-week check could not run (%s)" % type(e).__name__)
           for m in RULER_ALERT:   # Repo Lens #G-20 G20-2: loud (an email); the files themselves are judged as above
               print("::error::Producer Bracket: " + m)
               if "!alert" not in held: held.append("!alert")
