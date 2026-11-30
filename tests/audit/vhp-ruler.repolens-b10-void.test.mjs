@@ -9,6 +9,7 @@ import { R, PY, toJson, fieldFpct } from "./vhp-ruler.fixture.mjs";
 import { M, chain, game, win } from "./vhp-ruler.repolens-b10-chain.mjs";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vhp-b10v-"));
+process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));   // leave no temp folder behind (some are ~2 GB)
 const py = (code, data) => { const f = path.join(dir, `in${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, toJson(data)); return PY(`j = json.load(open(${JSON.stringify(f)}))\n${code}`); };
 const score = (g, extra) => { const { tl, ps } = chain({ extra }), L = R.ledger(tl); return { tl, ps, L, s: R.scoreCard(L, R.makeCard(L, g)) }; };
 

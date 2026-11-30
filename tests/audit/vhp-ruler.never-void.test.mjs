@@ -12,6 +12,7 @@ import { R, PY, toJson } from "./vhp-ruler.fixture.mjs";
 import { chain, game, win, FROM } from "./vhp-ruler.repolens-b10-chain.mjs";
 
 const M = 1000000n, dir = fs.mkdtempSync(path.join(os.tmpdir(), "vhp-nv-"));
+process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));   // leave no temp folder behind (some are ~2 GB)
 const py = (code, data) => { const f = path.join(dir, `in${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, toJson(data)); return PY(`j = json.load(open(${JSON.stringify(f)}))\n${code}`); };
 const sha = (t) => crypto.createHash("sha256").update(t).digest("hex");
 const free = { ...game, paying: false };
