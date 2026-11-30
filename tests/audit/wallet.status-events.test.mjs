@@ -21,7 +21,7 @@ test("the page status line is only called from the one progress helper", () => {
 
 test("all four phases are used, and every send ends in done or failed", () => {
   for (const p of ["signing", "sent", "done", "failed"]) assert.ok(src.includes(`progress("${p}"`), p);
-  assert.match(src, /async function send\(label, ops, opts = \{\}\) \{\s*try \{\s*const id = await sendInner\(label, ops, opts\);/);
+  assert.match(src, /async function send\(label, ops, opts = \{\}\) \{\s*try \{[\s\S]*?const id = await sendInner\(label, ops, opts\);/);
   assert.match(src, /progress\("failed", failText\(e\)\);\s*throw e;/);
 });
 

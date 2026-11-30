@@ -589,9 +589,31 @@
   }
 
   /** M-903 W1: every send ends with one "done" or "failed" event, whichever wallet signed it. */
+  // M-903 W2: two sends from one account must not collide. The chain counts a nonce only once a block holds the last
+  // transaction, so a send that was not seen in a block leaves its starting nonce here; the next send for the same
+  // account waits (up to NONCE_WAIT_MS) until the nonce has moved.
+  let lastSend = null;   // { address, base }
+  const NONCE_WAIT_MS = 30000, NONCE_POLL_MS = 1500;
+  const nonceNow = async () => { try { return Number(await W.provider.getNonce(W.address)); } catch { return null; } };
+  async function waitForNonce() {
+    const last = lastSend;
+    if (!last || last.address !== W.address || last.base === null) return;
+    const t0 = Date.now();
+    for (;;) {
+      const n = await nonceNow();
+      if (n === null || n > last.base) { lastSend = null; return; }   // moved, or the node can't say: don't block the player
+      if (Date.now() - t0 >= NONCE_WAIT_MS) throw new Error("Your last action is still being added to the chain. Wait a few seconds, then try again. Nothing was sent.");
+      await sleep(NONCE_POLL_MS);
+    }
+  }
+
   async function send(label, ops, opts = {}) {
     try {
+      const own = W.kind !== "vault" && !!W.address;   // KOIN Vault signs and numbers its own sends
+      if (own) await waitForNonce();
+      const base = own ? await nonceNow() : null;
       const id = await sendInner(label, ops, opts);
+      lastSend = own && !id ? { address: W.address, base } : null;
       progress("done", id ? "Done. It is in a block." : "Sent. It can take a minute to show.", { inBlock: !!id });   // UI Hub #192 says "Done" only when inBlock
       return id;
     } catch (e) {
@@ -854,7 +876,10 @@
       push(rcLimit);
       if (answerOnly) bytes.push(0x18, 0x01);                       // field 3 (answer_only), for v2
       for (const g of games || []) { bytes.push(0x28); push(g); }   // field 5 (games), sponsor v3
-      const r = await withTimeout(W.provider.readContract({ contract_id: sp.address, entry_point: WOULD_PAY, args: lib.utils.encodeBase64url(new Uint8Array(bytes)) }), 6000, "timeout");
+      // M-903 W2: one slow or failed read is asked once more before it counts as "the check failed".
+      const ask = () => withTimeout(W.provider.readContract({ contract_id: sp.address, entry_point: WOULD_PAY, args: lib.utils.encodeBase64url(new Uint8Array(bytes)) }), 6000, "timeout");
+      let r;
+      try { r = await ask(); } catch { r = await ask(); }
       const out = r && r.result ? lib.utils.decodeBase64url(r.result) : new Uint8Array(0);
       const ok = out.length >= 2 && out[0] === 0x08 && out[1] === 0x01;   // field 1 (ok) = true
       let reason = "", low = false;
