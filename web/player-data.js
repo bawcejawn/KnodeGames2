@@ -110,9 +110,33 @@
     }
     return { ...c, games, totalAll: Math.max(c.totalAll, st.allTime), totalWeek: Math.max(c.totalWeek, st.week) };
   }
+  /** A real Koinos address: base58, 25 bytes, first byte 0, and the last 4 bytes are the start of the double SHA-256 of the
+   *  first 21 (so a mistyped address is caught before anything is looked up). */
+  const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  async function isKoinosAddress(a) {
+    if (typeof a !== "string" || !ADDR.test(a)) return false;
+    let n = 0n; for (const c of a) { const i = B58.indexOf(c); if (i < 0) return false; n = n * 58n + BigInt(i); }
+    const bytes = []; while (n > 0n) { bytes.unshift(Number(n & 0xffn)); n >>= 8n; }
+    for (const c of a) { if (c === "1") bytes.unshift(0); else break; }
+    if (bytes.length !== 25 || bytes[0] !== 0) return false;
+    try {
+      const sha = async (b) => new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+      const h = await sha(await sha(new Uint8Array(bytes.slice(0, 21))));
+      return bytes.slice(21).every((x, i) => x === h[i]);
+    } catch { return false; }
+  }
+  /** The wallet a typed name belongs to, from the shared names list (Knode Games name or @nickname; case, spaces and lookalike
+   *  letters ignored), or "". Hidden names are never matched. */
+  function findByName(query) {
+    const K = window.KNames; if (!K || !K.db || !K.rules) return "";
+    const q = String(query || "").trim().replace(/^@/, ""); if (!q) return "";
+    const f = K.rules.fold(q), db = K.db();
+    for (const group of [db.names, db.nicknames]) for (const [a, n] of Object.entries(group || {})) if (!(db.hidden && db.hidden[a]) && ADDR.test(a) && K.rules.fold(n) === f) return a;
+    return "";
+  }
 
   window.KPlayers = {
-    load, statsOf, countsOf, countText, levelOf, ADDR,
+    load, isKoinosAddress, findByName, statsOf, countsOf, countText, levelOf, ADDR,
     statsFor: async (address) => statsOf(await load(), address),
     counts: async () => withStats(countsOf(await load()), await statsFile()),
   };
