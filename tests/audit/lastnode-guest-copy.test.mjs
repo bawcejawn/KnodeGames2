@@ -44,3 +44,33 @@ test("the clock never sits at 0:00 waiting for the hour's data", () => {
 test("no gambling words on the page or in its script", () => {
   for (const [name, t] of [["lastnode.html", html], ["lastnode.js", js]]) assert.doesNotMatch(t, /\b(bet|bets|betting|wager|odds|jackpot|gamble|gambling|parlay|casino)\b/i, name);
 });
+
+// Repo Lens 3 R3-53 (M-922): run the real code, not just match its text.
+test("bug A: tick() keeps \"Next cut soon\" once the hour has ended (it used to put 0:00 back every second)", () => {
+  const a = js.indexOf("  function tick() {"), b = js.indexOf("\n  }\n", a) + 4;
+  const H = 3600000, start = Date.UTC(2026, 10, 29, 14), els = {};
+  const $ = (id) => (els[id] ||= { textContent: "", className: "" });
+  const make = (now, hoursIn) => new Function("$", "nowT", "shownEvent", "result", "L", "RULER", "H", "timer", "render", "liveHours", `let lastStale = 0;\n${js.slice(a, b)}\nreturn tick;`)(
+    $, () => now, () => ({ ev: { start }, df: { start, field: { nodes: [] }, hours: new Array(hoursIn).fill({}) } }),
+    () => ({ done: false, cuts: [] }), {}, true, H, (ms) => `T${Math.round(ms / 1000)}`, () => {}, () => ({ hours: [] }));
+  els["ev-tag"] = { textContent: "Live" };
+  make(start + 6 * H + 20 * 60000, 5)();   // hour 6 ended 20 minutes ago, its data not in yet
+  assert.equal($("ev-clock").textContent, "Next cut soon");
+  assert.doesNotMatch($("ev-clockbox").className, /hot/);
+  make(start + 5 * H + 30 * 60000, 5)();   // mid-hour: the countdown
+  assert.equal($("ev-clock").textContent, "T1800");
+});
+
+test("bug B: the prize line reads the week from the real board.json shape (week is { week, start, rows })", () => {
+  const a = js.indexOf("  const PRIZE_URL"), b = js.indexOf("  function prizeLine(");
+  const c = js.indexOf("\n  }", b) + 4;
+  const make = (rows) => new Function("fetchJson", `${js.slice(a, c)}; prizeRows = ${JSON.stringify(rows)}; return { prizeLine, boardWeek };`)(async () => ({}));
+  const board = { v: 1, updated: "2026-11-29T21:00:00Z", today: null, week: { week: 6, start: "2026-11-30T00:00:00Z", rows: [] }, lastWeek: { week: 5, rows: [] }, allTime: [] };
+  const off = make([{ from: 3, on: false }]), on7 = make([{ from: 3, on: false }, { from: 7, on: true }]);
+  assert.equal(off.boardWeek(board), 6);
+  assert.equal(off.boardWeek({ week: 6 }), null, "a bare number is not the board's shape");
+  assert.match(off.prizeLine(off.boardWeek(board)), /This week it pays no VHP prize/);
+  assert.match(on7.prizeLine(on7.boardWeek({ ...board, week: { ...board.week, week: 7 } })), /Guests can win too/);
+  assert.equal((js.match(/prizeLine\(boardWeek\(board\)\)/g) || []).length, 2, "both calls use boardWeek");
+  assert.doesNotMatch(js, /prizeLine\(board && board\.week\)/);
+});

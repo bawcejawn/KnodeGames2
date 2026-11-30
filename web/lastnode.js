@@ -43,6 +43,8 @@ import * as SP from "./js/lib/send-picks.js";
     for (const r of prizeRows) if (r && Number.isInteger(r.from) && r.from <= wk && typeof r.on === "boolean") on = r.on;
     return on;
   }
+  /** The vault week of the published board (board.json's `week` is the weekly board { week, start, rows }; R3-53 bug B). */
+  function boardWeek(b) { const w = b && b.week && b.week.week; return Number.isInteger(w) ? w : null; }
   function prizeLine(wk) {
     const on = freePrizeOn(wk);
     return on === true ? "Free play: the two best free players this week win 2 VHP and 1 VHP. Guests can win too."
@@ -416,8 +418,10 @@ import * as SP from "./js/lib/send-picks.js";
     const res = RULER ? result(df) : L.cutsFrom(df.field, liveHours(df, now).hours);
     if (res.done) return;
     const nextCut = df.start + ((RULER ? (df.hours || []).length : res.cuts.length) + 1) * H;
-    $("ev-clock").textContent = timer((now < ev.start ? ev.start : nextCut) - now);
-    $("ev-clockbox").className = `ln-clock${now >= ev.start && nextCut - now < 60000 ? " hot" : ""}`;
+    // Repo Lens 3 R3-53 bug A: tick runs every second, so it must keep "Next cut soon" too (it overwrote it with 0:00).
+    const waiting = now >= ev.start && now >= nextCut;
+    $("ev-clock").textContent = waiting ? "Next cut soon" : timer((now < ev.start ? ev.start : nextCut) - now);
+    $("ev-clockbox").className = `ln-clock${now >= ev.start && !waiting && nextCut - now < 60000 ? " hot" : ""}`;
     // Audit LN-17: while the blocks are late after a cut, redraw at most every 15 seconds (not every second), so taps
     // on the cards aren't lost to a redraw.
     if ((now >= ev.start && $("ev-tag").textContent !== "Live") || (now >= nextCut + 2 * 60000 && now - lastStale >= 15000)) { lastStale = now; render(); }
@@ -497,7 +501,7 @@ import * as SP from "./js/lib/send-picks.js";
     if (!picksContract) { box.replaceChildren(); return; }
     const nx = nextEntry(now), nf = days.get(nx.day);
     if (!who) {
-      const pl = TESTNET ? "" : prizeLine(board && board.week);
+      const pl = TESTNET ? "" : prizeLine(boardWeek(board));
       box.replaceChildren(el("p", { class: "ln-cta", text: `Pick a node for the ${clock(nx.start)} race` }),
         el("p", { class: "note", style: "margin:0", text: TESTNET ? "Play free gives you a Test wallet with test KOIN in one tap."
           : "A node is one of the computers that run the Koinos network. Pick the one you think lasts longest. It's free: no crypto needed. Tap the button, then \"Play as a guest\"." }),
@@ -540,7 +544,7 @@ import * as SP from "./js/lib/send-picks.js";
         backup ? el("button", { class: "btn ghost", type: "button", onclick: () => { drafts.set(kB, null); render(); } }, "No backup") : null,
         go));
     }
-    if (W.kind === "guest" && !TESTNET) { const pl = prizeLine(board && board.week); if (pl) parts.push(el("p", { class: "note", style: "margin:0", text: pl })); }
+    if (W.kind === "guest" && !TESTNET) { const pl = prizeLine(boardWeek(board)); if (pl) parts.push(el("p", { class: "note", style: "margin:0", text: pl })); }
     box.replaceChildren(...parts);
   }
 
