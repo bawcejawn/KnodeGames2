@@ -64,6 +64,11 @@
     .pr-viewnote { flex-basis: 100%; font-size: 12px; color: var(--muted); margin-top: 2px; }
     .rl .void-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 13px; font-weight: 700; border: 1px solid rgba(128,128,128,.45); }
     details.rl-trial > summary { cursor: pointer; font-weight: 700; }
+    .share-fold { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+    .share-fold > summary { cursor: pointer; font-weight: 700; }
+    .share-fold[open] > summary { margin-bottom: 10px; }
+    .share-img { width: 100%; max-width: 600px; height: auto; border-radius: 12px; display: block; margin: 0 0 10px; }
+    .share-acts { display: flex; gap: 8px; flex-wrap: wrap; }
   </style>
   <style>
     .pr { max-width: 1000px; margin: 0 auto; padding: 28px 16px 60px; }
@@ -432,6 +437,16 @@
     <section class="card" id="board-box" hidden>
       <div class="head"><h2>Leaderboard</h2></div>
       <div id="race-board"></div>
+      <details class="share-fold" id="share"><summary>Share your week</summary>
+        <img class="share-img" id="share-img" alt="Your Producer Race week" width="1200" height="630" hidden>
+        <p class="note" id="share-line" style="margin-top:0"></p>
+        <div class="share-acts">
+          <button class="btn btn-primary" type="button" id="share-native" hidden>Share…</button>
+          <a class="btn btn-ghost" id="share-dl" download="producer-race.png" hidden>Download image</a>
+          <button class="btn btn-ghost" type="button" id="share-copy">Copy text</button>
+        </div>
+        <p class="note" id="share-msg" role="status"></p>
+      </details>
     </section>
 
     <!-- The VHP ruler (owner, 11 Nov 2026): shown only once the ruler is switched on for the Race (its R<week>.json says so). -->
