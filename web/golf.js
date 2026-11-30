@@ -192,8 +192,11 @@
       weeks.last = ok.length > 1 ? ok[ok.length - 2] : null;
       club = await fetchJson(DATA + "clubhouse.json").catch(() => null);
       say(weeks.this ? "" : "No Block Golf week yet.");
-    } catch {
-      say("The first Block Golf scorecards appear within an hour of the course opening. Until then, play the games: every one of them is a hole.");
+      if (window.KDataNote) window.KDataNote.set($("card-box"), true);
+    } catch (e) {
+      // UI Hub: a failed read says so and tries again; "not published yet" (404) keeps the course-opening line
+      if (window.KDataNote && window.KDataNote.failed(e)) { say(""); window.KDataNote.set($("card-box"), false, load); }
+      else say("The first Block Golf scorecards appear within an hour of the course opening. Until then, play the games: every one of them is a hole.");
     }
     drawAll();
   }
