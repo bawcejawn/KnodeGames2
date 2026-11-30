@@ -23,7 +23,7 @@
 
     { "id": "fantasy", "name": "Fantasy Producers", "icon": "📋", "accent": "blue", "short": "Draft five producers and name a captain.", "kinds": ["free", "staked"], "status": "live", "href": "fantasy.html",
       "line": "Draft 5 producers under a salary cap, with a captain who scores double. Weeks 4 and 5 are free play. Stake now: it counts from week 6 (Sun 29 Nov, 7 PM ET)." },
-    { "id": "golf", "name": "Block Golf", "icon": "⛳", "accent": "hot", "short": "Your places in every game set your score.", "kinds": ["free"], "status": "live", "href": "golf.html",
+    { "id": "golf", "name": "Block Golf", "icon": "⛳", "accent": "hot", "short": "Your places in every game set your score.", "kinds": ["free"], "status": "live", "results": true, "href": "golf.html",
       "line": "Every Knode Games game is a hole: your place on each game's weekly board sets your strokes. Nothing to pick; lowest score wins.",
       "board": { "data": "games-data/golf/board.json", "unranked": "Block Golf is free to play: everyone is on one board.",
         "free": { "show": 6, "byPlace": true, "prize": "Block Golf pays no prizes." },
@@ -51,7 +51,7 @@
       "board": { "data": "games-data/overunder/board.json", "soon": "First results Mon 30 Nov.",
         "free": { "show": 6, "prize": "More or Fewer is free play and pays no prizes yet." },
         "columns": [{ "key": "pts", "label": "Points" }] } },
-    { "id": "combo", "name": "Combo Card", "icon": "🎟️", "accent": "hot", "short": "Stack 2 to 10 calls on one card.", "kinds": ["free", "staked"], "status": "preview", "href": "combo.html", "opens": "Practice from Wed 25 Nov",
-      "line": "Build a card of 2 to 10 calls from the races and Block X. Every leg must hit; harder legs pay more. Preview: build and share cards now; practice play from Wed 25 Nov, staking from Sun 6 Dec, 7 PM ET." }
+    { "id": "combo", "name": "Combo Card", "icon": "🎟️", "accent": "hot", "short": "Put 2 to 10 picks on one card.", "kinds": ["free", "staked"], "status": "preview", "href": "combo.html", "opens": "Practice play now",
+      "line": "Build a card of 2 to 10 picks from the races and Block X. Get every pick right to score points. Practice play now; staking from Sun 6 Dec, 7 PM ET." }
   ]
 }

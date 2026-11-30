@@ -78,6 +78,7 @@ test("standards every game page meets: nicknames (D-078), stake badge and panel 
   assert.match(js, /nameOf\(card\.a\)/, "the leader's card line shows a nickname");
   assert.doesNotMatch(js + html, /KBoard\.create|id="gf-board"|id="board-box"/, "no copy of the board on the game page");
   assert.match(html, /<a href="index\.html#leaderboard\/golf">Leaderboard<\/a>/);
+  assert.match(html, /<a class="btn ghost" href="index\.html#results\/golf">Results →<\/a>/, "the Results tab is linked (#137)");
   assert.match(js, /const GAME_ID = 6;/);
   // D-586: no stake badge (nothing invites staking); the panel only for a wallet that still has stake in Block Golf.
   assert.doesNotMatch(js + html, /KStake\.badge|stake-badge/);
@@ -121,7 +122,7 @@ test("the Clubhouse: the page's ladder text matches the shared rules, and it rea
 test("GAME-PAGE-STANDARD (M-607): box first, the scorecard open, then one links row and two closed rows, nothing else open", () => {
   const main = html.slice(html.indexOf('<main class="gf">'), html.indexOf("</main>"));
   assert.match(main, /^<main class="gf">\s*<aside class="page-box" data-game="golf">/, "the shared box is first in <main>");
-  assert.match(main, /<h1>Block Golf<\/h1>\s*<p class="gf-links"><a href="#rules" id="rules-link">Rules<\/a> · <a href="index\.html#leaderboard\/golf">Leaderboard<\/a> · <a href="ruler\.html">Ruler<\/a><\/p>/);
+  assert.match(main, /<h1>Block Golf<\/h1>\s*<p class="gf-links"><a href="#rules" id="rules-link">Rules<\/a> · <a href="index\.html#results\/golf">Results<\/a> · <a href="index\.html#leaderboard\/golf">Leaderboard<\/a> · <a href="ruler\.html">Ruler<\/a><\/p>/);
   assert.doesNotMatch(main, /gf-kicker|gf-lede|id="practice"|id="how"/, "no second intro, no note box, no old How it works");
   const folds = [...main.matchAll(/<details([^>]*)>/g)].map((m) => m[1]);
   assert.deepEqual(folds, [' class="fold" id="curious"', ' class="fold gf-how" id="rules"'], "exactly two fold-outs, closed on load (no open attribute)");
