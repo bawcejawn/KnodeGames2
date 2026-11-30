@@ -24,8 +24,7 @@ test("every page with the wallet button loads send-progress.js right after heade
   for (const f of fs.readdirSync(path.join(APP, "web")).filter((x) => x.endsWith(".html"))) {
     const s = read(`web/${f}`);
     if (!s.includes('<script src="header-wallet.js"></script>')) { assert.ok(!s.includes("send-progress.js"), f); continue; }
-    // Home is at its 25-script budget (Speed, D-982): no progress line there until the Library frees a slot (M-997 reply).
-    if (f === "index.html") { assert.ok(!s.includes("send-progress.js"), "Home: not loaded (script budget)"); continue; }
+    // D-1033: Home has a 26th end-of-page script slot for the progress line (Speed raises the budget test).
     assert.match(s, /<script src="header-wallet\.js"><\/script>\s*(<script src="nav\.js"><\/script>\s*)?<script src="send-progress\.js"><\/script>/, f);
     n++;
   }
