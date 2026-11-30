@@ -2567,6 +2567,30 @@ jobs:
                   hold(pre + "/board.json", "VHP ruler, week %d: %s" % (lwk, why), True)
                   if os.path.isfile(os.path.join(d, "P%03d.json" % lwk)): hold(pre + "/P%03d.json" % lwk, "VHP ruler: the board it comes from is held", True)
                   if os.path.isfile(os.path.join(vdir, "W%d.json" % lwk)): hold(pre + "/vault/W%d.json" % lwk, "VHP ruler: the board it comes from is held", True)
+          # M-1008 (as Bracket #195, after Bracket's week 6 went void on a held file): two loud alerts, whatever held the files.
+          # Alerts only: they hold nothing more (holding more could never publish the missing file). After every other check,
+          # so they speak even when every file is held (a stop earlier in this script is its own alert).
+          def bx_unpublished(now_, pub_):
+              if not pub_: return []
+              H_ = 3600000; cw_ = (now_ - GENESIS) // WEEK; out = []
+              def there(rel):   # published already, or published by this run (in this run's files and not held)
+                  return os.path.isfile(os.path.join(pub_, rel)) or (os.path.isfile(os.path.join(d, rel)) and (pre + "/" + rel) not in held)
+              try: idx = json.load(open(os.path.join(pub_, "index.json"), encoding="utf-8"))
+              except Exception: return []
+              weeks_ = idx.get("weeks") if type(idx) is dict else None
+              if type(weeks_) is not list or (cw_ - 1) not in weeks_ or not there("W%03d.json" % (cw_ - 1)): return []   # only when the game ran last week
+              since = now_ - (GENESIS + cw_ * WEEK)
+              if since > 2 * H_ and not there("W%03d.json" % cw_):
+                  out.append("week %d started %d h ago and has never been published (no W%03d.json in games-data); players can't see it" % (cw_, since // H_, cw_))
+              lw_ = cw_ - 1
+              pfw = idx.get("prizesFromWeek")   # vault files exist only from the prize start week (D-125). 24 h: a week is final about 2 h after it ends, and the vault's results deadline is days later
+              if type(pfw) is int and lw_ >= pfw and since > 24 * H_ and there("W%03d.json" % lw_) and not there("vault/W%d.json" % lw_):
+                  out.append("week %d ended %d h ago and its results file (vault/W%d.json) has never been published; the vault needs it before its results deadline" % (lw_, since // H_, lw_))
+              return out
+          try:
+              for m_ in bx_unpublished(now, pub): print("::error::Who Signs Block X: " + m_); held.append("!alert")
+          except Exception as e:
+              print("::error::Who Signs Block X: the unpublished-week check could not run (%s)" % type(e).__name__); held.append("!alert")
           if heldf: open(heldf, "w").write("".join(x + "\n" for x in held))
           elif held: sys.exit("held: " + ", ".join(x for x in held if x != "!alert"))
 
