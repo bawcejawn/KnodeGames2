@@ -65,3 +65,11 @@ test("Share my team: one hidden line in the sheet, navigator.share with a copy f
   const said = js.slice(js.indexOf("function shareText"), js.indexOf("function renderShare"));
   assert.doesNotMatch(said, /\b(bet|odds|wager|payout|pot|gambl)\b|×/i);
 });
+
+// D-1048: the review-day line no longer says "paid from Monday" (rewards are collected once the week is final, by Thursday).
+test("Fantasy page: D-1048 review-day words, in both places", () => {
+  const h = fs.readFileSync(`${APP}/web/fantasy.html`, "utf8");
+  const line = "Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday).";
+  assert.equal(h.split(line).length - 1, 2, "Which days count? + The week");
+  assert.doesNotMatch(h, /checked and paid from Monday/);
+});
