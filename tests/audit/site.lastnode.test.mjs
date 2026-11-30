@@ -28,9 +28,10 @@ test("lastnode.html: strict CSP (games-data, race-data and blocks-data only), sc
   for (const b of ["games-data", "race-data", "blocks-data"]) assert.match(csp, new RegExp(`connect-src [^;]*https://raw\\.githubusercontent\\.com/bawcejawn/KnodeGames2/${b}/`));
   assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
   assert.match(csp, /frame-src 'none'/); assert.match(csp, /object-src 'none'/);
-  // No origin beyond what the race page already allows (plus the games-data branch).
+  // No origin beyond what the race page already allows (plus the games-data branch, and prize-settings for the free-prize
+  // switch the page reads: M-987, Repo Lens 3).
   const race = read("race.html").match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)[1];
-  assert.equal(csp.replace(" https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/", ""), race);
+  assert.equal(csp.replace(" https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/", "").replace(" https://raw.githubusercontent.com/bawcejawn/KnodeGames2/prize-settings/", ""), race);
   assert.doesNotMatch(h, /<script>(?!<\/script>)|\son[a-z]+="/, "no inline scripts or handlers");
   const order = ["guest.js", "wallet.js", "header-wallet.js", "nav.js", "chain-blocks.js", "race-math.js", "lastnode-math.js", "board.js", "lastnode.js"].map((f) => h.indexOf(f === "lastnode.js" ? `<script type="module" src="${f}"></script>` : `<script src="${f}"></script>`));
   assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), "script order");

@@ -30,7 +30,7 @@ import * as SP from "./js/lib/send-picks.js";
   let DATA = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/lastnode/";
   // The owner's free-prize switches (bot/free-prizes.ts, the prize-settings branch; the same file the Games page reads).
   // M-892 / D-957: the page says plainly whether this week's free play pays the 2 + 1 VHP prize (a guest can win it).
-  // data-source.js serves it from the data mirror (data.knodegames.com, in the CSP); if that fails, the line stays silent.
+  // data-source.js serves it from the data mirror (data.knodegames.com) and falls back to GitHub; both are in the CSP.
   const PRIZE_URL = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/prize-settings/free-prizes.json";
   let prizeRows = null;   // game 13's switch history, [{ from, on }], or null until read
   async function loadPrize() {

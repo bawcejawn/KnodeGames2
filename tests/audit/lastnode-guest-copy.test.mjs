@@ -32,8 +32,8 @@ test("no wallet: one big Play free button, and 'node' explained in plain words",
   assert.match(js, /A node is one of the computers that run the Koinos network\. Pick the one you think lasts longest\. It's free: no crypto needed\./);
   assert.doesNotMatch(js, /Connect a wallet to pick \(Kondor, KOIN Vault or a guest wallet\)/);
   assert.match(box["lastnode.html"][1], /^Pick a node \(one of the computers that run Koinos\); each hour the unluckiest node is knocked out\. Free to play\.$/);
-  // The switch file is read through the site's data mirror (data.knodegames.com, already allowed); the CSP is unchanged.
-  assert.doesNotMatch(html, /KnodeGames2\/prize-settings\//);
+  // The switch file: the data mirror first, GitHub as the fallback, so the CSP allows prize-settings/ (M-987).
+  assert.match(html, /connect-src [^;]*https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/prize-settings\//);
 });
 
 test("the clock never sits at 0:00 waiting for the hour's data", () => {
