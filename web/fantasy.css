@@ -159,6 +159,8 @@
 .fx-save[disabled] { background: rgba(255, 255, 255, .12); color: var(--navy-muted); box-shadow: none; }
 .fx-ghost { font-size: 14px; font-weight: 700; padding: 10px 16px; border-radius: 99px; border: 1px solid rgba(255, 255, 255, .3); background: transparent; color: var(--navy-ink); }
 .fx-ghost[hidden] { display: none; }
+.fx-share { margin: 10px 0 0; font-size: 13px; color: var(--navy-muted); }
+.fx-share[hidden] { display: none; }
 @media (max-width: 520px) { .fx-btns, .fx-save { width: 100%; } .fx-btns { flex-direction: column-reverse; } }
 
 /* ── draft board ── */
