@@ -510,7 +510,9 @@
     const id = tx.transaction && tx.transaction.id;
     progress("sent", "Sent. Waiting for the next block…");
     // M-903 W1: the "Save your progress" box waits until the block is confirmed, so it never covers the first pick's result.
-    if (id) { try { await W.provider.wait(id, "byBlock", 90000); guestNudge(); return id; } catch { return null; } }
+    // Also when the block did not show within 90 s, or there is no id to wait for: the box shows once anyway (R4-89 L-2).
+    if (id) { try { await W.provider.wait(id, "byBlock", 90000); guestNudge(); return id; } catch { guestNudge(); return null; } }
+    guestNudge();
     return null;
   }
   /** Audit (guest) M-2: once, after a guest's first answer, ask them to back the key up. */
@@ -576,6 +578,16 @@
 
   /** Sign and send. Returns the transaction id once the network has it in a block (or null when it isn't seen yet).
    *  Throws on rejection or failure, with a readable message. */
+  /** The text of a "failed" event (R4-89 L-1): the quoted reason if there is one, never JSON, at most 240 characters. */
+  function failText(e) {
+    let m = String(typeof e === "string" ? e : (e && e.message) || "");
+    try { const j = JSON.parse(m); m = Array.isArray(j) ? j.filter((x) => typeof x === "string").join(" ") : typeof j === "string" ? j : ""; } catch { /* plain text */ }
+    const q = m.match(/"([^"]{1,240})"/);
+    if (q) m = q[1];
+    m = m.replace(/[{}\[\]]/g, "").replace(/\s+/g, " ").trim();
+    return (m || "It did not go through.").slice(0, 240);
+  }
+
   /** M-903 W1: every send ends with one "done" or "failed" event, whichever wallet signed it. */
   async function send(label, ops, opts = {}) {
     try {
@@ -583,7 +595,7 @@
       progress("done", id ? "Done. It is in a block." : "Sent. It can take a minute to show.");
       return id;
     } catch (e) {
-      progress("failed", String((e && e.message) || e));
+      progress("failed", failText(e));
       throw e;
     }
   }

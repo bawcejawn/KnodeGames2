@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 
 const APP = process.env.APP || ".";
 const src = fs.readFileSync(`${APP}/web/wallet.js`, "utf8");
@@ -21,7 +22,7 @@ test("the page status line is only called from the one progress helper", () => {
 test("all four phases are used, and every send ends in done or failed", () => {
   for (const p of ["signing", "sent", "done", "failed"]) assert.ok(src.includes(`progress("${p}"`), p);
   assert.match(src, /async function send\(label, ops, opts = \{\}\) \{\s*try \{\s*const id = await sendInner\(label, ops, opts\);/);
-  assert.match(src, /progress\("failed", String\(\(e && e\.message\) \|\| e\)\);\s*throw e;/);
+  assert.match(src, /progress\("failed", failText\(e\)\);\s*throw e;/);
 });
 
 test("the save-progress nudge comes after the block is confirmed, not right after sending", () => {
@@ -30,4 +31,31 @@ test("the save-progress nudge comes after the block is confirmed, not right afte
   const tail = src.slice(i, i + 500);
   assert.ok(tail.indexOf("provider.wait(id") < tail.indexOf("guestNudge()"));
   assert.doesNotMatch(src.slice(i - 200, i + 120).split("provider.wait")[0], /guestNudge\(\);/);
+});
+
+function failTextOf() {
+  const a = src.indexOf("  function failText(e)"), b = src.indexOf("  /** M-903 W1: every send ends");
+  assert.ok(a > 0 && b > a);
+  const ctx = vm.createContext({ String, JSON, Array });
+  vm.runInContext(src.slice(a, b) + "\nthis.failText = failText;", ctx);
+  return ctx.failText;
+}
+
+test("R4-89 L-1: the failed text is a short plain reason, never JSON", () => {
+  const failText = failTextOf();
+  const reverted = new Error(JSON.stringify(["contract: answers for this question are closed", { x: 1 }]));
+  assert.doesNotMatch(failText(reverted), /[{}]/);
+  assert.equal(failText(reverted), "contract: answers for this question are closed");
+  assert.doesNotMatch(failText(new Error(JSON.stringify({ a: 1 }))), /[{}\[\]]/);
+  assert.equal(failText(new Error('the node said "pick is locked" today')), "pick is locked");
+  assert.equal(failText(new Error("x".repeat(500))).length, 240);
+  assert.equal(failText(new Error("")), "It did not go through.");
+});
+
+test("R4-89 L-2: the nudge also shows when the block does not show in 90 s and when there is no id", () => {
+  const i = src.indexOf('provider.wait(id, "byBlock", 90000); guestNudge(); return id; }');
+  assert.ok(i > 0);
+  const tail = src.slice(i, i + 220);
+  assert.match(tail, /catch \{ guestNudge\(\); return null; \}/);
+  assert.match(tail, /\}\s*guestNudge\(\);\s*return null;/);
 });
