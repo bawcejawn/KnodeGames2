@@ -333,9 +333,9 @@ test("R-BX-22 / D-129: the page offers Sunday (UTC) targets as fun rounds, label
   assert.match(js, /const offer = \(\) => G\.offerRounds\(head\.height\)\.filter\(inPlay\)\.slice\(0, MAX_OPEN\);/, "the open targets in the game's weeks are offered, Sunday's too, up to 12 at a time (owner, 14 Nov)");
   assert.match(js, /rounds = offer\(\)/);
   assert.match(js, /Fun round · not the week/);
-  assert.match(js, /Sunday is review day: results are checked and paid from Monday\./, "WEEK_CYCLE.md §2's required page line");
+  assert.match(js, /Sunday is review day: results are checked, and rewards can be collected once the week's results are final \(by Thursday\)\./, "WEEK_CYCLE.md §2's required page line");
   const html = fs.readFileSync(path.join(APP, "web/blockx.html"), "utf8");
-  assert.match(html, /Sunday is review day: results are checked and paid from Monday\./);
+  assert.match(html, /Sunday is review day: results are checked, and rewards can be collected once the week's results are final \(by Thursday\)\./);
   assert.match(html, /final from Monday 00:00 UTC/);
   assert.doesNotMatch(html, /final 12 hours after/);
   // The rule itself: Sunday UTC from Week 1 (vault week 3), the same as the Race.
