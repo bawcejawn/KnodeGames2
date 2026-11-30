@@ -70,6 +70,21 @@ test("D-921/D-922: a near miss (hour 31's last block 30 blocks short) waits in t
   assert.ok(lines.some((l) => /30 blocks short\): waiting up to 6 minutes/.test(l)), lines.join("\n"));
 });
 
+test("R1 (#202): no record when the slower node is 1 block short, even after the near-miss wait", async () => {
+  const end = at(c.n0 + 31);
+  const still = (n, lib) => Object.assign(n, { head: async () => ({ height: lib + 60, id: "x", lib }) });
+  const A = still(new FakeNode(c.raw, { head: end + 600 }), end + 540), B = still(new FakeNode(c.raw, { name: "B", head: end + 59 }), end - 1);
+  assert.deepEqual(await recordHours(A, B, c.texts[30], { ...opts, pollMs: 5, nearWaitMs: 50 }), []);
+});
+
+test("R1 (#202): no record when only one node is past the end (the other is far short: no wait either)", async () => {
+  const end = at(c.n0 + 31), lines = [];
+  const still = (n, lib) => Object.assign(n, { head: async () => ({ height: lib + 60, id: "x", lib }) });
+  const A = still(new FakeNode(c.raw, { head: end + 70 }), end + 10), B = still(new FakeNode(c.raw, { name: "B", head: end - 240 }), end - 300);
+  assert.deepEqual(await recordHours(A, B, c.texts[30], { ...opts, pollMs: 5, nearWaitMs: 50, log: (l) => lines.push(l) }), []);
+  assert.ok(!lines.some((l) => /waiting up to/.test(l)), "300 blocks short on the slower node: no wait");
+});
+
 test("D-921/D-922: the near-miss wait gives up after its limit and records nothing (the next start picks it up)", async () => {
   const head = at(c.n0 + 31) - 40 + 60;   // 40 blocks short, but the heads never move
   const still = (n) => Object.assign(n, { head: async () => ({ height: head, id: "x", lib: head - 60 }) });
