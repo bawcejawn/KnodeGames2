@@ -157,7 +157,46 @@
           "seal": "51ac1972d5d57f24e64ccc5839933b24b1d0691d65710f04c554cf88f0f554d1"
         }
       ],
-      "vhpSeal": "e2358641437746ce6c5d4d3f07d877c8802e819967a5c49579c3307d3f82c161"
+      "vhpSeal": "e2358641437746ce6c5d4d3f07d877c8802e819967a5c49579c3307d3f82c161",
+      "result": {
+        "void": false,
+        "option": 0,
+        "value": "208",
+        "dataHash": "b0018eb5de2279aabf9c15985110268cd6d1a7ac412405f4a36583e2edead2d8",
+        "resolvedAt": "2026-12-01T09:49:08.430Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41515781,
+          "decidedHeight": 41541200,
+          "readings": [
+            41531646,
+            41532780,
+            41533956,
+            41535119,
+            41536301,
+            41537465,
+            41537553,
+            41538638,
+            41539862,
+            41540995
+          ],
+          "readingsInWindow": 10,
+          "values": {
+            "1DAHmrQJMAbn4FmMMrew78wPUizjVdbBrd": {
+              "release": "84231430084654",
+              "end": "83495595468248",
+              "change": "−0.87%",
+              "height": 41540995
+            },
+            "18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m": {
+              "release": "70920924989521",
+              "end": "70707600087768",
+              "change": "−0.30%",
+              "height": 41536301
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D1-2",
@@ -299,9 +338,17 @@
             "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR": "2072642702509"
           },
           "seal": "6fb74ed8f42d21a2b463156023850d85dc35f4b47f25a5fe88be1e5c17f483e2"
+        },
+        {
+          "height": 41542140,
+          "readAt": "2026-12-01T10:38:32.051Z",
+          "values": {
+            "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR": "2071003789324"
+          },
+          "seal": "ce38ac7b267cf5a23464d15fd5edbe93ff2531042570c884a1e4f432994421e5"
         }
       ],
-      "vhpSeal": "c936061500e48c65cc450c44972d5a9bf265f068db6d23d5ee39d9fe8f6e0f49"
+      "vhpSeal": "2fa0422c5e8696f196f608229a707f8611f83b1929200215b3cde5aa9bb34ca5"
     },
     {
       "id": "W006-D1-3",
@@ -445,7 +492,39 @@
           "seal": "c3a1c830bc3bad9e1e480dc5dd6802941374d96ad62830b7a0322fbc97a0d054"
         }
       ],
-      "vhpSeal": "34b51ebd04bd3e510ea7693e12556451d06a7b94a60b1fe148ddb33092f69684"
+      "vhpSeal": "34b51ebd04bd3e510ea7693e12556451d06a7b94a60b1fe148ddb33092f69684",
+      "result": {
+        "void": false,
+        "option": 0,
+        "value": "824",
+        "dataHash": "b0018eb5de2279aabf9c15985110268cd6d1a7ac412405f4a36583e2edead2d8",
+        "resolvedAt": "2026-12-01T09:49:08.430Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41515781,
+          "decidedHeight": 41540914,
+          "readings": [
+            41531646,
+            41532780,
+            41533956,
+            41535119,
+            41536301,
+            41537465,
+            41537553,
+            41538638,
+            41539862
+          ],
+          "readingsInWindow": 10,
+          "values": {
+            "1GGxRhLN7Ek54xycG5XaZBE4bCgwV2xtvk": {
+              "release": "110340721213615",
+              "end": "109490989788275",
+              "change": "−0.77%",
+              "height": 41539862
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D1-4",
@@ -599,7 +678,46 @@
           "seal": "99793068a6f35a50f3bb965c36392d977d325dc5b0a3d3387682c311397b9592"
         }
       ],
-      "vhpSeal": "bab3bfcbeb7ab19859674eb5e2c78891c071448d3bdbfc5b19f242f2e69d9bc5"
+      "vhpSeal": "bab3bfcbeb7ab19859674eb5e2c78891c071448d3bdbfc5b19f242f2e69d9bc5",
+      "result": {
+        "void": false,
+        "option": 0,
+        "value": "236",
+        "dataHash": "b0018eb5de2279aabf9c15985110268cd6d1a7ac412405f4a36583e2edead2d8",
+        "resolvedAt": "2026-12-01T09:49:08.430Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41515781,
+          "decidedHeight": 41541034,
+          "readings": [
+            41531646,
+            41532780,
+            41533956,
+            41535119,
+            41536301,
+            41537465,
+            41537553,
+            41538638,
+            41539862,
+            41540995
+          ],
+          "readingsInWindow": 10,
+          "values": {
+            "14f34kUNZugf2DK4hPJGy4AkmBM7Y4pvVu": {
+              "release": "117966757419753",
+              "end": "120350056538485",
+              "change": "+2.02%",
+              "height": 41531646
+            },
+            "1G2QjRtNwEfqGwX7SMD8LNjWgJdWA7XtSU": {
+              "release": "88257496170281",
+              "end": "90040382444148",
+              "change": "+2.02%",
+              "height": 41531646
+            }
+          }
+        }
+      }
     }
   ],
   "daySeal": "d18d18d7e04e8885a5bc6d404ac29af280c9ef92031df0ef9dcb25d05ed1491d"
