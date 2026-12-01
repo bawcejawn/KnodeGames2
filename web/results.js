@@ -459,7 +459,7 @@
         el("thead", {}, el("tr", {}, el("th", { class: "num", text: "Place" }), el("th", { text: "Player" }), el("th", { class: "num", text: "To par" }), el("th", { class: "num", text: "Strokes" }), el("th", { class: "num", text: "Points" }))),
         el("tbody", {}, ...shown.map((c) => el("tr", { class: c.a === me() ? "me" : null }, el("td", { class: "num", text: fmt(c.place) }), el("td", {}, link(c.a)), el("td", { class: "num", text: toPar(c.toPar) }), el("td", { class: "num", text: fmt(c.strokes) }), el("td", { class: "num", text: fmt(c.pts) })))))) : null;
       box.replaceChildren(band, el("div", { class: "results rr-list" }, head, table, cards.length > shown.length ? el("p", { class: "muted", text: `Top 200 of ${fmt(cards.length)}; the full list is on the leaderboard.` }) : null),
-        el("p", { class: "muted res-foot" }, "Your place on each game's weekly board becomes your strokes on that hole; your worst hole is dropped. Lowest score wins. ", el("a", { href: "golf.html", text: "Your scorecard" }), " · ", el("a", { href: "index.html#leaderboard/golf", text: "Block Golf leaderboard" })));
+        el("p", { class: "muted res-foot" }, "Your place on each game's weekly board becomes your strokes on that hole; your worst hole is dropped. The lowest score tops the board. ", el("a", { href: "golf.html", text: "Your scorecard" }), " · ", el("a", { href: "index.html#leaderboard/golf", text: "Block Golf leaderboard" })));
     },
   };
   const ADAPTERS = { race, blockx, bracket, lastnode, golf };
