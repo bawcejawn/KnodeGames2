@@ -238,3 +238,15 @@ test("friendlyError (app.js, swap.js): a KOIN Vault wallet gets the real error t
 test("node-page.js: the element helper skips empty attributes", () => {
   assert.match(read("web/node-page.js"), /for \(const \[k, v\] of Object\.entries\(attrs\)\) \{ if \(v == null\) continue; e\.setAttribute\(k, v\); \}/);
 });
+
+// R4 L-1 (#224): our own plain line is never shown as KOIN Vault's text.
+test("friendlyError (app.js, swap.js): the wallet's own too-fast line has no 'KOIN Vault says' in front", () => {
+  for (const f of ["web/app.js", "web/swap.js"]) {
+    const src = read(f), i = src.indexOf("function friendlyError(");
+    const body = src.slice(i, src.indexOf("\n  }\n", i));
+    const fe = new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}")({ KWallet: { kind: "vault" } });
+    const line = "Your last action is still being added. Wait a few seconds, then try again.";
+    assert.equal(fe(line), line, f);
+    assert.equal(fe("not enough mana here"), "KOIN Vault says: not enough mana here", "KOIN Vault's own text keeps its prefix");
+  }
+});
