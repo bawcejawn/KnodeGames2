@@ -156,7 +156,9 @@ test("Golf's docs are current: the game file says free to play, and the runbook 
   assert.doesNotMatch(doc, /golf-v2|PR #187|Held for the Shared Game Kit/, "no 5 Nov status left");
   assert.match(rb, /never change or delete the GitHub variable `GOLF_STAKED_FROM_WEEK`/);
   assert.match(rb, /npm run golf -- status/);
-  assert.match(rb, /`game-add 6 "Block Golf" --free`/, "D-1036: the restart is --free only");
+  assert.match(rb, /`npm run bot -- game-add 6 "Block Golf" --free`/, "D-1036: the restart is --free only");
+  assert.match(rb, /`npm run bot -- game-apply 6`/, "Vault: the restart happens only with game-apply after the 48-hour notice");
+  assert.match(rb, /\*\*0 VHP staked\*\*/, "Vault: no stake may be left in game 6");
   assert.doesNotMatch(rb + doc, /game-add 6[^`\n]*--staked/, "never a --staked restart for Golf");
   assert.doesNotMatch(rb + doc, /\.env\b[^`]*=|PRIVATE|seed phrase/i, "no secrets asked for");
 });

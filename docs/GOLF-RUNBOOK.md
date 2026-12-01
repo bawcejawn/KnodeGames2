@@ -55,9 +55,12 @@ GitHub → Settings → Secrets and variables → Actions → Variables → `GOL
 
 ## 7. Restart game 6 in the vault (only after the kit switch, D-1036)
 This is a chain step, so it is the owner's own, with Vault. It is not needed for Golf to run: Golf is free to play and writes no vault file.
-1. **After Golf's kit switch (Wed 30 Dec), the owner withdraws his 10 VHP from game 6** on the Golf page or the Stake page. While game 6 holds any stake, the vault refuses a restart without `--staked`.
-2. **The owner runs `game-add 6 "Block Golf" --free` as a dry run, Vault checks the output, then the owner sends it.** Free prize only, never `--staked`.
-3. The free prize itself stays off until the owner switches it on (`npm run prizes -- on 6`, with Vault).
+1. **After Golf's kit switch (Wed 30 Dec), the owner withdraws his 10 VHP from game 6.** Then `npm run bot -- games` must show game 6 with **0 VHP staked** (anyone's stake, not only the owner's) and **not active**. If it still shows active, the owner first runs `npm run bot -- game-stop 6` as a dry run, Vault checks it, then sends it; the game earns through that week.
+2. **The owner runs `npm run bot -- game-add 6 "Block Golf" --free` as a dry run.** It must show `propose_game` with `"staked":false,"free_prize":true` and the 48-hour notice. Vault checks it, then the owner sends it. Never `--staked`.
+3. **48 hours later, and within 7 days, the owner runs `npm run bot -- game-apply 6` as a dry run.** It must say which week game 6 earns from. Vault checks it, then the owner sends it. Not Mon 7 AM to Wed 7 PM ET (payout close), never Sun 6:30 to 7:30 PM ET.
+4. The free prize itself stays off until the owner switches it on (`npm run prizes -- on 6`, with Vault).
+
+Why: the vault refuses an announce on a running game ("deactivate it first"), refuses `--free` only while **any** stake is in game 6, and the restart only happens with `game-apply` after the 48-hour notice (it expires after 7 days).
 
 ## 8. Who to tell
 | Problem | Chat |
