@@ -2233,9 +2233,13 @@ jobs:
                   if _f.endswith(".json"):
                       assert js_safe(json.load(open(os.path.join(_root, _f), encoding="utf-8"))), "a value the recorder (JavaScript) can't read back exactly: " + _f
           def target_ok(t):
-              if type(t) is not dict or not set(t) <= {"round", "height", "final", "checked", "signer", "time", "lockTime", "card", "void", "picks", "next"}: return False
+              if type(t) is not dict or not set(t) <= {"round", "height", "final", "checked", "signer", "time", "lockTime", "card", "void", "picks", "next", "w5", "w10"}: return False
               # Within 5 / within 10 (dark until BLOCKX_WITHIN_FROM): when present, exactly the 9 signers after X.
               if "next" in t and not (type(t["next"]) is list and len(t["next"]) == 9 and all(isaddr(x) for x in t["next"])): return False
+              # Their picks (games 18 and 19): only with "next", both or neither; [player, producer, time, staked], no points.
+              if ("w5" in t) != ("w10" in t) or ("w5" in t and "next" not in t): return False
+              for wk in ("w5", "w10"):
+                  if wk in t and not (type(t[wk]) is list and len(t[wk]) <= 100000 and all(type(x) is list and len(x) == 4 and isaddr(x[0]) and isaddr(x[1]) and nat(x[2]) and type(x[3]) is int and x[3] in (0, 1) for x in t[wk])): return False
               if not ({"round", "height", "final", "checked", "signer", "time", "lockTime", "card", "picks"} <= set(t)): return False
               if not (nat(t.get("round")) and nat(t.get("height")) and t["height"] >= t["round"] and t.get("final") is True and type(t.get("checked")) is int and t["checked"] in (0, 1, 2)): return False
               if not (t.get("signer") is None or isaddr(t["signer"])) or not nat(t.get("time")) or not nat(t.get("lockTime")): return False

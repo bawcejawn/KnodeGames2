@@ -78,7 +78,14 @@ type Target = {
    *  on both nodes. Present only on targets at or after the start block; absent otherwise (so a run with the switch off
    *  writes today's files byte for byte). */
   next?: string[];
+  /** Within 5 (game 18) and within 10 (game 19) picks for the same round, read on both nodes, present with `next`:
+   *  [player, producer, pick time (ms), Staked (1) or Free play (0)]. Points are worked out on the board (the ruler's card). */
+  w5?: WPick[]; w10?: WPick[];
 };
+/** A within-N pick as recorded (no points: they come from the ruler's card on the board). */
+type WPick = [string, string, number, number];
+/** Picks games for within 5 and within 10 (bot/picks.ts WITHIN5_GAME / WITHIN10_GAME). */
+export const WITHIN_GAMES = Object.freeze({ 5: 18, 10: 19 } as const);
 type WeekFile = { v: 1; week: number; start: number; end: number; game?: number; targets: Target[] };
 type Card = { at: number; field: { a: string; vhp: number }[]; paddock: { a: string; vhp: number }[]; [k: string]: any };
 export type RawPick = { player: string; producer: string; time: number };
@@ -583,6 +590,13 @@ export async function run(o: Opts) {
       if (ch.lib < head.lib) head.lib = ch.lib;
     }
   }
+  /** The within start block's time, both nodes agreeing (null: they disagree); read once, only when a target needs it. */
+  let startTimeMemo: number | null | undefined;
+  const withinStartTime = async (): Promise<number | null> => {
+    if (startTimeMemo !== undefined) return startTimeMemo;
+    const a = (await blockP(WITHIN_FROM!)).time, c = blockC ? (await blockC(WITHIN_FROM!)).time : a;
+    return (startTimeMemo = a === c ? a : null);
+  };
   const badGames = new Set<any>();   // R-BX-25 / Repo Lens #E-21 L-2: started games whose settings on chain are wrong
   // Repo Lens #E-23 L-1: a started game that is not on the Picks contract at all. Nobody could pick, so its targets are
   // recorded with no picks (and voided at the 3-day edge as usual), and the week can still go final if it is applied late.
@@ -954,11 +968,35 @@ export async function run(o: Opts) {
         }
         if (!next) { problems.push(`block ${h}: the two nodes disagree about a signer of blocks ${h + 1} to ${h + WITHIN_SPAN}; not recorded this run`); if (old) voidAt(r, h, b.time, lock.time, "the two nodes disagreed about the blocks after it until it left the 3-day window", G); continue; }
       }
+      // The within 5 / within 10 picks (games 18 and 19, same round), both nodes agreeing. Picks sent before the start
+      // block's time don't count (owner, M-704). Staked or Free play is read like game 12's, on both nodes.
+      let wp: { 5: WPick[]; 10: WPick[] } | undefined;
+      if (next && picksRead) {
+        const startTime = await withinStartTime();
+        const both = async (g: number) => {
+          const a = await picksRead(o.p, r, g), c = o.check ? await picksRead(o.check, r, g) : a;
+          const key = (x: RawPick[]) => JSON.stringify([...x].sort((u, v) => (u.player < v.player ? -1 : u.player > v.player ? 1 : 0)));
+          return key(a) === key(c) ? a : null;
+        };
+        const r5 = await both(WITHIN_GAMES[5]), r10 = await both(WITHIN_GAMES[10]);
+        if (!r5 || !r10) { problems.push(`block ${h}: the two nodes disagree about the within 5 / within 10 picks; not recorded this run`); if (old) voidAt(r, h, b.time, lock.time, "the two nodes disagreed about its within 5 / within 10 picks until it left the 3-day window", G); continue; }
+        if (startTime === null) { problems.push(`block ${h}: the two nodes disagree about the time of the within start block ${WITHIN_FROM}; not recorded this run`); continue; }
+        const extra = [...new Set([...r5, ...r10].map((x) => x.player))].filter((a) => !players.includes(a));
+        const rk = new Set([...ranked].filter((a) => players.includes(a)));
+        if (extra.length) {
+          const e1 = await rankedRead(extra, o.p, wk), e2 = o.check ? await rankedRead(extra, o.check, wk) : e1;
+          if (e1.size !== e2.size || [...e1].some((a) => !e2.has(a))) { problems.push(`block ${h}: the two nodes disagree about which within 5 / within 10 players are Staked; not recorded this run`); if (old) voidAt(r, h, b.time, lock.time, "the two nodes disagreed about Staked status until it left the 3-day window", G); continue; }
+          for (const a of e1) rk.add(a);
+        }
+        const keep = (x: RawPick[]): WPick[] => x.filter((p) => p.time >= startTime).map((p) => [p.player, p.producer, p.time, rk.has(p.player) ? 1 : 0]);
+        wp = { 5: keep(r5), 10: keep(r10) };
+      }
       const t: Target = {
         round: r, height: h, final: true, checked, signer: isAddr(b.signer) ? b.signer : null, time: b.time, lockTime: lock.time,
         card: scoring ? { at: Number(card.at) || 0, top, signerVhp: m.get(b.signer) ?? null, afterAt: Number(after!.at) || 0 } : null, picks,
       };
       if (next) t.next = next;
+      if (wp) { t.w5 = wp[5]; t.w10 = wp[10]; }
       if (!card) t.void = "no handicap card was recorded for this target's lock; no points";
       // (Audit BX-93: the reason says which flag held it.)
       else if (lockFlagged) t.void = card.topInDoubt === true && !(Array.isArray(card.flagged) && card.flagged.includes(b.signer))
