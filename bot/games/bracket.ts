@@ -461,6 +461,24 @@ export function shadowSummary(w: number, wf: WeekFile, texts: (string | null)[])
 /** The day cards as bracket-math's rulerDays (address → fpct, or null for a day with no card yet). */
 export const rulerDaysOf = (texts: (string | null)[]) => texts.map((t) => (t === null ? null : new Map(Object.entries(RU.rowsOf(t)))));
 
+/** A week's seeding from its two-node seed card. `prior(w)` gives an earlier week's file (the last seeding's raw
+ *  averages come from it); `vault` is the Vault's address (pooled). Used by run() and by rehearse(), so the rehearsal
+ *  exercises the exact code a real seeding runs. */
+function seedingOf(w: number, card: any, prior: (pw: number) => WeekFile, vault: string | null): Omit<Seeding, "hash"> {
+  const at = B.seedTime(w);
+  // #E-3 M-6 / fix-check RC-1: the raw averages of the last seeding before this one (up to 4 weeks back, so a void
+  // week in between doesn't reopen the fresh-address gap); none at all → everyone on today's average
+  let lastRaw: Record<string, number> = {};
+  for (let k = 1; k <= LAST_SEEDING_WEEKS; k++) { const pw = prior(w - k); if (pw.seeding && pw.seeding.raw && Object.keys(pw.seeding.raw).length) { lastRaw = pw.seeding.raw; break; } }
+  const s = B.seeding(card, lastRaw);
+  const rows = [...card.field, ...card.paddock].filter((r: any) => isAddr(r.a) && Number.isFinite(r.vhp) && r.vhp > 0).sort((x: any, y: any) => (x.a < y.a ? -1 : 1));
+  const raw: Record<string, number> = {}; for (const r of rows) raw[r.a] = Number(r.vhp);
+  const totalVhp = Math.round(rows.reduce((t: number, r: any) => t + r.vhp, 0) * 100) / 100;
+  // pooled producers (the Knode Games Pool, i.e. the vault: its VHP is players' withdrawable stakes; D-086, #E-3 H-4)
+  const pooledAll = [vault].filter((a): a is string => !!a && isAddr(a));
+  return { at, cardAt: card.height, size: s.size, seeds: [...s.seeds], vhp: [...s.vhp], totalVhp, out: [...s.out], outVhp: [...s.outVhp], raw, pooled: pooledAll.filter((a) => s.seeds.includes(a)) };
+}
+
 /** One run. Exported for the tests, which pass fake nodes. */
 export async function run(o: Opts) {
   const OUT = o.out ?? E.BRACKET_OUT ?? "games-data/bracket";
@@ -534,20 +552,8 @@ export async function run(o: Opts) {
       if (JSON.stringify(c1) !== JSON.stringify(c2)) throw new Error("the two nodes disagree about the seeding");
       return c1;
     };
-    const seedingFrom = (card: any): Omit<Seeding, "hash"> => {
-      const at = B.seedTime(w);
-      // #E-3 M-6 / fix-check RC-1: the raw averages of the last seeding before this one (up to 4 weeks back, so a void
-      // week in between doesn't reopen the fresh-address gap); none at all → everyone on today's average
-      let lastRaw: Record<string, number> = {};
-      for (let k = 1; k <= LAST_SEEDING_WEEKS; k++) { const pw = weeks.get(w - k) ?? loadWeek(PREV, w - k); if (pw.seeding && pw.seeding.raw && Object.keys(pw.seeding.raw).length) { lastRaw = pw.seeding.raw; break; } }
-      const s = B.seeding(card, lastRaw);
-      const rows = [...card.field, ...card.paddock].filter((r: any) => isAddr(r.a) && Number.isFinite(r.vhp) && r.vhp > 0).sort((x: any, y: any) => (x.a < y.a ? -1 : 1));
-      const raw: Record<string, number> = {}; for (const r of rows) raw[r.a] = Number(r.vhp);
-      const totalVhp = Math.round(rows.reduce((t: number, r: any) => t + r.vhp, 0) * 100) / 100;
-      // pooled producers (the Knode Games Pool, i.e. the vault: its VHP is players' withdrawable stakes; D-086, #E-3 H-4)
-      const pooledAll = [o.vault === undefined ? defaultVault() : o.vault].filter((a): a is string => !!a && isAddr(a));
-      return { at, cardAt: card.height, size: s.size, seeds: [...s.seeds], vhp: [...s.vhp], totalVhp, out: [...s.out], outVhp: [...s.outVhp], raw, pooled: pooledAll.filter((a) => s.seeds.includes(a)) };
-    };
+    // the seeding (the same function the rehearsal uses, BRACKET_REHEARSE_WEEK)
+    const seedingFrom = (card: any) => seedingOf(w, card, (pw) => weeks.get(pw) ?? loadWeek(PREV, pw), o.vault === undefined ? defaultVault() : o.vault);
     if (!wf.seeding) {
       const at = B.seedTime(w);
       if (now < at) continue;
@@ -811,6 +817,70 @@ export async function run(o: Opts) {
   return { problems, weeks, board };
 }
 
+// ── the seeding rehearsal (never-void plan D-1038, check C2) ──
+/** BRACKET_REHEARSE_WEEK: a week number, or unset/empty for a normal run. Anything else stops the run (never guess). */
+export function rehearseWeekFromEnv(v: string | undefined): number | null {
+  if (v === undefined || v.trim() === "") return null;
+  if (!/^ *[0-9]{1,4} *$/.test(v) || Number(v) < 1) throw new Error(`BRACKET_REHEARSE_WEEK must be a week number (1 to 9999), not "${v.slice(0, 20)}"`);
+  return Number(v);
+}
+type CheckFn = (dir: string, pub: string, nowMs: number, env: Record<string, string>) => { held: string[] };
+type RehearseOpts = Opts & { week: number; to: string; checkOf?: CheckFn };
+/** The rehearsal: re-seed an ALREADY PUBLISHED week from the chain (both nodes, the same seedingOf as a real run), then
+ *  hand it to the publish job's own check as if it were a brand-new next-week file (its published copy taken away, the
+ *  check's clock at its seeding + 1 h). PASS only if the new seeding's sha256 is the published one AND the check holds
+ *  nothing. It exercises the exact path that lost week 6. It publishes nothing and pushes nothing: it writes only into
+ *  its own folder (`to`: in/ = the new files, pub/ = the published files without the week, rehearsal.json = the result). */
+export async function rehearse(o: RehearseOpts) {
+  const PREV = o.prev ?? E.BRACKET_PREV ?? "", OUT = o.out ?? E.BRACKET_OUT ?? "games-data/bracket", w = o.week;
+  if (!PREV) throw new Error("the rehearsal needs BRACKET_PREV (the published Bracket files)");
+  if (!o.to) throw new Error("the rehearsal needs its own folder (BRACKET_REHEARSE_OUT)");
+  const to = path.resolve(o.to), inside = (a: string, b: string) => a === b || a.startsWith(b + path.sep);
+  if (inside(to, path.resolve(PREV)) || inside(to, path.resolve(OUT)) || inside(path.resolve(OUT), to)) throw new Error("the rehearsal's folder must be apart from BRACKET_PREV and BRACKET_OUT (it never writes the real files)");
+  const published = readJson(PREV, wName(w));
+  if (!published || published.v !== FILE_V || published.week !== w || !seedingOk(w, published.seeding) || published.seeding.re !== 1)
+    throw new Error(`week ${w} has no published, confirmed seeding in BRACKET_PREV: rehearse a week that was seeded and published`);
+  const idx = readJson(PREV, "index.json");
+  if (!idx || !Array.isArray(idx.weeks) || !idx.weeks.includes(w)) throw new Error(`the published index.json doesn't list week ${w}`);
+  const RULER_FROM = RU.switchFrom(o.rulerFrom !== undefined ? o.rulerFrom : E.BRACKET_RULER_FROM_WEEK);
+  const RULER_SCHED = RU.modeScheduleOf(o.rulerSchedule !== undefined ? o.rulerSchedule : E.BRACKET_RULER_MODE);
+  const nodeP: Node = o.nodeOf ? o.nodeOf(o.p) : chainNode(o.p);
+  if (!o.check) throw new Error("the rehearsal needs a second node (RPC_CHECK), as a real seeding does");
+  const nodeC: Node = o.nodeOf ? o.nodeOf(o.check) : chainNode(o.check);
+  let head: Head = o.head ?? (await nodeP.head());
+  if (!o.head) { const hc = await nodeC.head(); if (hc.lib < head.lib) head = { ...head, lib: hc.lib, libTime: await nodeP.blockTime(hc.lib) }; }
+  const at = B.seedTime(w), checkNow = at + HOUR;
+  const c1 = await readSeedCard(nodeP, head, at), c2 = await readSeedCard(nodeC, head, at);
+  const nodesAgree = JSON.stringify(c1) === JSON.stringify(c2);
+  const base = seedingOf(w, c1, (pw) => loadWeek(PREV, pw), o.vault === undefined ? defaultVault() : o.vault);
+  const hash = seedHash(w, base);
+  const { hash: pubHash, re: _re, ...pubBase } = published.seeding;
+  const shaMatches = nodesAgree && hash === pubHash && seedHash(w, pubBase) === pubHash;
+  // the brand-new next-week file, exactly as the first seeding run writes it (run(): sections 1 and 8)
+  const wf = freshWeek(w);
+  wf.rulerFrom = RULER_FROM; wf.rulerMode = RU.rulerMode(w, RULER_FROM); wf.rulerSchedule = RULER_SCHED;
+  wf.seeding = { ...base, hash }; wf.days = emptyDays(base.size); wf.status = base.size ? "open" : "waiting";
+  const inDir = path.join(to, "in"), pubDir = path.join(to, "pub");
+  fs.rmSync(to, { recursive: true, force: true });
+  fs.mkdirSync(inDir, { recursive: true });
+  // pub/: the published files, without the rehearsed week (its file, its index entry and its ruler files)
+  fs.cpSync(PREV, pubDir, { recursive: true, filter: (src) => { const r = path.relative(PREV, src); return r !== wName(w) && !(r.startsWith("ruler" + path.sep) && path.basename(r).startsWith(wName(w).slice(0, 4))) && !fs.lstatSync(src).isSymbolicLink(); } });
+  const weeksPub = idx.weeks.filter((x: number) => x !== w);
+  fs.writeFileSync(path.join(pubDir, "index.json"), JSON.stringify({ ...idx, weeks: weeksPub }) + "\n");
+  fs.writeFileSync(path.join(inDir, wName(w)), JSON.stringify(fileOf(wf)) + "\n");
+  fs.writeFileSync(path.join(inDir, "index.json"), JSON.stringify({ v: 1, updated: new Date(checkNow).toISOString(), weeks: [...weeksPub, w].sort((a: number, b: number) => a - b), contract: idx.contract ?? null, game: B.GAME_ID, prizesFromWeek: idx.prizesFromWeek ?? null, rulerFrom: RULER_FROM, rulerSchedule: RULER_SCHED }) + "\n");
+  const checkOf: CheckFn = o.checkOf ?? (await import("../../tools/bracket-publish-check.mjs")).bracketPublishCheck;
+  const { held } = checkOf(inDir, pubDir, checkNow, { BRACKET_RULER_FROM_WEEK: E.BRACKET_RULER_FROM_WEEK ?? "", BRACKET_RULER_MODE: E.BRACKET_RULER_MODE ?? "", ...(o.rulerFrom !== undefined ? { BRACKET_RULER_FROM_WEEK: o.rulerFrom ?? "" } : {}), ...(o.rulerSchedule !== undefined ? { BRACKET_RULER_MODE: o.rulerSchedule ?? "" } : {}) });
+  const pass = shaMatches && held.length === 0;
+  const result = { week: w, pass, nodesAgree, shaMatches, publishedSha: pubHash, reseededSha: hash, held, checkClock: new Date(checkNow).toISOString() };
+  fs.writeFileSync(path.join(to, "rehearsal.json"), JSON.stringify(result, null, 1) + "\n");
+  const line = `rehearsal week ${w}: seeding sha ${shaMatches ? "matches" : nodesAgree ? "DIFFERS" : "not checked (the two nodes disagree)"}, publish check held ${held.filter((x) => x !== "!alert").length}${held.includes("!alert") ? " + an alert" : ""}: ${pass ? "PASS" : "FAIL"}`;
+  console.log(pass ? line : `::error::Producer Bracket ${line}`);
+  return result;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  run({ p: nodeProvider(RPC), check: RPC_CHECK ? nodeProvider(RPC_CHECK) : null }).catch((e) => { console.error(e); process.exit(1); });
+  const rw = rehearseWeekFromEnv(E.BRACKET_REHEARSE_WEEK);
+  if (rw !== null) rehearse({ p: nodeProvider(RPC), check: RPC_CHECK ? nodeProvider(RPC_CHECK) : null, week: rw, to: E.BRACKET_REHEARSE_OUT ?? "" }).then((r) => { if (!r.pass) process.exit(1); }, (e) => { console.error(e); process.exit(1); });
+  else run({ p: nodeProvider(RPC), check: RPC_CHECK ? nodeProvider(RPC_CHECK) : null }).catch((e) => { console.error(e); process.exit(1); });
 }
