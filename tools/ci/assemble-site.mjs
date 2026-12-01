@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { addHints } from "./preload-hints.mjs";
+import { withNav } from "../site-nav.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const out = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, "dist-site");
@@ -36,6 +37,14 @@ for (const f of fs.readdirSync(path.join(root, "web")).filter((n) => n.endsWith(
 for (const name of ["deployment.json", "game.json"]) {
   const src = path.join(root, "game-data", name);
   if (fs.existsSync(src)) copy(src, path.join(out, "game-data", name));
+}
+
+// D-1060 follow-up (RL3, RL4 and the owner agree): every published page gets its menus from tools/site-nav.mjs here, at
+// publish time. Two PRs that each pass can still leave web/ out of step with site-nav.mjs once both are merged (a menu
+// change + a new page); the published site is then still right, and main's tests no longer go red for it.
+for (const name of fs.readdirSync(out).filter((n) => n.endsWith(".html"))) {
+  const p = path.join(out, name), html = fs.readFileSync(p, "utf8"), synced = withNav(name, html);
+  if (synced !== html) { fs.writeFileSync(p, synced); console.log(`assemble-site: menus synced from tools/site-nav.mjs: ${name}`); }
 }
 
 // Speed: one preload hint per script on every published page (the CSP <meta> makes scripts load one by one without them).
