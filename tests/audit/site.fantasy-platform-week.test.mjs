@@ -22,7 +22,7 @@ test("fantasy.js: WL is the vault week, never weeks.js's count", () => {
 
 test("fantasy.html: every written week number is a vault week (4 or later); no 'Week 1/2/3' or 'Test week'", () => {
   const nums = [...html.matchAll(/\b[Ww]eeks? (\d+)(?: and (\d+))?/g)].flatMap((m) => [m[1], m[2]].filter(Boolean).map(Number));
-  assert.ok(nums.length >= 4, "the page names weeks");
+  // The week 4/5 note went in M-1035 part 2, so the page may name no week at all now; any it names is a vault week.
   for (const n of nums) assert.ok(n >= 4, `week ${n}`);
   assert.doesNotMatch(html, /Test week\b/);
 });
