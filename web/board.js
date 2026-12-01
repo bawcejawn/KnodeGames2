@@ -65,12 +65,12 @@
     // o.weekLabel(w) → the week's name on this board (Fantasy: the platform week, "Week 5"; owner, 21 Nov). Default: WL.
     const weekName = typeof o.weekLabel === "function" ? o.weekLabel : WL;
     const hidden = new Set(Array.isArray(o.hide) ? o.hide.filter((m) => m !== "week") : []);   // "week" is always shown
-    let data = null, mode = "week", who = "", kind = "main";
+    let data = null, mode = "week", who = "", kind = "main", kindPicked = false;
     // The two boards have the same names in every game (owner, 2026-10-28): KBoard.LABELS, never set per game.
     const F = o.free ? { show: Number.isInteger(o.free.show) ? o.free.show : 6, prize: typeof o.free.prize === "string" ? o.free.prize : "", main: LABELS.staked, label: LABELS.free } : null;
     const kinds = F ? [["main", F.main], ["free", F.label]].map(([k, label]) => {
       const b = el("button", { type: "button", "aria-pressed": String(k === kind), text: label });
-      b.addEventListener("click", () => { kind = k; kinds.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); render(); });
+      b.addEventListener("click", () => { kind = k; kindPicked = true; kinds.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); render(); });
       return b;
     }) : [];
     const btns = MODES.map(([m, label]) => {
@@ -101,8 +101,11 @@
       btns.forEach((b, i) => { if (hidden.has(MODES[i][0])) b.hidden = true; });
       btns[2].hidden = hidden.has("last") || !(data && data.lastWeek);
       if (mode === "last" && btns[2].hidden) { mode = "week"; btns.forEach((x, i) => x.setAttribute("aria-pressed", String(MODES[i][0] === mode))); return render(); }
-      if (F && kind === "free") return renderFree(part, rows, weekly);
       const ranked = rows.filter((r) => r && r.ranked);
+      // UI Hub (M-889 item 7): an empty Staked board opens on Free play instead of an empty table, until the player picks a tab.
+      if (F && kind === "main" && !kindPicked && !ranked.length) { kind = "free"; kinds.forEach((x, i) => x.setAttribute("aria-pressed", String(i === 1))); }
+      else if (F && kind === "free" && !kindPicked && ranked.length) { kind = "main"; kinds.forEach((x, i) => x.setAttribute("aria-pressed", String(i === 0))); }
+      if (F && kind === "free") return renderFree(part, rows, weekly);
       sub.textContent = weekly && part && part.start ? `${weekName(part.week)}, from ${day(part.start)} (UTC)` : mode === "today" && part && part.day ? `${part.day} (UTC)` : mode === "all" ? "Every week so far" : "";
       // Audit BX-41: the row's own-board place (boardPlace, ties share it) when the game publishes one.
       const placeOf = (r, i) => (Number.isInteger(r.boardPlace) && r.boardPlace > 0 ? r.boardPlace : i + 1);

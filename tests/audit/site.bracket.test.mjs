@@ -436,7 +436,7 @@ test("the shared math is read only and has no betting words", () => {
 // ── the page (site/bracket.html, bracket.js) ──
 const page = read("web/bracket.html"), js = read("web/bracket.js");
 test("the page: scripts in order, the shared board, reads only the bracket files, the block snapshot and the site", () => {
-  assert.match(page, /<script src="names\.js"><\/script>\s*<script src="stake-panel\.js"><\/script>\s*<script src="vhp-standard\.js"><\/script>\s*<script src="bracket-math\.js"><\/script>\s*<script src="board\.js"><\/script>\s*<script src="bracket\.js"><\/script>/);
+  assert.match(page, /<script src="names\.js"><\/script>\s*<script src="stake-panel\.js"><\/script>\s*<script src="vhp-standard\.js"><\/script>\s*<script src="bracket-math\.js"><\/script>\s*<script src="board\.js"><\/script>\s*<script src="data-note\.js"><\/script>\s*<script src="bracket\.js"><\/script>/);
   assert.match(page, /<link rel="stylesheet" href="board\.css">/);
   const csp = page.match(/Content-Security-Policy" content="([^"]+)"/)[1];
   assert.match(csp, /connect-src [^;]*https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/games-data\//);
@@ -479,7 +479,7 @@ test("the page says what the contract and recorder do (sizes, lock, scoring, tie
   const games = JSON.parse(read("web/games.json")).games.find((g) => g.id === "bracket");
   for (const [where, t] of [["page", page], ["bracket.js", js], ["games.json", JSON.stringify(games)], ["index.html", read("web/index.html")]]) assert.doesNotMatch(t, /pays no VHP prize|no free prize|Producer Bracket share its weekly bucket/i, where);
   assert.match(games.board.free.prize, /^1st and 2nd at the end of the week win 2 and 1 VHP \(at least 1 point\)\.$/);
-  assert.match(js, /free: \{ show: 6, prize: "1st and 2nd at the end of the week win 2 and 1 VHP \(from Week 5/);
+  assert.match(js, /free: \{ show: 6, prize: "1st and 2nd at the end of the week win 2 and 1 VHP \(at least 1 point\)\." \}/);   // no past start week
 });
 
 // ── the page and the recorder score the same way ──
