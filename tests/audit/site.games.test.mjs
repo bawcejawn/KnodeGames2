@@ -239,6 +239,16 @@ test("node-page.js: the element helper skips empty attributes", () => {
   assert.match(read("web/node-page.js"), /for \(const \[k, v\] of Object\.entries\(attrs\)\) \{ if \(v == null\) continue; e\.setAttribute\(k, v\); \}/);
 });
 
+// M-957 ask 3 (Block X): Home's Block X rules say points (no multiplier sign, D-957) and the one change with the player's own Mana.
+test("Home, Block X rules: scoring in points, a pick can be changed once with own Mana", () => {
+  const h = read("web/index.html"), i = h.indexOf('id="rp-blockx"');
+  assert.ok(i > 0);
+  const box = h.slice(i, h.indexOf("</section>", i) > i ? h.indexOf("</section>", i) : i + 4000);
+  assert.match(box, /scores 1 point for the biggest producer and more for smaller ones, up to 120 points/);
+  assert.match(box, /change a pick once, with your own Mana, until it locks 100 blocks before the target/);
+  assert.doesNotMatch(box, /from ×1|up to ×5/);
+});
+
 // M-1024: Fantasy has a Results tab and a leaderboard entry (its board is games-data/fantasy/board.json, hundredths); Survivor's
 // line no longer says it is paid from Season 2 until its game-add is applied.
 test("games.json: Fantasy publishes its board; Survivor's line makes no payment promise", () => {
