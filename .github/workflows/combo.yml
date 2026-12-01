@@ -188,6 +188,7 @@ jobs:
     needs: [record, verify]
     if: ${{ always() && needs.record.result != 'cancelled' && needs.record.result != 'skipped' && vars.COMBO_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
+    environment: seal           # SEC-01: RESULTS_SEAL_KEY lives in the "seal" environment, which only main may use
     timeout-minutes: 10
     permissions:
       contents: write         # push the games-data branch (never main)

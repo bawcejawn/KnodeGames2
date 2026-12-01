@@ -7,7 +7,8 @@
   - They run the same lines, `kit/publish/results-seal.sh`.
   - Each `vault/W<n>.json`, `vault/RELEASE-W<n>.json` and `board.json` that the run itself publishes gets a `<file>.seal` next to it.
   - The seal is an Ed25519 signature over `knodegames-results-v1`, the file's place (`<branch>:<path>`) and its exact bytes.
-  - The key is the repository secret `RESULTS_SEAL_KEY`. Only those five jobs may read it (`tests/audit/site.ci-deps.test.mjs`).
+  - The key is the secret `RESULTS_SEAL_KEY` in the GitHub **environment `seal`**, which only `main` may use. Only those five jobs name that environment and read it (`tests/audit/site.ci-deps.test.mjs`).
+  - **Why an environment (Security SEC-01):** a *repository* secret can be read by a workflow file on any pushed branch, so anyone who could push a branch could forge seals. An environment secret limited to `main` can't be read from another branch.
 - **The bot checks the seal.** Once `game-data/deployment.json` has `"resultsSealKey"` (the public key), the hourly bot:
   - **holds** a week whose results file or board isn't sealed with that key;
   - keeps a hold whose RELEASE file isn't sealed;
@@ -25,10 +26,12 @@
    node tools/results-seal-key.mjs
    ```
    It prints where it wrote the **private** key (a file in your home folder, `knodegames-results-seal-key.txt`, never in the repo). It also prints the **public** key, one line, which is safe to share.
-2. **Store the private key in GitHub:**
-   1. Go to GitHub → KnodeGames → **Settings** → **Secrets and variables** → **Actions**, and click **New repository secret**.
-   2. Name it `RESULTS_SEAL_KEY`. In Secret, open the file in Notepad, copy **all** of it (from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----`), paste it, and click **Add secret**.
-   3. **Delete the file.**
+2. **Store the private key in GitHub, in the `seal` environment (never as a repository secret):**
+   1. Go to GitHub → KnodeGames2 → **Settings** → **Environments**. If `seal` is listed, click it; otherwise click **New environment**, type `seal` and click **Configure environment**.
+   2. Under **Deployment branches and tags**, choose **Selected branches and tags**, click **Add deployment branch or tag rule**, type `main` and click **Add rule**. Leave **Required reviewers** and **Wait timer** off (the publish jobs run on their own every 30 minutes).
+   3. Under **Environment secrets**, click **Add environment secret**. Name it `RESULTS_SEAL_KEY`. In Value, open the file in Notepad, copy **all** of it (from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----`), paste it, and click **Add secret**.
+   4. Check **Settings** → **Secrets and variables** → **Actions** → **Repository secrets**: there must be **no** `RESULTS_SEAL_KEY` there. If there is one, delete it.
+   5. **Delete the file.**
 3. **Check the publish jobs seal.** Within the hour, each game's publish run (Actions tab: Producer Race, KnodeGames recorders, Block Golf, Combo Card, kit games) shows no `RESULTS_SEAL_KEY is not set` warning. The data branches then show `board.json.seal` files.
 4. **Give the public key to the chat.** It goes into `game-data/deployment.json` as `"resultsSealKey"` in a small PR. Merge it only after step 3 shows seals on both branches: from then on the bot **holds** any unsealed week.
 
@@ -40,7 +43,7 @@
 - **A publish run fails with "could not seal … (check the RESULTS_SEAL_KEY secret)":** the secret isn't a valid key. Redo steps 1 and 2. Nothing went out half sealed.
 - **The key leaked, or you want a new one:**
   1. Redo step 1 (delete the old file first).
-  2. Replace the secret.
+  2. Replace the secret in the `seal` environment.
   3. Send the new public key to the chat.
 
   Until `deployment.json` has the new public key, weeks published with the new key hold. Do it early in the week.

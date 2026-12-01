@@ -295,6 +295,7 @@ jobs:
     # Block X's recorder must have succeeded; the Bracket's may have failed (its files then stay as they were).
     if: ${{ always() && vars.GAMES_ENABLED == 'true' && github.ref == 'refs/heads/main' && needs.record.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: seal           # SEC-01: RESULTS_SEAL_KEY lives in the "seal" environment, which only main may use
     timeout-minutes: 10
     permissions:
       contents: write         # push the games-data branch (never main)
