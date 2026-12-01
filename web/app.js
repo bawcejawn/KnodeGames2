@@ -99,6 +99,14 @@
   /** Chain time now (ms): the last block's time plus however long ago we read it. */
   const nowMs = () => (S.chainTime ? S.chainTime + (Date.now() - S.seenAt) : Date.now());
   const BLOCK_MS = 3080; // typical time between Koinos blocks, for "result in about…" estimates only
+  /** M-982: what a closed question shows until its result is on chain. The chain accepts a result 60 blocks after the
+   *  window ends; up to 15 minutes after that it is "being posted", later it says plainly that the check is running late. */
+  const LATE_RESULT_MS = 15 * 60000;
+  function resultWait(q) {
+    const due = (q.windowEnd + 60 - S.height) * BLOCK_MS;
+    if (due > 0) return `Result in ~${duration(due)}`;
+    return -due > LATE_RESULT_MS ? "Result coming soon: the check is running late" : "Result being posted";
+  }
   const duration = (ms) => {
     const s = Math.max(0, ms) / 1000;
     const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
@@ -669,11 +677,11 @@
       if (h.rolled && !(h.reward > 0n)) return ["no results for this week (its share rolled over)"];
       if (h.reward > 0n) return [`${h.free ? "Top free player: " : "Won "}${amount(h.reward)} VHP${h.claimed ? " · collected" : " · "}`, ...(h.claimed ? [] : [STAKE_LINK])];
       if (h.win && !h.claimed) return ["in the top 30% · ", STAKE_LINK];   // amount not readable just now; the Stake page has it
-      return [h.staked ? (h.cutoff > 0 && h.pts >= h.cutoff ? "in the top 30%" : `missed the line${h.cutoff ? ` (${h.cutoff} pts)` : ""}`) : "free play"];
+      return [h.staked ? (h.cutoff > 0 && h.pts >= h.cutoff ? "in the top 30%" : `missed the cut${h.cutoff ? ` (${h.cutoff} pts)` : ""}`) : "free play"];
     }
     return [h.voided ? "withdrew (answers didn't count)"
       : h.reward > 0n ? `${h.free ? "Top free player: " : "Won "}${amount(h.reward)} VHP${h.claimed ? " · collected" : " · to collect"}`
-      : h.staked ? (h.pts >= h.cutoff && h.cutoff > 0 ? "in the top 30%" : `missed the line${h.cutoff ? ` (${h.cutoff} pts)` : ""}`) : "free play"];
+      : h.staked ? (h.pts >= h.cutoff && h.cutoff > 0 ? "in the top 30%" : `missed the cut${h.cutoff ? ` (${h.cutoff} pts)` : ""}`) : "free play"];
   }
   /** The last-week box for a shared-rules week (Repo Lens F-2): { hidden, k, v, note }. */
   function sharedLastWeek(P, now, closeDelay) {
@@ -892,6 +900,8 @@
     const text = m ? m[1] : msg;
     // KOIN Vault's own refusal says what it needs and why (it is KOIN Vault's text, not ours): show it, never our guess about
     // free Mana, which a KOIN Vault send does not use (the Knode sponsor is not part of that path).
+    // Our own plain line (thrown by KWallet for a nonce refusal) is not KOIN Vault's text: no "KOIN Vault says" in front (R4 L-1).
+    if (/^Your last action is still being added\./.test(text)) return text;
     if (window.KWallet && window.KWallet.kind === "vault") return `KOIN Vault says: ${text.slice(0, 240)}`;
     if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(text)) return `not enough Mana. Today's free Mana may be used up, so this one needs your own: hold a little KOIN in your wallet (its Mana refills by itself), or try again after 00:00 UTC. (${text.slice(0, 90)})`;
     return text.slice(0, 160);
@@ -1169,7 +1179,7 @@
       el("div", { class: "lane-track" },
         el("span", { class: "lane-proj", style: `width:${Math.min(100, (proj / scale) * 100)}%` }),
         el("span", { class: "lane-now", style: `width:${Math.min(100, (v / scale) * 100)}%${addr ? `;background:hsl(${hue(addr)} 62% 52%)` : ""}` }),
-        marker != null ? el("span", { class: "lane-mark", style: `left:${Math.min(100, (marker / scale) * 100)}%`, title: `line ${fmtN(marker)}` }) : null),
+        marker != null ? el("span", { class: "lane-mark", style: `left:${Math.min(100, (marker / scale) * 100)}%`, title: `mark ${fmtN(marker)}` }) : null),
       el("div", { class: "lane-num" }, el("b", {}, fmtN(v)), el("span", {}, `→ ${fmtN(Math.round(proj))}`)));
     const body = [];
     if (L.lines) {
@@ -1198,7 +1208,7 @@
             at != null ? el("i", { class: "zone-dot", style: `left:${at}%`, title: `on pace for ${fmtN(Math.round(p))}` }) : null),
           el("div", {})));
       }
-      body.push(el("p", { class: "race-note" }, `${fmtN(L.v)} so far · on pace for ${fmtN(Math.round(L.proj))}${th.length === 1 ? ` · the line is ${fmtN(th[0])}` : ""}`));
+      body.push(el("p", { class: "race-note" }, `${fmtN(L.v)} so far · on pace for ${fmtN(Math.round(L.proj))}${th.length === 1 ? ` · the mark is ${fmtN(th[0])}` : ""}`));
     } else if (Number.isFinite(L.v)) {
       body.push(el("p", { class: "race-note" }, `${L.what}: `, el("b", {}, L.show(L.v)), Number.isFinite(L.proj) && L.proj !== L.v ? ` · on pace for ${L.show(L.proj)}` : ""));
     }
@@ -1212,7 +1222,7 @@
     const status = mode === "open" ? el("span", { class: `timer${left < 3600000 ? " soon" : ""}`, title: `Answers close ${new Date(q.lockTime).toLocaleString()}` }, `Closes in ${duration(left)}`)
       : oc === 1000 ? el("span", { class: "badge badge-void" }, "Voided")
       : oc ? (mine === null ? el("span", { class: "badge badge-wait" }, "Resolved") : mine + 1 === oc ? el("span", { class: "badge badge-ok" }, "+1 point") : el("span", { class: "badge badge-miss" }, "No point"))
-      : el("span", { class: "badge badge-wait" }, `Result in ~${duration((q.windowEnd + 60 - S.height) * BLOCK_MS)}`);
+      : el("span", { class: "badge badge-wait" }, resultWait(q));
     const top = el("div", { class: "q-top" },
       el("div", { class: "q-tags" }, el("span", { class: `tier tier-${q.tier || "Medium"}` }, q.tier || "Question"), el("span", { class: "kind" }, KIND_LABEL[qKind(q)])),
       status);
@@ -1578,7 +1588,7 @@
     if (kind === "free" || practice) lastWinnerIdx = -1;
     tbody.replaceChildren(...rows.map((s, i) => el("tr", { class: [s.address === S.account ? "me" : "", i === lastWinnerIdx ? "cutline" : ""].join(" ").trim() },
       el("td", {}, el("span", { class: `rank${s.winner || freePrizeRow(s) ? " top" : ""}` }, placeOf.get(s) ? String(placeOf.get(s)) : "–")),
-      el("td", {}, el("span", { class: "addr" }, s.address === S.account ? youLabel() : walletName(s.address)), i === lastWinnerIdx ? el("span", { class: "cut-label" }, "winners' line") : null),
+      el("td", {}, el("span", { class: "addr" }, s.address === S.account ? youLabel() : walletName(s.address)), i === lastWinnerIdx ? el("span", { class: "cut-label" }, "winners' cut") : null),
       el("td", { class: "num" }, String(s.pts)),
       el("td", { class: "num" }, s.stake < UNIT ? el("span", { class: "badge badge-free" }, "Free play") : `${amount(s.stake, 0)} VHP`),
       el("td", { class: "num" }, freePrizeRow(s) ? (rows.indexOf(s) === 0 ? "🥇 Prize" : "🥈 Prize") : !practice && s.winner && s.reward !== undefined && !b.estimate ? `${amount(s.reward)} VHP` : "–"))));
@@ -1596,11 +1606,11 @@
       const meRow = rows.find((s) => s.address === S.account);
       const list = [];
       if (meRow) list.push(card(meRow, -1, true));
-      rows.forEach((s, i) => { list.push(card(s, i, false)); if (i === lastWinnerIdx && i < rows.length - 1) list.push(el("div", { class: "lbc-cut" }, "Winners' line: everyone above shares the pool")); });
+      rows.forEach((s, i) => { list.push(card(s, i, false)); if (i === lastWinnerIdx && i < rows.length - 1) list.push(el("div", { class: "lbc-cut" }, "Winners' cut: everyone above shares the pool")); });
       cards.replaceChildren(...list);
     }
     $("#lb-note").textContent = practice
-      ? "Test week: practice standings. Points count as usual, but there are no rewards or prizes this week; they roll into Week 4's pool (Week 4 starts Monday 16 November)."
+      ? "Test week: practice standings. Points counted as usual, but this week had no rewards or prizes; its rewards were added to Week 4's."
       : kind === "free"
       ? `Free play: wallets with no stake. 1st and 2nd at the end of the week collect the free-play prize. Only the top ${FREE_SHOW} are shown; everyone else stays private.`
       : week === S.week
@@ -1678,7 +1688,7 @@
         const pth = document.createElementNS("http://www.w3.org/2000/svg", "path"); pth.setAttribute("d", ICON[0]); svg.append(pth); icon.append(svg);
       }
       const answerLine = !done
-        ? el("p", { class: "res-line" }, el("span", { class: "badge badge-wait" }, S.height > q.windowEnd ? "Result being posted" : `Result in ~${duration((q.windowEnd + 60 - S.height) * BLOCK_MS)}`),
+        ? el("p", { class: "res-line" }, el("span", { class: "badge badge-wait" }, resultWait(q)),
           mine !== null ? el("span", { class: "res-you" }, `You: ${optName(q, mine)}`) : null)
         : isVoid ? el("p", { class: "res-line" }, el("span", { class: "res-void-note" }, `Voided${agrees && r.reason ? `: ${r.reason}` : ""}. Nobody gains or loses a point.`))
           : el("p", { class: "res-line" }, el("span", { class: "res-k" }, "Answer"), el("span", { class: "res-letter" }, String.fromCharCode(64 + oc)), el("span", { class: "opt-text" }, ...(opt ? optLabel(opt.label) : [`Option ${String.fromCharCode(64 + oc)}`])),

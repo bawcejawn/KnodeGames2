@@ -620,7 +620,7 @@
     try {
       const own = W.kind !== "vault" && !!W.address;   // KOIN Vault signs and numbers its own sends
       if (own) await waitForNonce();
-      const base = own ? await nonceNow() : null;
+      let base = own ? await nonceNow() : null;
       let id;
       try {
         id = await sendInner(label, ops, opts);
@@ -629,11 +629,13 @@
         // player confirms again. KOIN Vault numbers its own sends: no automatic retry, just plain words.
         if (!isNonceErr(e)) throw e;
         if (!own) throw new Error(NONCE_LINE);
+        const firstBase = base;
         progress("retrying", W.kind === "kondor" ? `Trying again. Confirm it again in ${label_()}.` : "Trying again…");
         const t0 = Date.now();
         for (;;) {   // wait for the nonce to move: at least 3 s, at most 30 s
           const n = await nonceNow(), waited = Date.now() - t0;
-          if (waited >= NONCE_RETRY_MIN_MS && (n === null || base === null || n > base)) break;
+          if (n !== null) base = n;   // R4 L-2: the base for lastSend is the nonce read at the retry, not the first one
+          if (waited >= NONCE_RETRY_MIN_MS && (n === null || firstBase === null || n > firstBase)) break;
           if (waited >= NONCE_WAIT_MS) break;
           await sleep(NONCE_POLL_MS);
         }
@@ -1029,6 +1031,9 @@
 
   window.KWallet = {
     startGuest,
+    /** Growth change 3 (M-632): a page's own "Play free: lock in" starts the guest in one tap (the same connectGuest the wallet
+     *  sheet's "Play as a guest" runs). Only while guest play is ready (the sponsor pays); otherwise null and nothing happens. */
+    guestReady: () => guestReady(), playGuest: () => (guestReady() ? connectGuest() : Promise.resolve(null)),
     init, setGuestConfig, connect, disconnect, send, sendBatch, batchReady: batchReady, isPhone, manageGuest, guestInfo: () => { guestCant([]); }, switchTo, forget,
     accounts: () => remembered(), subscribe: (f) => { listeners.add(f); return () => listeners.delete(f); },
     get address() { return W.address; }, get kind() { return W.kind; },

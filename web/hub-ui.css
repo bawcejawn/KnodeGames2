@@ -138,6 +138,33 @@
 :is(.more-panel, .dd-menu) .mi.gi.acc-mint { background: var(--tile-mint); }
 :is(.more-panel, .dd-menu) .mi.gi.acc-sun { background: var(--tile-sun); }
 :is(.more-panel, .dd-menu) .mi.gi.acc-hot { background: var(--tile-hot); }
+/* Quick Call on Home (UI Hub, M-889 item 3), moved from quick-call.css (D-1011): one stylesheet fewer that blocks the first paint. */
+.qc { margin: var(--sp-5, 24px) 0; padding: var(--sp-4, 16px); background: var(--surface, #fff); border: 1px solid var(--line, #E2E4EA); border-radius: 18px; }
+.qc h2 { margin: 0 0 4px; font-size: 1.25rem; }
+.qc .qc-tag { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; vertical-align: middle; background: var(--violet-soft, #E3EFE7); color: var(--ink, #22302B); }
+.qc p { margin: 4px 0; line-height: 1.4; }
+.qc-picks { display: grid; gap: 8px; margin-top: 12px; min-height: 196px; align-content: start; }
+.qc-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 60px; padding: 10px 14px; border-radius: 14px; border: 2px solid var(--line, #E2E4EA); background: var(--paper, #F4F5FB); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.qc-pick b { font-size: 1.02rem; overflow-wrap: anywhere; }
+.qc-pick span { font-size: .85rem; color: var(--muted, #5E6B63); }
+.qc-pick.on { border-color: #1F5AE6; }
+.qc-pick:disabled { cursor: default; }
+.qc-pick:disabled:not(.on) { opacity: .55; }
+.qc-out { min-height: 200px; margin-top: 10px; }
+@media (max-width: 400px) { .qc-out { min-height: 270px; } }   /* holds the result at 320 px (Repo Lens 3, R3-53) */
+.qc-win { font-weight: 900; font-size: 1.2rem; color: #137a4b; }   /* 5.37:1 on the light card */
+/* Dark card (#1B1C22): mint #5CCB9A is 8.47:1 (Repo Lens 3 fix A, R3-53: #137a4b was 3.17:1). */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .qc-win { color: #5CCB9A; } }
+:root[data-theme="dark"] .qc-win { color: #5CCB9A; }
+.qc-miss { font-weight: 800; font-size: 1.1rem; }
+.qc-err { color: var(--rose, #B4432F); }
+.qc-bar { height: 6px; margin-top: 8px; border-radius: 999px; background: linear-gradient(90deg, #1F5AE6 0 30%, var(--line, #E2E4EA) 30%); background-size: 200% 100%; animation: qc-run 1.2s linear infinite; }
+@keyframes qc-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .qc-bar { animation: none; } }
+.qc-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.qc-row .btn { min-height: 48px; }
+.how-gloss { margin: 10px 0 0; font-size: .85rem; color: var(--muted, #5E6B63); }
+
 /* ── Pick status (D-742; owner on the card mock, Tue 24 Nov: no counts, no glow). Hub's data sets data-pick on each All
    games card and Home tile; these styles are shared so Home uses the same look. ── */
 :is(.g, .gtile)[data-pick="open"] { border: 2px solid var(--acc, var(--violet)); }

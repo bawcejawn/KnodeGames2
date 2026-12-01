@@ -16,7 +16,7 @@ function world({ kind = "guest", results, nonces = [5, 5, 6, 6, 6, 6, 6, 6] }) {
     progress: (phase, text, extra) => log.events.push({ phase, text, key: extra && extra.key }),
     sleep: async () => {},
     sendInner: async (label) => {
-      log.sends++; log.order.push(label); log.active++; log.maxActive = Math.max(log.maxActive, log.active);
+      log.sends++; log.readsAtSend = (log.readsAtSend || []).concat(log.nonceReads); log.order.push(label); log.active++; log.maxActive = Math.max(log.maxActive, log.active);
       await new Promise((r) => setTimeout(r, 5));
       log.active--;
       const r = results[Math.min(i++, results.length - 1)];
@@ -26,8 +26,8 @@ function world({ kind = "guest", results, nonces = [5, 5, 6, 6, 6, 6, 6, 6] }) {
     String, JSON, Array, Date: { now: (() => { let t = 0; return () => (t += 1000); })() }, Number, Error, Promise, setTimeout, RegExp,
   };
   vm.createContext(ctx);
-  vm.runInContext(src.slice(f0, d) + "\nthis.send = send;", ctx);
-  return { log, send: (...x) => ctx.send(...x) };
+  vm.runInContext(src.slice(f0, d) + "\nthis.send = send; this.last = () => lastSend;", ctx);
+  return { log, ctx, send: (...x) => ctx.send(...x) };
 }
 const nonceErr = () => new Error("invalid nonce: expected 6");
 
@@ -95,4 +95,35 @@ test("the onState callback gets the same phases", async () => {
   // the stub progress does not call it; the real helper does (checked in source)
   assert.match(src, /const cb = \(extra && extra\.onState\) \|\| \(curOpts && curOpts\.onState\);/);
   assert.ok(Array.isArray(seen));
+});
+
+// R4 L-3: the retry waits until the nonce has moved (and at least 3 s): taking that wait out must turn a test red.
+test("the retry waits until the nonce moves, even when that takes longer than 3 s", async () => {
+  const nonces = [5, ...Array(12).fill(5), 6, 6, 6, 6];   // base 5, then 12 reads still at 5, then it moves
+  const w = world({ results: [nonceErr(), "tx"], nonces });
+  assert.equal(await w.send("one", [], {}), "tx");
+  assert.equal(w.log.sends, 2);
+  assert.ok(w.log.readsAtSend[1] >= 14, `the second send came after the nonce moved (reads: ${w.log.readsAtSend[1]})`);
+});
+
+test("the retry waits at least 3 s even when the nonce has already moved", async () => {
+  let sleeps = 0;
+  const w = world({ results: [nonceErr(), "tx"], nonces: [5, 6, 6, 6, 6, 6, 6, 6] });
+  w.ctx.sleep = async () => { sleeps++; };
+  await w.send("one", [], {});
+  assert.ok(sleeps >= 2, `waited through at least 3 s of polling (sleeps: ${sleeps})`);
+});
+
+test("the retry gives up waiting after 30 s and still sends once", async () => {
+  const w = world({ results: [nonceErr(), "tx"], nonces: [5] });   // never moves
+  assert.equal(await w.send("one", [], {}), "tx");
+  assert.equal(w.log.sends, 2);
+});
+
+// R4 L-2: after a retry that is not seen in a block, the next send waits from the nonce read at the retry.
+test("after a retry without a block id, lastSend holds the nonce read at the retry", async () => {
+  const w = world({ results: [nonceErr(), null], nonces: [5, 5, 5, 5, 6, 6, 6, 6] });
+  assert.equal(await w.send("one", [], {}), null);
+  const last = w.ctx.last();
+  assert.ok(last && last.base === 6, `base is the nonce read at the retry (got ${last && last.base})`);
 });

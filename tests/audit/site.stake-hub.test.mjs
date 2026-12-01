@@ -65,7 +65,7 @@ test("where you're staked: each game with the amount, its share and whether it's
   assert.ok(p.$("#g7").classList.contains("mine") && p.$("#g7").classList.contains("on"));
   const heads = p.$$("#hub-body h2").map((h) => h.textContent);
   assert.deepEqual(heads, ["Where you're staked", "Stake in another game"]);
-  assert.match(p.text("#g2"), /Who Signs Block X Last week's pot: 36 VHP; 40 VHP was staked 80 VHP staked by everyone Stake/);
+  assert.match(p.text("#g2"), /Who Signs Block X Last week's rewards: 36 VHP; 40 VHP was staked 80 VHP staked by everyone Stake/);
 });
 
 test("a stake that hasn't started yet says the Monday it starts counting", async () => {
@@ -135,11 +135,12 @@ test("Move: pick the game, then the sentence names both games; Daily Questions w
   assert.deepEqual([p.sent[0].action, p.sent[0].a.game, p.sent[0].a.to], ["move", 7, 2]);
 });
 
-test("a new player: no 'Where you're staked', every game offered, Next payout shown", async () => {
+test("a new player: no 'Where you're staked', every game offered, when the week closes shown (Vault M-926 words)", async () => {
   const d = data(); for (const g of d.games) Object.assign(g, { mine: 0n, staked: false, pending: 0n, claims: [], share: 0 });
   const p = await boot(d);
   assert.match(p.text(".hub-sum"), /You have staked 0 VHP Nothing staked yet: pick a game below\./);
-  assert.match(p.text(".hub-sum"), /Rewards to claim 0 VHP Next payout Mon 9 Nov/);
+  assert.match(p.text(".hub-sum"), /Rewards to claim 0 VHP Week closes Mon 9 Nov\. Rewards can be collected once results are final\./);
+  assert.doesNotMatch(p.text(".hub-sum"), /payout/i);
   assert.deepEqual(p.$$("#hub-body h2").map((h) => h.textContent), ["Pick a game to stake in"]);
   assert.equal(p.$$("#hub-body .hub-row").length, 3);
 });
@@ -220,15 +221,15 @@ test("I-3 (Repo Lens #142): withdrawing all of a Daily Questions stake also says
   assert.doesNotMatch(p.text("#hub-review"), /answers this week/, "other games: unchanged");
 });
 
-test("a week with no winners says its pot rolled into this week, not a per-100 figure (D-768)", async () => {
+test("a week with no winners says its rewards carried into this week, not a per-100 figure (D-768)", async () => {
   const d = data(); d.games[2].last = { rolled: true, pot: 3674n * U / 100n };
   const p = await boot(d);
-  assert.match(p.text("#g2"), /No winners last week: its pot \(36\.74 VHP\) rolled into this week/);
+  assert.match(p.text("#g2"), /No winners last week: its rewards \(36\.74 VHP\) carried into this week/);
   assert.doesNotMatch(p.text("#g2"), /per 100/);
 });
 
 test("a closed week not yet finalized says its winners are decided by Wednesday night", async () => {
   const d = data(); d.games[2].last = { pending: true, pot: 36n * U };
   const p = await boot(d);
-  assert.match(p.text("#g2"), /Last week's pot: 36 VHP \(winners decided by Wednesday night\)/);
+  assert.match(p.text("#g2"), /Last week's rewards: 36 VHP \(winners decided by Wednesday night\)/);
 });

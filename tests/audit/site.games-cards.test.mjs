@@ -84,7 +84,7 @@ test("buttons: a guest or a visitor without a wallet gets one Play free and no S
   assert.equal(w.document.querySelector('.g[data-game="race"] .g-play').textContent, "Play");
   assert.equal(w.document.querySelector('.g[data-game="race"] .g-stake').getAttribute("href"), "stake.html#g7");
   assert.equal(w.document.querySelector('.g[data-game="golf"] .g-stake'), null);
-  assert.equal(w.document.querySelector('.g[data-game="combo"] .g-play').textContent, "Take a look");
+  assert.equal(w.document.querySelector('.g[data-game="combo"] .g-play').textContent, "Play");
 });
 
 test("page: no second intro, Leaderboards and Results as two links, Where to stake and the stats closed; the vault list loads only when opened", async () => {
