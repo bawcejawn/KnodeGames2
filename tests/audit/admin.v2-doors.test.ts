@@ -69,6 +69,7 @@ test("the page opens on the doors and draws each one (browser-like window)", asy
         seen.push(`${init.method || "GET"} ${p}`);
         const body = p === "/api/actions" ? json : p === "/api/calendar" ? { error: "", calendar: { updated: "x", items: [] } }
           : p === "/api/keys" ? { env: true, slots: keyNames("OWNER_WIF=x\nRACE_WIF=y\n") }
+          : p === "/api/entry" ? { overunder: { state: "none", minExpected: 2, defaultMin: 2, source: "default", cancelled: null }, rulerGames: [], rulerMin: 10 }
           : p === "/api/health" ? { rows: [] } : p === "/api/site" ? { week: 6, rows: [], gamesError: "", prizesRead: true } : {};
         return { ok: true, status: 200, json: async () => body };
       };
@@ -95,5 +96,48 @@ test("the page opens on the doors and draws each one (browser-like window)", asy
   assert.ok(doc.querySelector('#main [data-card="vault-game-post"]'), "weekly results by hand are under advanced");
   assert.ok(!doc.querySelector('[data-card="golf-game-apply"]'), "Golf's launch steps are gone");
   assert.ok(seen.every((x) => x.startsWith("GET ")), "opening the doors only reads: " + seen.join(", "));
+  await tick();
+  w.close();
+});
+
+test("Game entry rules and Cancelled rounds read More or Fewer's file, with the default 2 until it is published", async () => {
+  const { entryRule, OVERUNDER_DEFAULT_MIN, RULER_MIN_GAMES } = await import("../../ops/admin/health.ts");
+  assert.equal(OVERUNDER_DEFAULT_MIN, 2);
+  assert.deepEqual(entryRule(404, null), { file: "games-data/overunder/index.json", defaultMin: 2, state: "none", minExpected: 2, source: "default", cancelled: null, madeAt: null });
+  assert.equal(entryRule("error", null).state, "error");
+  assert.equal(entryRule(200, { v: 1 }).state, "unpublished", "an older file without the fields");
+  const ok = entryRule(200, { minExpected: 3, minExpectedSource: "variable", cancelledThisWeek: { count: 2, total: 40, starts: ["2026-12-01T10:00Z", "2026-12-01T11:00Z"] }, madeAt: "2026-12-01T12:00:00Z" });
+  assert.equal(ok.state, "ok"); assert.equal(ok.minExpected, 3); assert.deepEqual(ok.cancelled, { count: 2, total: 40, starts: ["2026-12-01T10:00Z", "2026-12-01T11:00Z"] });
+  assert.equal(entryRule(200, { minExpected: 2, minExpectedSource: "fallback" }).state, "fallback", "a fallback shows red");
+  assert.equal(entryRule(200, { minExpected: "abc" }).minExpected, 2);
+  assert.ok(!(RULER_MIN_GAMES as readonly string[]).some((g) => /Block X/.test(g)), "no row for Block X");
+  // the page: door 3 shows the rule and the Variables link; door 1 shows the cancelled rounds; a fallback is red
+  const { JSDOM } = await import("jsdom");
+  const json = JSON.parse(JSON.stringify(cat));
+  const dom = new JSDOM(fs.readFileSync("ops/admin/index.html", "utf8"), {
+    url: "http://127.0.0.1:8787/#" + "a".repeat(48), runScripts: "dangerously", pretendToBeVisual: true,
+    beforeParse(w: any) {
+      w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = () => {};
+      w.fetch = async (p: string) => {
+        const body = p === "/api/actions" ? json : p === "/api/keys" ? { env: true, slots: keyNames("") }
+          : p === "/api/entry" ? { overunder: entryRule(200, { minExpected: 2, minExpectedSource: "fallback", cancelledThisWeek: { count: 3, total: 41, starts: [] } }), rulerGames: RULER_MIN_GAMES, rulerMin: 10 }
+          : p === "/api/health" ? { rows: [] } : p === "/api/site" ? { week: 6, rows: [], gamesError: "", prizesRead: true } : {};
+        return { ok: true, status: 200, json: async () => body };
+      };
+    },
+  });
+  const w: any = dom.window, doc = w.document, tick = () => new Promise((r) => setTimeout(r, 60));
+  await tick(); await tick();
+  const main = () => doc.querySelector("#main").textContent as string;
+  assert.match(main(), /3 of 41 More or Fewer rounds were cancelled this week/);
+  ([...doc.querySelectorAll(".area-btn")].find((x: any) => /^Change something/.test(x.textContent)) as any).click();
+  await tick();
+  assert.match(main(), /More or Fewer.*Minimum expected blocks/);
+  assert.match(main(), /a FALLBACK/); assert.ok(doc.querySelector("#main td.st-late"), "the fallback is red");
+  assert.ok([...doc.querySelectorAll("#main a")].some((a: any) => a.href.endsWith("/settings/variables/actions")), "links to the Variables page");
+  assert.equal((main().match(/10 \(set by the Ruler\)/g) || []).length, 6);
+  const ruleRows = [...doc.querySelectorAll("#main table.tbl tr")].map((r: any) => r.textContent as string).filter((t) => /Minimum (expected|producers)/.test(t));
+  assert.equal(ruleRows.length, 7); assert.ok(!ruleRows.some((t) => /Block X/.test(t)), "no row for Block X");
+  await tick();
   w.close();
 });

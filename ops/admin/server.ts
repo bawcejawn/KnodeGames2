@@ -23,7 +23,7 @@ import { spawn, exec, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, commandFor } from "./actions.ts";
 import { buildCatalog } from "./catalog.ts";
-import { recorderRows, siteData, readCalendar } from "./health.ts";
+import { recorderRows, siteData, readCalendar, entryRules } from "./health.ts";
 import { DROPPED, keyNames } from "./doors.ts";
 
 // The repo folder (this file is ops/admin/server.ts): commands run from here, so bot/… and .env are found (audit AB-073).
@@ -88,6 +88,10 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/api/health") {
     recorderRows().then((rows) => send(res, 200, JSON.stringify({ now: new Date().toISOString(), rows })), () => send(res, 500, '{"error":"could not read the recorders"}'));
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/api/entry") {
+    entryRules().then((d) => send(res, 200, JSON.stringify(d)), () => send(res, 500, '{"error":"could not read the entry rules"}'));
     return;
   }
   if (req.method === "GET" && url.pathname === "/api/site") {

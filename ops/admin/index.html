@@ -19,7 +19,7 @@
   .banner.bad { border-color: var(--bad); color: var(--bad); }
   .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(0, 440px); gap: 20px; padding: 18px 24px 48px; max-width: 1560px; margin: 0 auto; }
   @media (max-width: 1250px) { .layout { grid-template-columns: 240px minmax(0, 1fr); } .out { grid-column: 1 / -1; position: static !important; } }
-  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; padding: 12px 16px 40px; } }
+  @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 40px; } main, .out { min-width: 0; } .tbl { display: block; overflow-x: auto; } pre { white-space: pre-wrap; word-break: break-word; } }
 
   /* sidebar */
   aside { position: sticky; top: 12px; align-self: start; max-height: calc(100vh - 24px); overflow: auto; }
@@ -324,12 +324,21 @@
     const rows = CAT.games.map((g) => {
       const area = CAT.areas.find((x) => x.id === g.area), names = gameVars(g).map((v) => v.name);
       const v = el("td", { class: "live-val dim" }, "Press Check everything"), pz = el("td", { class: "live-val dim" }, "Press Check everything");
-      cells[g.id] = { v, pz };
+      const rc = el("td", { class: "dim" }, "Reading…");
+      cells[g.id] = { v, pz, rc, area: g.area };
       return el("tr", {}, el("td", {}, el("b", {}, g.name), el("br"), el("span", { class: "dim" }, `game ${g.id}`)),
         el("td", {}, el("span", { class: "pill " + area.status }, STATUS[area.status])), v,
         el("td", {}, el("span", { class: "dim" }, `planned ${g.freePrize.toUpperCase()}`), el("br"), pz),
-        el("td", { class: "names" }, ...(names.length ? names.map((n) => el("code", {}, n)) : [el("span", { class: "dim" }, "none")])));
+        rc, el("td", { class: "names" }, ...(names.length ? names.map((n) => el("code", {}, n)) : [el("span", { class: "dim" }, "none")])));
     });
+    // The recorder column: on time (published in the last 90 minutes) or late, from Health checks (read-only).
+    api("/api/health").then((h) => {
+      for (const c of Object.values(cells)) {
+        const r = (h.rows || []).find((x) => x.id === c.area);
+        c.rc.textContent = r ? `${STATE[r.state] || r.state}${r.ageMin != null ? ` (${ago(r.ageMin)})` : ""}` : "No recorder of its own";
+        c.rc.className = r ? "st-" + r.state : "dim";
+      }
+    }, () => { for (const c of Object.values(cells)) c.rc.textContent = "Could not read"; });
     const line = (out, re) => { const m = {}; for (const l of out.split(/\r?\n/)) { const x = re.exec(l); if (x && !(x[1] in m)) m[x[1]] = x[2].trim(); } return m; };
     const checkBtn = el("button", { type: "button", class: "btn primary" }, "Check everything (read-only)");
     checkBtn.addEventListener("click", async () => {
@@ -378,7 +387,7 @@
     });
     return [
       el("div", { class: "btns" }, checkBtn),
-      el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...["Game", "Page", "In the vault", "Free prize (2 + 1 VHP)", "Its GitHub switches"].map((h) => el("th", {}, h)))), el("tbody", {}, ...rows)),
+      el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...["Game", "Page", "In the vault (staked?)", "Free prize (2 + 1 VHP)", "Recorder", "Its GitHub switches"].map((h) => el("th", {}, h)))), el("tbody", {}, ...rows)),
       el("div", { class: "kind" }, el("h3", {}, "Not in the vault's list yet"), el("p", {}, "Over Under joins the table above once Vault adds it to the vault's list; Knode Games VS is never a vault game.")),
       el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...["Game", "Page", "Vault", "Free prize (2 + 1 VHP)"].map((h) => el("th", {}, h)))), el("tbody", {}, ...otherRows)),
       raw,
@@ -548,7 +557,7 @@
     const head = el("div", { class: "area-head" }, el("h2", {}, door.title), el("p", {}, door.blurb));
     let body = [];
     if (door.id === "ok") body = [...healthView(), ...keysView(),
-      el("p", {}, el("button", { type: "button", class: "btn", onclick: () => openArea("glance") }, "Games at a glance: check every game at once")),
+      el("p", {}, el("button", { type: "button", class: "btn", onclick: () => openArea("glance") }, "Every game: one status panel each (live, staked, free prize, recorder)")), ...cancelledView(),
       el("div", { class: "kind check" }, el("h3", {}, `Checks (${cardsIn("ok").length})`)), ...cardsIn("ok").map((a) => card(a, true))];
     else if (door.id === "week") body = calendarView();
     else if (door.id === "change") {
@@ -557,7 +566,7 @@
       const sponsor = CAT.areas.find((a) => a.id === "sponsor");
       body = [el("nav", { class: "jump", "aria-label": "Jump to a group" }, ...groups.map(([g, l]) => el("button", { type: "button", class: "chip", onclick: () => document.getElementById(slug(g)).scrollIntoView({ block: "start" }) }, `${g} (${l.length})`))),
         ...groups.flatMap(([g, l]) => [el("div", { class: "kind", id: slug(g) }, el("h3", {}, `${g} (${l.length})`)),
-          ...(g === "Mana sponsor" && sponsor && sponsor.numbers ? [numbersTable(sponsor.numbers)] : []),
+          ...(g === "Mana sponsor" && sponsor && sponsor.numbers ? [el("details", { class: "gbox" }, el("summary", {}, "The agreed sponsor numbers (caps, rows, pool)"), numbersTable(sponsor.numbers))] : []),
           ...(g === "Games and the vault" ? entryRulesView() : []),
           ...l.map((a) => card(a, true))])];
     } else if (door.id === "emergency") body = cardsIn("emergency").map((a) => card(a, true));
@@ -570,8 +579,38 @@
     $("#main").replaceChildren(head, ...body);
     window.scrollTo({ top: 0 });
   }
-  // Part 2 fills in Game entry rules (More or Fewer's minimum expected blocks; the Ruler's 10 for the others).
-  function entryRulesView() { return []; }
+  // Game entry rules (door 3) and Cancelled rounds (door 1): read-only, from More or Fewer's public index.
+  let entryCache = null;
+  const entryData = () => (entryCache = entryCache || api("/api/entry").catch((e) => ({ error: String(e.message || e) })));
+  function entryRulesView() {
+    const box = el("div", {}, el("p", { class: "dim" }, "Reading…"));
+    entryData().then((d) => {
+      if (!d || d.error || !d.overunder) return box.replaceChildren(el("div", { class: "banner bad" }, "Could not read the entry rules: " + ((d && d.error) || "no answer")));
+      const o = d.overunder;
+      const SRC = { default: "the default", variable: "your GitHub variable OVERUNDER_MIN_EXPECTED", fallback: "a FALLBACK: the variable could not be read or was not a whole number" };
+      const ouVal = o.state === "error" ? "Could not read " + o.file : o.state === "none" || o.state === "unpublished" ? `${o.defaultMin} (the default; More or Fewer has not published this yet)` : `${o.minExpected}, from ${SRC[o.source] || o.source}`;
+      box.replaceChildren(
+        el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...["Game", "Rule", "In effect", "Where it is set"].map((x) => el("th", {}, x)))),
+          el("tbody", {},
+            el("tr", {}, el("td", {}, el("b", {}, "More or Fewer")), el("td", {}, "Minimum expected blocks for a round to run"),
+              el("td", { class: o.state === "fallback" || o.state === "error" ? "st-late" : "st-ok" }, ouVal),
+              el("td", {}, el("a", { href: CAT.variablesUrl, target: "_blank", rel: "noopener" }, "Open the Variables page"), el("br"), el("span", { class: "dim" }, "change OVERUNDER_MIN_EXPECTED; it applies from the recorder's next run"))),
+            ...d.rulerGames.map((g) => el("tr", {}, el("td", {}, el("b", {}, g)), el("td", {}, "Minimum producers or blocks to score"), el("td", {}, `${d.rulerMin} (set by the Ruler)`), el("td", { class: "dim" }, "The Ruler's rule: not a switch")))),
+        ),
+        el("p", { class: "note" }, "Who Signs Block X has no entry rule. These rows only read: nothing here can change a rule."));
+    });
+    return [box];
+  }
+  function cancelledView() {
+    const box = el("div", {}, el("p", { class: "dim" }, "Reading…"));
+    entryData().then((d) => {
+      const c = d && d.overunder && d.overunder.cancelled;
+      box.replaceChildren(!d || d.error ? el("div", { class: "banner bad" }, "Could not read More or Fewer's file.")
+        : !c ? el("p", { class: "dim" }, "More or Fewer has not published its cancelled rounds yet.")
+        : el("p", {}, el("b", {}, `${c.count} of ${c.total}`), " More or Fewer rounds were cancelled this week (fewer blocks than the minimum expected).", c.starts.length ? el("span", { class: "dim" }, " Starts: " + c.starts.join(", ")) : ""));
+    });
+    return [el("div", { class: "kind" }, el("h3", {}, "Cancelled rounds this week")), box];
+  }
 
   function sidebar() {
     const nav = $("#areas");
