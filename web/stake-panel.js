@@ -170,9 +170,9 @@
   /** The plain sentence for lastWeek(): no per-100 figure, which read as a rate. */
   function lastText(l) {
     if (!l) return "";
-    if (l.rolled) return `No winners last week: its pot (${amount(l.pot)} VHP) rolled into this week`;
-    if (l.pending) return `Last week's pot: ${amount(l.pot)} VHP (winners decided by Wednesday night)`;
-    return `Last week's pot: ${amount(l.pot)} VHP; ${amount(l.staked)} VHP was staked`;
+    if (l.rolled) return `No winners last week: its rewards (${amount(l.pot)} VHP) carried into this week`;
+    if (l.pending) return `Last week's rewards: ${amount(l.pot)} VHP (winners decided by Wednesday night)`;
+    return `Last week's rewards: ${amount(l.pot)} VHP; ${amount(l.staked)} VHP was staked`;
   }
   /** "Your Mana is busy" (the node still holds the last transaction's Mana limit) and other wallet errors, in plain words. */
   function sayError(e) {
@@ -672,7 +672,7 @@
               who ? el("span", {}, el("small", { class: "muted" }, "Yours "), `${amount(r.mine)} VHP`) : null,
               el("span", {}, r.last != null ? lastText(r.last) : el("span", {}, el("small", { class: "muted" }, "Last week "), r.id === Q_GAME ? "see its page" : "new: no full week yet")))))),
           el("p", { class: "muted fine-print" }, "Other games appear here as they open for staking."),
-          el("p", { class: "muted fine-print" }, `"Last week" is the game's pot for the week of ${weekDate(cfg, week - 1n).replace(/^\w+ /, "")}, shared by the VHP staked in it: the top 30% of its staked players share it, so winners get more and others nothing. A week with no winners rolls its pot into the next one. Past weeks don't promise future rewards. Daily Questions pays the staked players who answered: its page shows this week's pot.`));
+          el("p", { class: "muted fine-print" }, `"Last week" shows the game's rewards for the week of ${weekDate(cfg, week - 1n).replace(/^\w+ /, "")}, shared by the VHP staked in it: the top 30% of its staked players share it, so winners get more and others nothing. A week with no winners carries its rewards into the next week. Past weeks don't promise future rewards. Daily Questions pays the staked players who answered: its page shows this week's pot.`));
         root.hidden = false;
       } catch {
         if (!root.children || !root.children.length) root.hidden = true;
