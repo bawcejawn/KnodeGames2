@@ -42,7 +42,7 @@ export const PAGES = [
   { file: "overunder.html", path: "overunder.html", title: "More or Fewer · More or fewer blocks from a Koinos block producer, every 30 minutes", short: "More or Fewer",
     desc: "A new game every 30 minutes: one Koinos block producer and a number of blocks set by the VHP Ruler. Call More or Fewer. One point for each call you get right.", image: "og-knode.png", priority: "0.5" },
   { file: "golf.html", path: "golf.html", title: "Block Golf · Every Knode Games game is a hole", short: "Block Golf",
-    desc: "A golf course made of every Knode Games game. Your place on each game's weekly leaderboard sets your strokes; lowest score of the week wins.", image: "og-knode.png", priority: "0.7" },
+    desc: "A golf course made of every Knode Games game. Your place on each game's weekly leaderboard sets your strokes; the lowest score of the week tops the board.", image: "og-knode.png", priority: "0.7" },
   { file: "bracket.html", path: "bracket.html", title: "Producer Bracket · A weekly knockout of Koinos block producers, head to head", short: "Producer Bracket",
     desc: "A weekly knockout of Koinos block producers, head to head: one round a day, the final on Saturday. Fill in your bracket by Monday night. Free and staked play.", image: "og-knode.png", priority: "0.7" },
   { file: "survivor.html", path: "survivor.html", title: "Survivor · Pick a Koinos producer a day and outlast everyone", short: "Koinos Survivor",
