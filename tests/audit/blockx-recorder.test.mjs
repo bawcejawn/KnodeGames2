@@ -1188,3 +1188,25 @@ test("48-hour old-points fallback, through the real entryFor: no ruler data at a
   const sents = xFiles(sh.out).filter((f) => f.startsWith("X003-")).flatMap((f) => JSON.parse(fs.readFileSync(path.join(sh.out, f), "utf8")).targets);
   assert.ok(sents.length > 0 && !sents.some((e) => RR.isFallback(e)), "shadow: never a fallback");
 });
+
+// ── Within 5 / within 10 at the week-end re-read (Repo Lens 1 #255 (a)) ──
+test("within-N re-read: an honest week with the switch on passes; any within-N edit holds the week", async () => {
+  const start = (H0 / X.ROUND + 6) * X.ROUND, on = { prizesFromWeek: 0, withinFrom: start };
+  const honest = await weekEditThenLook(() => {}, on);
+  assert.equal(heldNote(honest.r), undefined, JSON.stringify(honest.r.problems).slice(0, 400));
+  assert.equal(honest.r.board.lastWeek.final, true);
+  const late = (wf) => wf.targets.find((x) => !x.void && x.height > start && Array.isArray(x.next));
+  const cases = {
+    "one of the 9 later signers": [(wf) => { const t = late(wf); t.next[4] = t.next[4] === MID ? BIG : MID; }, /reads differently now/],
+    "the 9 signers removed": [(wf) => { const t = late(wf); delete t.next; delete t.w5; delete t.w10; }, /within-N signers are missing/],
+    "a within 5 pick that was never made": [(wf) => { const t = late(wf); t.w5.push([ALICE, BIG, t.time - 1000, 1]); }, /within 5 picks read differently now/],
+    "a within 10 Staked flag": [(wf) => { const t = late(wf); const p = t.w10.find((x) => x[0] === GUEST); p[3] = 1; }, /Staked \/ Free play flag reads differently now/],
+    "within picks on a target before the switch": [(wf) => { const t = wf.targets.find((x) => !x.void && x.height < start); t.w5 = []; t.w10 = []; }, /within-N picks but no within-N signers/],
+  };
+  for (const [what, [edit, why]] of Object.entries(cases)) {
+    const { r, out } = await weekEditThenLook(edit, on);
+    const note = heldNote(r);
+    assert.ok(note && why.test(note), `${what}: ${JSON.stringify(r.problems).slice(0, 400)}`);
+    assert.ok(!fs.existsSync(path.join(out, "P003.json")) && !fs.existsSync(path.join(out, "vault", "W3.json")), what);
+  }
+});

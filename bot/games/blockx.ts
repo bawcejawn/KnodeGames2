@@ -785,6 +785,25 @@ export async function run(o: Opts) {
           if (s1 !== t.next[k - 1]) { const x = hold(`: the signer of block ${t.height + k} reads differently now`); if (x) return x; }
         }
       } else if (WITHIN_FROM !== null && t.height >= WITHIN_FROM && t.checked && !t.void) { const x = hold(": its within-N signers are missing"); if (x) return x; }
+      // Their picks (games 18 and 19): read again on every node, the same filter (sent at or after the start block's time).
+      if ((t.w5 !== undefined || t.w10 !== undefined) && t.next === undefined) { const x = hold(": it has within-N picks but no within-N signers"); if (x) return x; }
+      if (t.next !== undefined && reread) {
+        if (!Array.isArray(t.w5) || !Array.isArray(t.w10)) { const x = hold(": its within-N picks are missing"); if (x) return x; }
+        const st = await withinStartTime();
+        if (st === null) { const x = hold(": the two nodes disagree about the within start block's time"); if (x) return x; }
+        for (const [g, mine] of [[WITHIN_GAMES[5], t.w5 ?? []], [WITHIN_GAMES[10], t.w10 ?? []]] as [number, WPick[]][]) {
+          const want = mine.map((x) => [x[0], x[1], x[2]] as [string, string, number]);
+          for (const node of pnodes) {
+            const raw = (await timed(() => reread(node, t.round, g))).filter((x) => x.time >= (st ?? 0)).map((x) => [x.player, x.producer, x.time] as [string, string, number]);
+            if (!sameRaw(raw, want)) { const x = hold(`: its within ${g === WITHIN_GAMES[5] ? 5 : 10} picks read differently now`); if (x) return x; }
+          }
+          const who = [...new Set(mine.map((x) => x[0]))];
+          if (who.length) for (const node of pnodes) {
+            const rk = await timed(() => rerank(who, node, M.weekOf(t.time)));
+            if (mine.some((x) => (rk.has(x[0]) ? 1 : 0) !== x[3])) { const x = hold(": a within-N player's Staked / Free play flag reads differently now"); if (x) return x; }
+          }
+        }
+      }
       if (reread) {
         const mine = t.picks.map((x) => [x[0], x[1], x[2]] as [string, string, number]);
         for (const node of pnodes) {
