@@ -30,7 +30,8 @@ async function until(fn, ms = 20000) { const t0 = Date.now(); for (;;) { const v
 
 /** Load the page with a fake wallet, fake Picks contract and fake sponsor. pickRead(round) returns the pick or throws. */
 let loads = 0;
-async function load({ pickRead, kind = "guest" } = {}) {
+async function load({ pickRead, kind = "guest", abiFails = 0 } = {}) {
+  let abiLeft = abiFails, timer = null;
   const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ""), { url: "https://knodegames.com/daily-card.html", pretendToBeVisual: true });
   const w = dom.window, sent = [];
   const vb = (v) => { const o = []; v = BigInt(v); do { let x = Number(v & 0x7fn); v >>= 7n; if (v > 0n) x |= 0x80; o.push(x); } while (v > 0n); return o; };
@@ -49,7 +50,7 @@ async function load({ pickRead, kind = "guest" } = {}) {
     const u = String(url);
     if (u.endsWith("picks-data/deployment.json")) return { ok: true, json: async () => JSON.parse(fs.readFileSync("picks-data/deployment.json", "utf8")) };
     if (u.endsWith("game-data/deployment.json")) return { ok: true, json: async () => JSON.parse(fs.readFileSync("game-data/deployment.json", "utf8")) };
-    if (u.endsWith("picks.koilib.json")) return { ok: true, json: async () => ({}) };
+    if (u.endsWith("picks.koilib.json")) { if (abiLeft > 0) { abiLeft--; return { ok: false, status: 503, json: async () => null }; } return { ok: true, json: async () => ({}) }; }
     if (files.has(u)) return { ok: true, json: async () => files.get(u) };
     return { ok: false, status: 404, json: async () => null };
   };
@@ -60,13 +61,13 @@ async function load({ pickRead, kind = "guest" } = {}) {
   w.KWeeks = { label: (x) => `Week ${x}`, of: (ms) => Math.floor((ms - 1792368000000) / 604800000) };
   for (const k of ["window", "document", "localStorage", "location", "HTMLElement"]) globalThis[k] = k === "window" ? w : w[k];
   globalThis.fetch = w.fetch;
-  globalThis.setInterval = () => 0;   // the page's once-a-minute refresh: not needed here, and it would keep the test alive
+  globalThis.setInterval = (fn) => { timer = fn; return 0; };   // kept, not run: a test calls it to stand in for "a minute later"
   // A fresh copy of the module each time, under its own file name in the same folder (a query string is not enough:
   // the tsx loader that npm test uses caches by path).
   const copy = path.join(SITE, `daily-card-t${++loads}.js`);
   fs.copyFileSync(path.join(SITE, "daily-card.js"), copy);
   await import(`file://${copy}`);
-  return { w, doc: w.document, sent, starts };
+  return { w, doc: w.document, sent, starts, minute: () => timer && timer() };
 }
 
 test("only the NEXT open More or Fewer game is on the card; the others are under Play the rest", async () => {
@@ -129,4 +130,28 @@ test("the page source: sends only through send-picks, no Change action, textCont
   assert.match(css, /prefers-reduced-motion/);
   assert.equal(new JSDOM(html).window.document.querySelectorAll("main details.fold[open]").length, 0, "fold-outs closed on load");
   assert.equal(new JSDOM(html).window.document.querySelectorAll("main .page-box").length, 1, "one notice box (D-1026)");
+});
+
+test("RL7 C-2: if the first start can't reach the network, the minute timer tries again and Send comes back", async () => {
+  const { doc, minute } = await load({ pickRead: async () => null, abiFails: 1 });
+  await until(() => /Couldn't reach the Koinos network\. Trying again in a minute\./.test(doc.getElementById("dc-status").textContent));
+  await until(() => doc.querySelectorAll(".dc-choice").length);
+  doc.querySelector(".dc-choice").click();
+  assert.ok(doc.getElementById("dc-send").disabled, "no Picks contract yet: Send stays off");
+  await minute();
+  await until(() => !doc.getElementById("dc-send").disabled);
+  assert.match(doc.getElementById("dc-status").textContent, /free Mana left/);
+});
+
+test("words: Vault's money lines and RL6's replacements are in; the old lines are gone", () => {
+  const all = html + js + read("js/lib/daily-card-math.js");
+  for (const w of ["Free to play. A first pick is paid by Knode's Mana sponsor.",
+    "Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday).",
+    "More Block X blocks and the full game pages. Optional. Your streak is safe either way.",
+    "Same-producer bonus: a small extra line",
+    "Your streak is saved in this browser for now. Keeping it across devices with a wallet comes later.",
+    "still paid by the sponsor while your free picks for today last."]) assert.ok(html.includes(w), w);
+  for (const old of ["No fees, ever", "paid from Monday", "Block Clock", "Thesis points", "if you have Mana left", "for now it stays in this browser"])
+    assert.equal(all.includes(old), false, old);
+  assert.equal((html.match(/<link rel="manifest" href="manifest\.webmanifest">/g) || []).length, 1);
 });

@@ -24,13 +24,13 @@ The meter shows the free Mana you have left today, read live from the sponsor (`
 - Saved in this browser, keyed to the current wallet or guest address. Nothing is written on chain. If the browser forgets the guest, the streak resets; on-chain picks and points are unchanged.
 
 ## Sunday
-Sunday is review day: results are checked and paid from Monday. Sunday rounds stay each game's fun rounds. A Sunday play still counts for the ribbon.
+Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday). Sunday rounds stay each game's fun rounds. A Sunday play still counts for the ribbon.
 
 ## What we will not do
 No entry fees, wagers, odds language, player-funded prizes, loot boxes, or paid randomness. No paid season pass and no paid streak freeze. No taking away earned points. No fake timers or false urgency. No extra points for getting the whole card right. No auto-sent picks the player didn't choose. No keys or wallet addresses in code.
 
 ## Phase 1 (PR 1) scope
-Rows: More or Fewer (the next open game). Race, Block X, Last Node Standing, Daily Questions and Fantasy are listed under Play the rest with a link to their page until their rows land in PR 2. Thesis points, the producer album, Today's extra and the friend bar are Prompt 2 work.
+Rows: More or Fewer (the next open game). Race, Block X, Last Node Standing, Daily Questions and Fantasy are listed under Play the rest with a link to their page until their rows land in PR 2. The same-producer bonus (the spec's "Thesis points"), the producer album, Today's extra and the friend bar are Prompt 2 work.
 
 ## If it fails
 - The card shows "Loading…" for long: a node or a data file is slow; the card tries again every minute.

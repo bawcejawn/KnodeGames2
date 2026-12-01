@@ -43,7 +43,7 @@ function start() {
   };
 
   // ── network, wallet, contracts ──
-  let provider = null, W = null, picks = null, picksId = null, sponsor = null;
+  let provider = null, W = null, picks = null, picksId = null, sponsor = null, inited = false, offline = false;
   const me = () => (W && W.address) || null;
   async function boot() {
     let dep = null, gd = null;
@@ -52,7 +52,7 @@ function start() {
     provider = new lib.Provider(RPC);
     sponsor = gd && gd.sponsor && D.ADDR.test(String(gd.sponsor.address || "")) ? gd.sponsor : null;
     W = WIN.KWallet || null;
-    if (W && W.init) W.init({ provider, chainId: gd && gd.chainId, payer: gd && gd.payer, sponsor, onChange: () => { refresh(); } });
+    if (W && W.init && !inited) { inited = true; W.init({ provider, chainId: gd && gd.chainId, payer: gd && gd.payer, sponsor, onChange: () => { refresh(); } }); }
     const PICKS = dep && D.ADDR.test(String(dep.contract || "")) ? dep.contract : null;
     picksId = PICKS;
     if (PICKS) picks = new lib.Contract({ id: PICKS, abi: await fetchJson(new URL("contracts/picks/abi/picks.koilib.json", ROOT)), provider });
@@ -144,6 +144,7 @@ function start() {
     const weekLabel = WIN.KWeeks ? WIN.KWeeks.label(WIN.KWeeks.of(now)) : `Week ${week}`;
     const left = meter ? D.wholeMana(meter.left) : null, cap = meter ? D.wholeMana(meter.cap) : null;
     $("dc-status").textContent = D.statusStrip(weekLabel, D.WEEKDAYS[D.weekdayOf(today)], left === null ? null : String(left), cap === null ? null : String(cap));
+    if (offline) $("dc-status").textContent = OFFLINE;   // stays up until boot() succeeds; tick() retries each minute
     $("dc-guest").hidden = !!who;
     $("dc-bar").hidden = !who;   // signed out: the welcome box has the one Play free button
     $("dc-streak").textContent = who ? D.streakStrip(D.streakOf(st, now), D.shieldLeft(st, week)) : "";
@@ -280,9 +281,13 @@ function start() {
   $("dc-how-link").addEventListener("click", () => { $("dc-how").open = true; });
   $("dc-rest-link").addEventListener("click", () => { $("dc-rest").hidden = false; });
   // Every minute: locks move and the next round joins. Countdowns are words, updated at most once a minute.
-  setInterval(() => { if (!sending) refresh(); }, 60000);
-  (async () => {
-    try { await boot(); } catch { $("dc-status").textContent = "Couldn't reach the Koinos network. Trying again in a minute."; }
+  // While the network or the Picks contract couldn't be reached, the same minute tries boot() again (RL7 C-2), so
+  // "Trying again in a minute" is true and Send comes back without a reload.
+  setInterval(() => { if (!sending) tick(); }, 60000);
+  const OFFLINE = "Couldn't reach the Koinos network. Trying again in a minute.";
+  async function tick() {
+    if (!picks) { try { await boot(); offline = !picks; } catch { offline = true; } }
     await refresh();
-  })();
+  }
+  tick();
 }
