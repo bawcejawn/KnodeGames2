@@ -135,11 +135,12 @@ test("Move: pick the game, then the sentence names both games; Daily Questions w
   assert.deepEqual([p.sent[0].action, p.sent[0].a.game, p.sent[0].a.to], ["move", 7, 2]);
 });
 
-test("a new player: no 'Where you're staked', every game offered, Next payout shown", async () => {
+test("a new player: no 'Where you're staked', every game offered, when the week closes shown (Vault M-926 words)", async () => {
   const d = data(); for (const g of d.games) Object.assign(g, { mine: 0n, staked: false, pending: 0n, claims: [], share: 0 });
   const p = await boot(d);
   assert.match(p.text(".hub-sum"), /You have staked 0 VHP Nothing staked yet: pick a game below\./);
-  assert.match(p.text(".hub-sum"), /Rewards to claim 0 VHP Next payout Mon 9 Nov/);
+  assert.match(p.text(".hub-sum"), /Rewards to claim 0 VHP Week closes Mon 9 Nov\. Rewards can be collected once results are final\./);
+  assert.doesNotMatch(p.text(".hub-sum"), /payout/i);
   assert.deepEqual(p.$$("#hub-body h2").map((h) => h.textContent), ["Pick a game to stake in"]);
   assert.equal(p.$$("#hub-body .hub-row").length, 3);
 });
