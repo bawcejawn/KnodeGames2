@@ -203,3 +203,17 @@ test("the reset time is worked out from 00:00 UTC: 7 PM ET in winter, 8 PM ET in
   assert.equal(D.manaCap("40", "8 PM ET"), "You've used today's 40 free first-pick Mana. New first picks open at 8 PM ET. Nothing else was sent.");
   assert.match(D.plainError("insufficient rc", null, "8 PM ET"), /after 8 PM ET/);
 });
+
+test("one send holds at most 4 games; staked games go first; the rest wait, nothing dropped (RL5 Low 3)", () => {
+  const r = (game, mins, key) => ({ game, key, locksAt: MON30 + mins * 60000 });
+  const rows = [r(7, 10, "race"), r(12, 20, "bx"), r(16, 30, "ou"), r(13, 40, "ln"), r(1, 50, "q"), r(16, 60, "ou2")];
+  const a = D.capGames(rows);
+  assert.deepEqual(a.now.map((x) => x.key), ["race", "bx", "ou", "ln", "ou2"]);
+  assert.deepEqual(a.later.map((x) => x.key), ["q"]);
+  const b = D.capGames(rows, new Set([1]));
+  assert.equal(b.now[0].key, "q", "a game with the player's stake goes first");
+  assert.deepEqual(b.later.map((x) => x.key), ["ln"]);
+  assert.equal(a.now.length + a.later.length, rows.length);
+  assert.equal(D.laterLine(1), "1 more call goes in a second send. It stays chosen on the card.");
+  assert.equal(D.hasBannedWords(D.laterLine(3)), false);
+});

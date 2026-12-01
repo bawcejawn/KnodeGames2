@@ -230,11 +230,15 @@ function start() {
   async function send() {
     if (!me()) { if (W && W.connect) { try { await W.connect(); } catch { /* the wallet says why */ } } return; }
     if (sending || !picks) return;
-    const now = Date.now(), s = chosenRows(now);
-    if (!s.send.length) return;
+    const now = Date.now(), s0 = chosenRows(now);
+    if (!s0.send.length) return;
+    // At most 4 games in one send (the sponsor's player check, RL5 Low 3); the rest stay chosen for a second send.
+    const capped = D.capGames(s0.send);
+    const s = { ...s0, send: capped.now };
     // Screen C: confirm, with a one-line list; blanks are skipped, never forced.
     const lines = s.send.map((r) => `${r.label}: ${r.shown(r.choice)}`);
     if (s.blank.length) lines.unshift(D.blankLine(s.blank.length, s.send.length));
+    if (capped.later.length) lines.push(D.laterLine(capped.later.length));
     if (!(await pop(D.confirmTitle(s.send.length), lines, [[D.COPY.send, true, true], [D.COPY.cancel, false, false]]))) return;
     sending = true; render();
     const unreadNames = [];

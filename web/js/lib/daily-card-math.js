@@ -237,3 +237,16 @@ export function lockWords(ms) {
   if (m < 1) return "under a minute";
   return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`;
 }
+/** The sponsor checks "is this payee a real player" on at most 4 games of a send (contract MAX_PLAYER_GAMES = 4, Repo
+ *  Lens 5 Low 3). So one card send holds rows from at most 4 games: games where the player has a stake go first (so a
+ *  staker is never counted as a guest), then the soonest lock. Returns { now: rows to send, later: rows kept for a
+ *  second send }. Nothing is dropped and nothing is filled in. staked: a Set of game ids. */
+export const MAX_SEND_GAMES = 4;
+export function capGames(rows, staked = new Set(), max = MAX_SEND_GAMES) {
+  const order = [...(rows || [])].sort((a, b) => (staked.has(b.game) - staked.has(a.game)) || (a.locksAt - b.locksAt));
+  const games = [];
+  for (const r of order) if (!games.includes(r.game)) games.push(r.game);
+  const keep = new Set(games.slice(0, max));
+  return { now: order.filter((r) => keep.has(r.game)), later: order.filter((r) => !keep.has(r.game)) };
+}
+export const laterLine = (n) => `${n} more ${n === 1 ? "call goes" : "calls go"} in a second send. ${n === 1 ? "It stays" : "They stay"} chosen on the card.`;
