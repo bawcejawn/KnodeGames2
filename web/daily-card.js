@@ -270,7 +270,7 @@ function start() {
       ]);
     } catch (e) {
       // Plain words only: raw error text never reaches the player (Repo Lens 4, L-2).
-      await pop("Not sent", [D.plainError(e, meter ? String(D.wholeMana(meter.cap)) : null)]);
+      await pop("The send didn't finish", [D.plainError(e, meter ? String(D.wholeMana(meter.cap)) : null)]);
     } finally { sending = false; await refresh(); }
   }
 

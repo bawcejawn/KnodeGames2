@@ -201,7 +201,7 @@ export function soonestResult(times) {
 
 /** Plain words for a send that failed (Repo Lens 4, L-1/L-2 on #229): the same kinds as app.js friendlyError and
  *  send-queue.js plainError, in the card's words. Raw error text never reaches the player; anything unknown gets one
- *  generic line. capWhole: the live daily cap in whole Mana, or null. */
+ *  generic line. A line says "Nothing was sent" only when that is certain. capWhole: the live daily cap in whole Mana, or null. */
 export function plainError(msg, capWhole = null) {
   const m = String((msg && msg.message) || msg || "");
   if (/reject|denied|cancel/i.test(m)) return COPY.cancelled;
@@ -209,6 +209,8 @@ export function plainError(msg, capWhole = null) {
   if (/daily sponsored mana is used up|sponsor.*(cap|limit)/i.test(m) && capWhole !== null) return manaCap(capWhole);
   if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(m)) return "Not sent: not enough Mana. Today's free Mana may be used up, so this one needs your own. Try again after 7 PM ET, or hold a little KOIN in your wallet.";
   if (/\bnonce\b/i.test(m)) return "Not sent: your last send was still being saved. Wait a few seconds and tap Send again.";
-  if (/failed to fetch|networkerror|network request failed|load failed|timed? ?out|ECONN|ENOTFOUND/i.test(m)) return "Not sent: the network didn't answer just now. Check your connection and tap Send again.";
-  return "Not sent: something went wrong on the way. Nothing was sent. Try again in a moment, or use the game's own page.";
+  // L-3 (Repo Lens 4): after a network failure or an unknown error the send may already have left, so these two lines
+  // never say "Not sent" or "Nothing was sent" (the same words as app.js after #211).
+  if (/failed to fetch|networkerror|network request failed|load failed|timed? ?out|ECONN|ENOTFOUND/i.test(m)) return "We couldn't reach the network just now. Check My activity before you try again.";
+  return "Something went wrong on the way. Check My activity before you try again.";
 }
