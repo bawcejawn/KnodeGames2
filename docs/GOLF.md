@@ -152,7 +152,7 @@ The publish job runs no repository code; its checks are inline in `golf.yml` and
 What to do when something fails: `GOLF-RUNBOOK.md`.
 
 ## Before D-586 (history)
-Weeks 2 to 4 were practice weeks. Golf was registered as vault game 6 for staked weeks from week 5 (`game-add 6`, Thu 12 Nov), then made free to play only (D-586, Sat 21 Nov): game 6 is stopped on chain, no vault file is written from week 5, and the staked rules (fields weighted by VHP, `MIN_FIELD` 5 and `MIN_FIELD_VHP` 10, the Staked and Free play boards, `notFree`) no longer apply. The code for them stays in `golf.ts` and `golf-math.js` for the weeks before 5. A free prize comes back only after the kit switch: the owner first withdraws his 10 VHP from game 6, then Vault restarts it with `game-add 6 "Block Golf" --free` (D-1036; steps in `GOLF-RUNBOOK.md` section 7).
+Weeks 2 to 4 were practice weeks. Golf was registered as vault game 6 for staked weeks from week 5 (`game-add 6`, Thu 12 Nov), then made free to play only (D-586, Sat 21 Nov): game 6 is stopped on chain, no vault file is written from week 5, and the staked rules (fields weighted by VHP, `MIN_FIELD` 5 and `MIN_FIELD_VHP` 10, the Staked and Free play boards, `notFree`) no longer apply. The code for them stays in `golf.ts` and `golf-math.js` for the weeks before 5. A free prize comes back only after the kit switch: the owner first withdraws his 10 VHP from game 6, then the owner restarts it with `game-add 6 "Block Golf" --free` (dry run, checked by Vault, then sent by the owner) (D-1036; steps in `GOLF-RUNBOOK.md` section 7).
 
 **The mulligan** (owner, 6 Nov; Repo Lens C13-L1): each week the worst hole of any kind is dropped, a missed game included. Playing a game never scores worse than skipping it.
 

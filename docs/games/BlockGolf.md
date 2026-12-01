@@ -44,7 +44,7 @@ Daily Questions, Producer Race, Who Signs Block X, Producer Bracket (from week 6
 - **No money moves.** Game 6 is stopped on chain. Golf writes no vault file from week 5 (`FREE_FROM_WEEK` = 5).
 - **`GOLF_STAKED_FROM_WEEK` stays 5.** It's only a label now, but changing or deleting it makes every publish refused.
 - **The owner's old stake in game 6** can be withdrawn any time, on the Golf page or the Stake page.
-- **The free prize stays off until after the kit switch** (D-1021, D-1036). Then the owner withdraws his 10 VHP from game 6 (the vault refuses a restart without `--staked` while the game holds stake), and Vault restarts it with `game-add 6 "Block Golf" --free` (dry run first) and `game-apply 6`. The steps are in `../GOLF-RUNBOOK.md` section 7.
+- **The free prize stays off until after the kit switch** (D-1021, D-1036). Then the owner withdraws his 10 VHP from game 6 (the vault refuses a restart without `--staked` while the game holds stake), and the owner restarts it with `game-add 6 "Block Golf" --free` (a dry run first, checked by Vault, then the owner sends it) and `game-apply 6`. The steps are in `../GOLF-RUNBOOK.md` section 7.
 
 ## Where it runs
 | Piece | File |

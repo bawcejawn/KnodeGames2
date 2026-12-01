@@ -56,7 +56,7 @@ GitHub → Settings → Secrets and variables → Actions → Variables → `GOL
 ## 7. Restart game 6 in the vault (only after the kit switch, D-1036)
 This is a chain step, so it is the owner's own, with Vault. It is not needed for Golf to run: Golf is free to play and writes no vault file.
 1. **After Golf's kit switch (Wed 30 Dec), the owner withdraws his 10 VHP from game 6** on the Golf page or the Stake page. While game 6 holds any stake, the vault refuses a restart without `--staked`.
-2. **Then Vault runs `game-add 6 "Block Golf" --free`** (free prize only, never `--staked`). It's a dry run first; Vault checks the output, and only then is it sent.
+2. **The owner runs `game-add 6 "Block Golf" --free` as a dry run, Vault checks the output, then the owner sends it.** Free prize only, never `--staked`.
 3. The free prize itself stays off until the owner switches it on (`npm run prizes -- on 6`, with Vault).
 
 ## 8. Who to tell
