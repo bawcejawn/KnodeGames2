@@ -269,11 +269,8 @@ function start() {
         unreadNames.length ? D.unreadSent(unreadNames[0], sent) : null,
       ]);
     } catch (e) {
-      const m = String((e && e.message) || e);
-      await pop("Not sent", [/reject|denied|cancel/i.test(m) ? D.COPY.cancelled
-        : /daily sponsored mana is used up/i.test(m) && meter ? D.manaCap(String(D.wholeMana(meter.cap)))
-        : /locked/i.test(m) ? D.COPY.locked
-        : `Not sent: ${m.slice(0, 200)}`]);
+      // Plain words only: raw error text never reaches the player (Repo Lens 4, L-2).
+      await pop("Not sent", [D.plainError(e, meter ? String(D.wholeMana(meter.cap)) : null)]);
     } finally { sending = false; await refresh(); }
   }
 

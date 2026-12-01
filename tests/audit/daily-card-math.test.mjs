@@ -167,3 +167,17 @@ test("come back at: the soonest real result time, or nothing (never an invented 
   assert.equal(D.soonestResult([5, 3, NaN, null]), 3);
   assert.equal(D.soonestResult([]), null);
 });
+
+test("send errors in plain words: never the raw error text (Repo Lens 4, L-2)", () => {
+  const raw = 'Error: {"code":-32603,"message":"transaction reverted: 0xdeadbeef internal stack"}';
+  const out = D.plainError(new Error(raw), "40");
+  assert.equal(out, "Not sent: something went wrong on the way. Nothing was sent. Try again in a moment, or use the game's own page.");
+  assert.doesNotMatch(out, /0x|reverted|code|stack/);
+  assert.equal(D.plainError("User rejected the request"), "Cancelled in your wallet. Nothing was sent.");
+  assert.equal(D.plainError("daily sponsored mana is used up", "40"), D.manaCap("40"));
+  assert.match(D.plainError("insufficient rc"), /^Not sent: not enough Mana\./);
+  assert.match(D.plainError("invalid account nonce"), /^Not sent: your last send was still being saved\./);
+  assert.match(D.plainError("Failed to fetch"), /^Not sent: the network didn't answer just now\./);
+  assert.equal(D.plainError("round is locked"), "That round has locked. Nothing was sent.");
+  for (const x of ["a", "insufficient rc", "nonce", "Failed to fetch", raw]) assert.equal(D.hasBannedWords(D.plainError(x, "40")), false);
+});
