@@ -3,7 +3,7 @@
   "orphans": [],
   "lastCompound": 41532799,
   "warnings": [],
-  "lastProduced": 41538157,
+  "lastProduced": 41538938,
   "producedByDay": {
     "1434": 55,
     "1435": 53,
@@ -13,35 +13,35 @@
     "1439": 58,
     "1440": 59,
     "1441": 54,
-    "1442": 15
+    "1442": 17
   },
-  "producerScannedTo": 41538582,
+  "producerScannedTo": 41539814,
   "settings": "{\"min_stake\":\"100000000\",\"min_stake_next\":\"0\",\"min_stake_next_week\":\"0\",\"max_sponsor_rc\":\"0\",\"min_sponsor_rc\":\"0\",\"paused\":false}",
-  "sealedAt": 41538578,
+  "sealedAt": 41539802,
   "desk": {
     "settings": "{\"fee_bps\":1000,\"min_swap\":\"100000000\",\"max_swap\":\"0\",\"paused\":false,\"timelock\":\"172800000\"}",
-    "koin": "127700863685",
+    "koin": "128126624931",
     "koinOut": "825796065935",
-    "at": 1796110731180
+    "at": 1796114361790
   },
   "deskProducerKey": "AzCYCDLDa49PPVHKk60xQbOErS6XY1TcEA8bkSo8Sk6E",
   "notified": [],
   "vhpLists": {
     "c6abbf06fb6cee55d454a566f19de4a3cf84978f06c96d9f5545481951ffc686": {
-      "n": 8,
-      "last": 41538638
+      "n": 9,
+      "last": 41539862
     },
     "45deda9dfeb814a5675c40db29f857d64dc6eadc1dfe7533f859714d4749a8b7": {
-      "n": 8,
-      "last": 41538638
+      "n": 9,
+      "last": 41539862
     },
     "e80ecc3c99e60f40de3814e87cf32ce125b09a5df834bcd8edc7888ca9eafa43": {
-      "n": 8,
-      "last": 41538638
+      "n": 9,
+      "last": 41539862
     },
     "39f4c388f0ca10cd018da00c70eabcb18e7e1b8d29d8d322555bd364978dc36c": {
-      "n": 8,
-      "last": 41538638
+      "n": 9,
+      "last": 41539862
     }
   },
   "manaByDay": {
@@ -77,7 +77,7 @@
     "2026-11-28": "792422745",
     "2026-11-29": "160524646",
     "2026-11-30": "1014460639",
-    "2026-12-01": "480233146"
+    "2026-12-01": "519801138"
   },
   "games": "[[1,true,true,true,0,0,0],[2,true,true,true,1,3,0],[4,true,true,true,1,6,0],[6,false,true,true,1,5,5],[7,true,true,true,1,3,0],[8,true,true,true,1,7,0],[9,true,true,true,1,5,0],[13,true,true,true,1,6,0],[16,true,true,true,1,7,0]]",
   "vault": {
@@ -174,5 +174,5 @@
     1796107166946,
     1796107201206
   ],
-  "seal": "cb8129d3ba158414ea992fbccebf263536bb9b2a61c60bce1469fc57f1364122"
+  "seal": "6618ee0d4e25d64110c539450e94d2d5f0f317fe2a3e89c74e6e6b90faa818fd"
 }
