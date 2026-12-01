@@ -33,7 +33,7 @@ The first Knode Games game: a few quick questions a day about what the Koinos ch
 - **Who writes it:** the Questions recorder (`games/questions/recorder.ts`, `math.js`, `parts.inline.mjs`), run by the hand-written steps in `.github/workflows/games.yml` (hourly at :47). Daily Questions isn't on the kit yet (batch 3: shadow from Mon 21 Dec, switch Wed 6 Jan about 8 PM ET after the 7 PM round, D-1023). ✅
 - **Free-prize switch and owner steps:** the prize is on, and nothing is needed each week. Turning it off or on is a Vault step (dry run first) and is never done in the payout close (Mon 7 AM to Wed 7 PM ET).
 
-## A week that pays nothing (Vault's words, D-5)
+## A week that pays nothing (Vault's words; DoD-5)
 A game's week pays nothing when it has no valid results by its deadline, when its results name no winners, or when the owner voids it. Then:
 - **its share of that week's rewards rolls into the same game's next week**;
 - **its free prize (if the game has one switched on) goes back to the shared pool**, paid fee-free at the next close;
