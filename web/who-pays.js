@@ -37,7 +37,7 @@
   if (!document.querySelector("main")) return;
 
   const W = window.KWallet, lib = window.koilib || window.koinos;
-  let state = "unknown", box = null;
+  let state = "unknown", box = null, inBox = false;
   const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (v == null) continue; if (k === "text") e.textContent = v; else e.setAttribute(k, v); } for (const c of kids) if (c) e.append(c); return e; };
 
   function paint() {
@@ -46,15 +46,19 @@
       if (!document.getElementById("wp-css")) {
         const s = document.createElement("style"); s.id = "wp-css";
         s.textContent = ".wp{margin:10px 0;padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--mint);border-radius:var(--r-sm);background:var(--surface);font-size:14px}"
-          + ".wp{min-height:110px}.wp.low{border-left-color:var(--sun)}.wp.used,.wp.off{border-left-color:var(--rose)}.wp b{display:block}";
+          + ".wp{min-height:110px}.wp.low{border-left-color:var(--sun)}.wp.used,.wp.off{border-left-color:var(--rose)}.wp b{display:block}"
+          // D-1026: inside the game page's one notice box, the line is a second paragraph under a thin rule, not a second box.
+          + ".wp-in{margin:8px 0 0;padding:8px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;min-height:44px;font-size:14px}"
+          + ".wp-in.low{border-top-color:var(--sun)}.wp-in.used,.wp-in.off{border-top-color:var(--rose)}";
         document.head.append(s);
       }
       box = el("div", { class: "wp", role: "status", "aria-live": "polite" });
       const anchor = document.querySelector("main .page-box") || document.querySelector("main h1");
-      if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.tagName === "ASIDE" ? anchor.nextSibling : anchor.nextSibling);
+      if (anchor && anchor.tagName === "ASIDE" && anchor.append) { inBox = true; anchor.append(box); }   // D-1026: one notice box above the game
+      else if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
       else document.querySelector("main").prepend(box);
     }
-    box.className = `wp ${state}`;
+    box.className = inBox ? `wp-in ${state}` : `wp ${state}`;
     box.replaceChildren(...[el("b", { text: w.who }), w.now ? el("span", { text: w.now }) : null].filter(Boolean));   // R4-93: a null child would show the word "null"
   }
 
