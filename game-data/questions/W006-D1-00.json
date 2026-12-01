@@ -211,7 +211,48 @@
           "seal": "8a5bf1400382e7c2823898cf89f7345d427e370c9f08d2325f95dd3665019949"
         }
       ],
-      "vhpSeal": "45082c5608376bad1e938880e6a66d9620f671c7a719c03a5be9a13cf2dd54cc"
+      "vhpSeal": "45082c5608376bad1e938880e6a66d9620f671c7a719c03a5be9a13cf2dd54cc",
+      "result": {
+        "void": false,
+        "option": 0,
+        "value": "875",
+        "dataHash": "0606c829f7eb87bb4bbecfb6e91d090722e27f563ea8542cd6a720cf6d146b3b",
+        "resolvedAt": "2026-12-01T06:22:33.710Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41501786,
+          "decidedHeight": 41537138,
+          "readings": [
+            41518211,
+            41519381,
+            41519476,
+            41520564,
+            41521739,
+            41522897,
+            41524057,
+            41525256,
+            41526341,
+            41527510,
+            41528743,
+            41529530,
+            41530175,
+            41531646,
+            41532780,
+            41533956,
+            41535119,
+            41536301
+          ],
+          "readingsInWindow": 18,
+          "values": {
+            "14MHW6TF8gw8EuMRLCJc2PQHLzZLKuwGqb": {
+              "release": "73025327965224",
+              "end": "72412017154658",
+              "change": "−0.84%",
+              "height": 41536301
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D1-00-2",
@@ -774,7 +815,48 @@
           "seal": "008cc92122fb7034107edf5143bfd058ed90c4cbe291e275b47da6392fcf8eff"
         }
       ],
-      "vhpSeal": "0f4908d1869a173aa81d4509bc39ab2ff9e6eb2dac2f17d44d58bf17a3ad9974"
+      "vhpSeal": "0f4908d1869a173aa81d4509bc39ab2ff9e6eb2dac2f17d44d58bf17a3ad9974",
+      "result": {
+        "void": false,
+        "option": 1,
+        "value": "780",
+        "dataHash": "0606c829f7eb87bb4bbecfb6e91d090722e27f563ea8542cd6a720cf6d146b3b",
+        "resolvedAt": "2026-12-01T06:22:33.710Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41501786,
+          "decidedHeight": 41537034,
+          "readings": [
+            41518211,
+            41519381,
+            41519476,
+            41520564,
+            41521739,
+            41522897,
+            41524057,
+            41525256,
+            41526341,
+            41527510,
+            41528743,
+            41529530,
+            41530175,
+            41531646,
+            41532780,
+            41533956,
+            41535119,
+            41536301
+          ],
+          "readingsInWindow": 18,
+          "values": {
+            "1Lk4D5bYDzMeh4CFXLWTpLEeJFqKmqbkEt": {
+              "release": "61254045068195",
+              "end": "60692355799689",
+              "change": "−0.92%",
+              "height": 41536301
+            }
+          }
+        }
+      }
     }
   ],
   "daySeal": "47fc48984da6c4cedb70a434496940f559efa523439f5036946ba1bfcb5dc317"
