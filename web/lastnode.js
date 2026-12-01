@@ -252,7 +252,7 @@ import * as SP from "./js/lib/send-picks.js";
       // M-416: with no field, the clock counts to nx, so the title names nx's day too (not today's unpublished event).
       $("ev-title").textContent = `${new Date(nx.start).toLocaleDateString(undefined, { weekday: "long" })} ${clock(nx.start)} event`;
       $("ev-clockbox").className = "ln-clock";
-      $("ev-clock").textContent = timer(nx.start - now);
+      setClock(timer(nx.start - now));
       $("ev-clock-label").textContent = `until the ${clock(nx.start)} drop`;
       $("ev-sub").textContent = df && df.void ? `No race this time: ${df.void}.` : RULER ? "The field is set from the VHP ruler's field card (the biggest 23 producers with entry), before picks open." : "The field is set from a Producer Race card and each node's form, a few minutes after picks open.";
       track.replaceChildren(el("p", { class: "note", style: "margin:6px 2px", text: `No race in the arena right now. The next one starts at ${clock(nx.start)}: pick your node below.` }));
@@ -269,7 +269,7 @@ import * as SP from "./js/lib/send-picks.js";
     const n = df.field.nodes.length;
     tag(res.done ? "Finished" : now < ev.start ? "Picks open" : "Live", res.done ? "done" : now < ev.start ? "wait" : "live");
     $("ev-clockbox").className = `ln-clock${res.done ? " done" : now >= ev.start && nextCut - now < 60000 ? " hot" : ""}`;
-    $("ev-clock").textContent = res.done ? nameOf(res.winner) : timer((now < ev.start ? ev.start : nextCut) - now);
+    setClock(res.done ? nameOf(res.winner) : timer((now < ev.start ? ev.start : nextCut) - now));
     $("ev-clock-label").textContent = res.done ? "Last Node Standing" : now < ev.start ? "until the drop" : `until cut ${res.cuts.length + 1} of ${n - 1}`;
     const recorded = (df.hours || []).length;
     $("ev-sub").textContent = res.done ? `${res.cuts.length} cuts, ${clock(ev.start)} to ${clock(df.start + res.cuts.length * H)}.`
@@ -298,7 +298,7 @@ import * as SP from "./js/lib/send-picks.js";
       return el("div", { class: cls },
         badge(nd.a),
         el("div", { class: "ln-who" }, el("b", {}, (won ? "👑 " : "") + nameOf(nd.a), isMine ? el("span", { class: "ln-you", text: "you" }) : null),
-          el("small", { text: gone ? "knocked out" : won ? "Last Node Standing" : danger ? "out if the cut were now" : `×${fmt(nd.h, 2)} a block` })),
+          el("small", { text: gone ? "knocked out" : won ? "Last Node Standing" : danger ? "out if the cut were now" : `${fmt(nd.h, 2)} steps a block` })),
         run,
         el("div", { class: "ln-num", text: steps(t.steps) }, el("em", { text: `${fmt(t.blocks)} blocks` })));
     }));
@@ -335,6 +335,12 @@ import * as SP from "./js/lib/send-picks.js";
   // on the ruler: say that the page's results are behind, not that the ruler is late or that the event may be cancelled.
   const DATA_STALE = 45 * 60000;
   const agoText = (ms) => (ms < 90 * 60000 ? `${Math.round(ms / 60000)} minutes` : `about ${Math.round(ms / 3600000)} hours`);
+  // Live check, 30 Nov: words in the big clock ("Next cut soon", a winner's name) get a smaller size so they don't wrap
+  // over two or three lines; a countdown keeps the big digits.
+  function setClock(text) {
+    const b = $("ev-clock"); b.textContent = text;
+    b.classList.toggle("ln-clock-word", !/^[0-9]/.test(String(text)));
+  }
   function lateNote(late, stale) {
     if (stale >= DATA_STALE) return ` · this page's results were last updated ${agoText(stale)} ago (normally every 20 minutes). Nothing is lost: the next update catches up.`;
     if (!(late >= RULER_LATE)) return " · waiting for the ruler's data for this hour (usually 1 to 2.5 hours). The cut waits for it.";
@@ -350,7 +356,7 @@ import * as SP from "./js/lib/send-picks.js";
     $("ev-clockbox").className = `ln-clock${res.done ? " done" : now >= ev.start && nextCut - now < 60000 ? " hot" : ""}`;
     // M-892: past the hour's end the clock no longer sits at 0:00 (it looked stuck): it says the cut is waiting for the hour's data.
     const waiting = !res.done && now >= ev.start && now >= nextCut;
-    $("ev-clock").textContent = res.done ? (res.winner ? nameOf(res.winner) : "No winner") : waiting ? "Next cut soon" : timer((now < ev.start ? ev.start : nextCut) - now);
+    setClock(res.done ? (res.winner ? nameOf(res.winner) : "No winner") : waiting ? "Next cut soon" : timer((now < ev.start ? ev.start : nextCut) - now));
     $("ev-clock-label").textContent = res.done ? "Last Node Standing" : now < ev.start ? "until the race starts" : waiting ? `hour ${V.hour + 1} has ended; its cut comes when the hour's data is in` : `until hour ${V.hour + 1}'s cut`;
     $("ev-sub").textContent = res.done ? `${res.cuts.length} nodes out over ${V.hour} hours, ${clock(ev.start)} to ${clock(df.start + V.hour * H)}.`
       : now < ev.start ? `${n} nodes. Picks close at ${clock(cutoff(ev.round))}, first cut at ${clock(ev.start + H)}.`
@@ -414,13 +420,13 @@ import * as SP from "./js/lib/send-picks.js";
   /** Once a second: only the clock (a full redraw comes with new blocks, every 30 seconds). */
   function tick() {
     const now = nowT(), { ev, df } = shownEvent(now);
-    if (!df || !df.field) { $("ev-clock").textContent = timer((now < ev.start ? ev : L.nextEvent(ev)).start - now); return; }
+    if (!df || !df.field) { setClock(timer((now < ev.start ? ev : L.nextEvent(ev)).start - now)); return; }
     const res = RULER ? result(df) : L.cutsFrom(df.field, liveHours(df, now).hours);
     if (res.done) return;
     const nextCut = df.start + ((RULER ? (df.hours || []).length : res.cuts.length) + 1) * H;
     // Repo Lens 3 R3-53 bug A: tick runs every second, so it must keep "Next cut soon" too (it overwrote it with 0:00).
     const waiting = now >= ev.start && now >= nextCut;
-    $("ev-clock").textContent = waiting ? "Next cut soon" : timer((now < ev.start ? ev.start : nextCut) - now);
+    setClock(waiting ? "Next cut soon" : timer((now < ev.start ? ev.start : nextCut) - now));
     $("ev-clockbox").className = `ln-clock${now >= ev.start && !waiting && nextCut - now < 60000 ? " hot" : ""}`;
     // Audit LN-17: while the blocks are late after a cut, redraw at most every 15 seconds (not every second), so taps
     // on the cards aren't lost to a redraw.
@@ -473,7 +479,7 @@ import * as SP from "./js/lib/send-picks.js";
       const b = el("button", { type: "button", class: "ln-card", style: `--node:${colorOf(a)}`, "aria-pressed": String(a === want),
         onclick: () => { if (round != null) drafts.set(round, a); render(); } },
         badge(a, "sm"), el("b", { text: NAMES[a] || `${a.slice(0, 4)}…${a.slice(-3)}` }),
-        el("small", {}, el("span", { text: info ? (RULER ? `${fmt(Number(BigInt(info.own) / 100000000n), 0)} VHP` : `×${fmt(info.h, 2)}`) : "" }), el("span", { text: Number.isFinite(r) ? `${fmt(r * 100, 0)}% on par` : "" })),
+        el("small", {}, el("span", { text: info ? (RULER ? `${fmt(Number(BigInt(info.own) / 100000000n), 0)} VHP` : `${fmt(info.h, 2)} steps a block`) : "" }), el("span", { text: Number.isFinite(r) ? `${fmt(r * 100, 0)}% on par` : "" })),
         el("span", { class: "ln-rel", "aria-hidden": "true" }, el("i", { style: `width:${Number.isFinite(r) ? Math.min(100, Math.round(r * 100)) : 0}%` })));
       if (sending) b.disabled = true;
       return b;
@@ -494,6 +500,17 @@ import * as SP from "./js/lib/send-picks.js";
       badge(st.node, "lg"),
       el("div", {}, el("h3", { text: title }), el("p", { text: line }), el("div", { class: "ln-pips", "aria-label": `${st.survived} of ${n - 1} cuts survived` }, ...pips)),
       el("div", { class: "ln-pts" }, String(st.points), el("small", { text: st.points === 1 ? "point" : "points" })));
+  }
+  /** DoD-4 share: one button that copies the race result as plain text (Golf's kit). Nothing while the run is going. */
+  function shareRow(st, ev) {
+    const text = TESTNET ? "" : L.shareText(st, nameOf, dayTime(ev.start));
+    if (!text) return null;
+    const note = el("span", { class: "note", role: "status" }), pre = el("pre", { class: "ln-share", hidden: true, text });
+    const btn = el("button", { class: "btn", type: "button", onclick: async () => {
+      try { await navigator.clipboard.writeText(text); note.textContent = "Copied. Paste it anywhere."; }
+      catch { pre.hidden = false; note.textContent = "Select the text below and copy it."; }
+    } }, "Copy my race");
+    return el("div", { class: "ln-share-row" }, btn, note, pre);
   }
   function renderMe(ev, df, res, st) {
     const box = $("me"), now = nowT(), who = me(), parts = [];
@@ -517,9 +534,9 @@ import * as SP from "./js/lib/send-picks.js";
       // Audit LN-4: until your picks have been read, the page doesn't say you're not in (or out).
       if (!mineOk) parts.push(el("p", { class: "note", style: "margin:0", text: mineErr ? "Couldn't read your picks. Retrying…" : "Reading your picks…" }));
       else if (!st || !st.entered) parts.push(el("p", { class: "note", style: "margin:0", text: `You're not in the ${clock(ev.start)} event. Get in the next one below.` }));
-      else if (st.out) parts.push(runCard(st, df, res), el("p", { class: "note", style: "margin:0", text: `You're out: your node was cut at cut ${st.out}${st.backup && !st.jumped ? ` and your backup ${nameOf(st.backup)} was already out` : ""}. Points this event: ${st.points}.` }));
+      else if (st.out) parts.push(runCard(st, df, res), shareRow(st, ev), el("p", { class: "note", style: "margin:0", text: `You're out: your node was cut at cut ${st.out}${st.backup && !st.jumped ? ` and your backup ${nameOf(st.backup)} was already out` : ""}. Points this event: ${st.points}.` }));
       else parts.push(runCard(st, df, res));
-    } else if (df && df.field && res && res.done && st && st.entered) parts.push(runCard(st, df, res));
+    } else if (df && df.field && res && res.done && st && st.entered) parts.push(runCard(st, df, res), shareRow(st, ev));
     // The pick for the next event that is still open: your start node and an optional backup, sent together.
     const mineNext = myPicks.get(nx.round) || null;
     if (!nf || !nf.field) parts.push(el("p", { class: "note", style: "margin:0", text: `The field for the ${dayTime(nx.start)} event appears a few minutes after picks open, at ${clock(nx.opens)}.` }));
@@ -545,7 +562,7 @@ import * as SP from "./js/lib/send-picks.js";
         go));
     }
     if (W.kind === "guest" && !TESTNET) { const pl = prizeLine(boardWeek(board)); if (pl) parts.push(el("p", { class: "note", style: "margin:0", text: pl })); }
-    box.replaceChildren(...parts);
+    box.replaceChildren(...parts.filter(Boolean));
   }
 
   /** Audit LN-22: the game as registered in the Picks contract. Its timing must be this page's rules; its lead and
