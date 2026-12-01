@@ -248,14 +248,18 @@ test("friendlyError (app.js, swap.js): plain words for too-fast, network and loc
       // A failed fetch is not proof that nothing was sent (R4 M-1): the line points to My activity.
       assert.equal(fe("TypeError: Failed to fetch"), "We couldn't reach the network just now. Check My activity before you try again.");
       assert.doesNotMatch(fe("TypeError: Failed to fetch"), /Nothing was sent/);
-      assert.equal(fe('[{"msg":"round is locked"}]'), "This round has locked, so your pick didn't go in.");
-      assert.equal(fe("the round has ended"), "This round has locked, so your pick didn't go in.");
-      // R4 L-1: other words that look alike are not the locked line.
-      assert.doesNotMatch(fe("The connection expired. Try again."), /locked/);
-      assert.doesNotMatch(fe("The session closed. Try again."), /locked/);
+      // Questions' page has answers, not picks; a reward claimed too early is not a "locked" line (Questions' review of #211).
+      assert.equal(fe("answers for this question are closed"), "This question has closed, so your answer didn't go in.");
+      assert.match(fe("the vault has not closed that week yet"), /^This week's rewards aren't ready to collect yet\./);
+      assert.match(fe("week not closed yet"), /^This week's rewards aren't ready to collect yet\./);
+      assert.match(fe("the vault has not closed that game's last week yet: try again after the next close"), /^This week's rewards aren't ready/);
+      for (const t of ["the vault has not closed that week yet", "The connection expired. Try again.", "this request expired", "The session closed. Try again."]) {
+        assert.doesNotMatch(fe(t), /locked|pick didn't go in/, t);
+      }
     } else {
-      // The swap has no rounds and no picks: it has neither line.
+      // The swap has no rounds and no picks: it has neither line, and "this request expired" is not a locked round.
       assert.doesNotMatch(body, /This round has locked|couldn't reach the network/);
+      assert.doesNotMatch(fe("this request expired"), /locked/);
     }
   }
 });

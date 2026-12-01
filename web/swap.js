@@ -145,6 +145,8 @@
     const text = m ? m[1] : msg;
     // KOIN Vault's own refusal says what it needs and why (it is KOIN Vault's text, not ours): show it, never our guess about
     // free Mana, which a KOIN Vault send does not use (the Knode sponsor is not part of that path).
+    // Our own plain line (thrown by KWallet for a nonce refusal) is not KOIN Vault's text: no "KOIN Vault says" in front (R4 L-1).
+    if (/^Your last action is still being added\./.test(text)) return text;
     if (window.KWallet && window.KWallet.kind === "vault") return `KOIN Vault says: ${text.slice(0, 240)}`;
     // Plain words for the failures players meet most (FAILURES-HUB causes 1-3, 9, 10). KOIN Vault's own text is kept above.
     if (/\bnonce\b/i.test(text)) return "Your last action is still being added. Wait a few seconds, then try again.";
