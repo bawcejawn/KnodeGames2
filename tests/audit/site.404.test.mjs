@@ -19,5 +19,6 @@ test("404: the page box, one big button home, links to every game and how it wor
   assert.match(h, /href="games\.html">See every game<\/a>/);
   assert.match(h, /href="learn\.html">How it works<\/a>/);
   assert.doesNotMatch(h, /aria-current/, "no menu item marked as this page");
-  assert.doesNotMatch(h, /\b(error code|HTTP|server)\b/i, "no tech words");
+  const main = h.slice(h.indexOf("<main"), h.indexOf("</main>")).replace(/<[^>]+>/g, " ");
+  assert.doesNotMatch(main, /\b(error code|HTTP|server|not found on this server)\b/i, "no tech words in what the player reads");
 });
