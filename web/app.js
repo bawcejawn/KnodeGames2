@@ -907,7 +907,7 @@
     if (/\bnonce\b/i.test(text)) return "Your last action is still being added. Wait a few seconds, then try again.";
     if (/failed to fetch|networkerror|network request failed|load failed|timed? ?out|ECONN|ENOTFOUND/i.test(text)) return "We couldn't reach the network just now. Check My activity before you try again.";
     if (/answers for this question are closed/i.test(text)) return "This question has closed, so your answer didn't go in.";
-    if (/not closed (that|that game's last)? ?week yet|week not closed yet/i.test(text)) return "This week's rewards aren't ready to collect yet. Try again after the week closes (results are posted by Wednesday 7 PM ET).";
+    if (/not closed (that|that game's last)? ?week yet|week not closed yet/i.test(text)) return "This week's rewards aren't ready to collect yet. They can be collected once the week's results are final (by Thursday).";
     if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(text)) return `not enough Mana. Today's free Mana may be used up, so this one needs your own: hold a little KOIN in your wallet (its Mana refills by itself), or try again after 00:00 UTC. (${text.slice(0, 90)})`;
     return text.slice(0, 160);
   }

@@ -251,7 +251,9 @@ test("friendlyError (app.js, swap.js): plain words for too-fast, network and loc
       // Questions' page has answers, not picks; a reward claimed too early is not a "locked" line (Questions' review of #211).
       assert.equal(fe("answers for this question are closed"), "This question has closed, so your answer didn't go in.");
       assert.match(fe("the vault has not closed that week yet"), /^This week's rewards aren't ready to collect yet\./);
-      assert.match(fe("week not closed yet"), /^This week's rewards aren't ready to collect yet\./);
+      // Vault (D-1048 words): not "after the week closes (results by Wednesday 7 PM)", which reads as a collect time.
+      assert.equal(fe("week not closed yet"), "This week's rewards aren't ready to collect yet. They can be collected once the week's results are final (by Thursday).");
+      assert.doesNotMatch(fe("week not closed yet"), /Wednesday/);
       assert.match(fe("the vault has not closed that game's last week yet: try again after the next close"), /^This week's rewards aren't ready/);
       for (const t of ["the vault has not closed that week yet", "The connection expired. Try again.", "this request expired", "The session closed. Try again."]) {
         assert.doesNotMatch(fe(t), /locked|pick didn't go in/, t);
