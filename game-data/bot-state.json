@@ -3,7 +3,7 @@
   "orphans": [],
   "lastCompound": 41532799,
   "warnings": [],
-  "lastProduced": 41533689,
+  "lastProduced": 41534981,
   "producedByDay": {
     "1434": 55,
     "1435": 53,
@@ -13,43 +13,43 @@
     "1439": 58,
     "1440": 59,
     "1441": 54,
-    "1442": 8
+    "1442": 10
   },
-  "producerScannedTo": 41533902,
+  "producerScannedTo": 41535065,
   "settings": "{\"min_stake\":\"100000000\",\"min_stake_next\":\"0\",\"min_stake_next_week\":\"0\",\"max_sponsor_rc\":\"0\",\"min_sponsor_rc\":\"0\",\"paused\":false}",
-  "sealedAt": 41533894,
+  "sealedAt": 41535058,
   "desk": {
     "settings": "{\"fee_bps\":1000,\"min_swap\":\"100000000\",\"max_swap\":\"0\",\"paused\":false,\"timelock\":\"172800000\"}",
-    "koin": "124720556550",
+    "koin": "125572065610",
     "koinOut": "825796065935",
-    "at": 1796096346330
+    "at": 1796099946190
   },
   "deskProducerKey": "AzCYCDLDa49PPVHKk60xQbOErS6XY1TcEA8bkSo8Sk6E",
   "notified": [],
   "vhpLists": {
     "fcad0b211241069db64b8b631ebb8eeaa51ea8fd36212879d48cd18e82f9442e": {
-      "n": 16,
-      "last": 41533956
+      "n": 17,
+      "last": 41535119
     },
     "ca1ed0ddff7b32b9bacbafd0fe82e43248d1c2a6becaa6462d93677c3e9c42fb": {
-      "n": 16,
-      "last": 41533956
+      "n": 17,
+      "last": 41535119
     },
     "c6abbf06fb6cee55d454a566f19de4a3cf84978f06c96d9f5545481951ffc686": {
-      "n": 3,
-      "last": 41533956
+      "n": 4,
+      "last": 41535119
     },
     "45deda9dfeb814a5675c40db29f857d64dc6eadc1dfe7533f859714d4749a8b7": {
-      "n": 3,
-      "last": 41533956
+      "n": 4,
+      "last": 41535119
     },
     "e80ecc3c99e60f40de3814e87cf32ce125b09a5df834bcd8edc7888ca9eafa43": {
-      "n": 3,
-      "last": 41533956
+      "n": 4,
+      "last": 41535119
     },
     "39f4c388f0ca10cd018da00c70eabcb18e7e1b8d29d8d322555bd364978dc36c": {
-      "n": 3,
-      "last": 41533956
+      "n": 4,
+      "last": 41535119
     }
   },
   "manaByDay": {
@@ -182,5 +182,5 @@
     1796076549656,
     1796076570479
   ],
-  "seal": "4cddda036c7f0bd108cb7fd9270576b876351481210f736d9e55ac462eed0dbe"
+  "seal": "dedf4f5d770828701a68580ad07e08581a40c29427228b649e355d73efecdb71"
 }
