@@ -19,7 +19,10 @@ test("an old board.json means 'results behind', checked before the ruler-late no
   // D-963 (UI Hub): results not updated read calm, with the next run (:22 or :51) in the player's clock.
   const at = Date.UTC(2026, 10, 30, 20, 5);
   const next = new Date(Date.UTC(2026, 10, 30, 20, 22)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  assert.equal(lateNote(6 * 3600000, 6.6 * 3600000, at), ` · Updating. Next update about ${next}. Nothing is lost.`);
+  // RL4 #240 L-1: the stale-results line names no time (the ruler's :22/:51 is not Last Node's own run).
+  assert.equal(lateNote(6 * 3600000, 6.6 * 3600000, at), " · Updating. Nothing is lost.");
+  assert.doesNotMatch(lateNote(6 * 3600000, 6.6 * 3600000, at), /Next update|\d:\d\d/);
+  assert.ok(next);
   assert.doesNotMatch(lateNote(6 * 3600000, 6.6 * 3600000, at), /called off|cancel|is late|behind/);
   assert.match(lateNote(45 * 60000, 10 * 60000, at), /waiting for the ruler's data/);
   assert.match(lateNote(4 * 3600000, 10 * 60000, at), /Updating: the cut waits for this hour's ruler data\./);

@@ -347,7 +347,8 @@ import * as SP from "./js/lib/send-picks.js";
   // 6 hours of the 48-hour grace, when it is a real risk, and plainly once it happens. Results not updated: "Updating" too.
   function lateNote(late, stale, now) {
     const next = nextRunText(now), nextPart = next ? ` Next update about ${next}.` : "";
-    if (stale >= DATA_STALE) return ` · Updating.${nextPart} Nothing is lost.`;
+    // RL4 #240 L-1: the stale-results line names no time (Last Node's own run is :02/:22/:42, not the ruler's :22/:51).
+    if (stale >= DATA_STALE) return " · Updating. Nothing is lost.";
     if (!(late >= RULER_LATE)) return " · waiting for the ruler's data for this hour (usually 1 to 2.5 hours). The cut waits for it.";
     const left = Math.max(0, RULER_GRACE - late);
     return ` · Updating: the cut waits for this hour's ruler data.${nextPart} Nothing is decided without it.` +
