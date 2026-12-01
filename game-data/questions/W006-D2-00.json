@@ -129,9 +129,17 @@
             "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "2094636360927"
           },
           "seal": "d7bd3a586df74a5ce172838ff83f62b2986d670c2ac2115be0bb4e51d86ca3e2"
+        },
+        {
+          "height": 41555530,
+          "readAt": "2026-12-01T22:08:24.929Z",
+          "values": {
+            "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "2093407123885"
+          },
+          "seal": "a7571ec1967824a028077894362cc54d80e4151b90ba3d8a930f6815b3ef55a5"
         }
       ],
-      "vhpSeal": "a3c2ee1f65d8012786ada739b0d8ccaf44cb3d36135c599f1732744281816511"
+      "vhpSeal": "f79371d58666941df3b0a01953210bb2d9cc536410bcafbe702f245b66ec5601"
     },
     {
       "id": "W006-D2-00-2",
@@ -259,7 +267,38 @@
           "seal": "a328c8d26fcdadda9077deea72cde64d0efcfcefef33a3977ef58c259429e620"
         }
       ],
-      "vhpSeal": "cb7932d0fb98a8199eda45fddf1d87b637ad2a6d1400ad67fcfa715bdb11a397"
+      "vhpSeal": "cb7932d0fb98a8199eda45fddf1d87b637ad2a6d1400ad67fcfa715bdb11a397",
+      "result": {
+        "void": false,
+        "option": 1,
+        "value": "886",
+        "dataHash": "230891d173422bf7f35d04d83ca9309d26e05e0d7486fcb5f9846afd0e1862b7",
+        "resolvedAt": "2026-12-01T21:48:29.010Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41529748,
+          "decidedHeight": 41555069,
+          "readings": [
+            41546232,
+            41547432,
+            41548566,
+            41549739,
+            41550922,
+            41552064,
+            41553224,
+            41554327
+          ],
+          "readingsInWindow": 8,
+          "values": {
+            "1GGxRhLN7Ek54xycG5XaZBE4bCgwV2xtvk": {
+              "release": "109836791343505",
+              "end": "108969805334233",
+              "change": "−0.79%",
+              "height": 41554327
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D2-00-3",
@@ -395,7 +434,44 @@
           "seal": "941680cdaa6aea5740cc960aae05c244229ab27d9f0729a175a50d99f8214b91"
         }
       ],
-      "vhpSeal": "e9a9c8a271b2d6f8de4a082df6dd5390d36716750c623083711dd24f3eef8656"
+      "vhpSeal": "e9a9c8a271b2d6f8de4a082df6dd5390d36716750c623083711dd24f3eef8656",
+      "result": {
+        "void": false,
+        "option": 0,
+        "value": "371",
+        "dataHash": "230891d173422bf7f35d04d83ca9309d26e05e0d7486fcb5f9846afd0e1862b7",
+        "resolvedAt": "2026-12-01T21:48:29.010Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41529748,
+          "decidedHeight": 41554858,
+          "readings": [
+            41546232,
+            41547432,
+            41548566,
+            41549739,
+            41550922,
+            41552064,
+            41553224,
+            41554327
+          ],
+          "readingsInWindow": 8,
+          "values": {
+            "15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ": {
+              "release": "165452730156754",
+              "end": "164083006721247",
+              "change": "−0.83%",
+              "height": 41554327
+            },
+            "14f34kUNZugf2DK4hPJGy4AkmBM7Y4pvVu": {
+              "release": "120427901669298",
+              "end": "119424066913548",
+              "change": "−0.83%",
+              "height": 41554327
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D2-00-4",
@@ -521,9 +597,17 @@
             "1JrsQXbrDqkT9yUH6gtj4yhQi1kgWwsohh": "11805433999825"
           },
           "seal": "b080bc7bb39a7fc8d1e1aaf5d93ca6755195b779f50132063c790aa681168f5a"
+        },
+        {
+          "height": 41555530,
+          "readAt": "2026-12-01T22:08:24.929Z",
+          "values": {
+            "1JrsQXbrDqkT9yUH6gtj4yhQi1kgWwsohh": "11802565779989"
+          },
+          "seal": "b9c87738b3538729295b5cb26a9fa1d93e77212fc2bad0905f4a96947f568c33"
         }
       ],
-      "vhpSeal": "58282b8bb5e7c7dff307463c4316300f860a68baa0c1487a6da31aa3f5da25d4"
+      "vhpSeal": "b033bb2e23eac18c2476105b053b2849b5b47890c01ebad8c5b5d61ace7049c4"
     }
   ],
   "daySeal": "3502a45cc6f1ca7565475f65d5b0db3afc8266512269daa3166cf869eb54606d"
