@@ -73,3 +73,13 @@ test("Fantasy page: D-1048 review-day words, in both places", () => {
   assert.equal(h.split(line).length - 1, 2, "Which days count? + The week");
   assert.doesNotMatch(h, /checked and paid from Monday/);
 });
+
+// Live ranking (kit B2 liveBoard): the page reads live.json for "your rank so far" and the rival race, this week only.
+test("Fantasy page reads live.json for this week's rank so far (one ranking; boards split when the week is final)", () => {
+  const js = fs.readFileSync(`${APP}/web/fantasy.js`, "utf8");
+  assert.match(js, /get\("live\.json"\)/);
+  assert.match(js, /const liveNow = \(wNow\) => \(files\.live && files\.live\.live && files\.live\.live\.week === wNow \? files\.live\.live : null\);/);
+  assert.match(js, /\$\("you-rank"\)\.textContent = row \? `#\$\{row\.place\} of \$\{liveNow\(wNow\)\.rows\.length\} so far` : "–";/);
+  assert.match(js, /const ptsOf = \(a\) => \{ const r = rowNow\(wNow, a\); return r \? r\.pts : 0; \};/);
+  assert.match(js, /return \{ week: b && !b\.final \? week : null, lastWeek: b && b\.final \? week : null, allTime \};/, "the league's week tab still comes from board.json only");
+});

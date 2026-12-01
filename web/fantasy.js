@@ -101,13 +101,19 @@ function start() {
   }
 
   // ── the kit's files ──
-  const files = { board: null, alltime: null, weeks: new Map(), lists: new Map() };
+  const files = { board: null, alltime: null, live: null, weeks: new Map(), lists: new Map() };
+  /** This week's ranking so far: live.json (the kit's display-only live ranking, liveBoard), only for this week. Until
+   *  the week ends its stakes aren't read (kit B3), so every team is ranked together; the Staked / Free play boards
+   *  come with board.json once the week is final. Nothing is paid from live.json. */
+  const liveNow = (wNow) => (files.live && files.live.live && files.live.live.week === wNow ? files.live.live : null);
+  const rowNow = (wNow, a) => { const lw = liveNow(wNow); return lw ? lw.rows.find((x) => x.a === a) || null : null; };
   const pad = (w) => String(w).padStart(3, "0");
   async function loadFiles() {
     const wNow = weekOf(Date.now());
     const get = async (name) => { try { return await fetchJson(DATA + name); } catch { return null; } };
-    const [board, alltime] = await Promise.all([get("board.json"), get("alltime.json")]);
+    const [board, alltime, live] = await Promise.all([get("board.json"), get("alltime.json"), get("live.json")]);
     files.board = board && board.v === 1 ? board : null;
+    files.live = live && live.v === 1 && live.live && Array.isArray(live.live.rows) ? live : null;
     files.alltime = alltime && alltime.v === 1 ? alltime : null;
     await Promise.all([wNow - 1, wNow, wNow + 1].filter((w) => w >= 0).map(async (w) => {
       // Day parts (from the parts PR): the week is the folder W<NNN>/; a week written before parts is one file.
@@ -389,10 +395,10 @@ function start() {
       tile.querySelector(".bar i").style.setProperty("--p", `${score == null ? 0 : Math.max(3, Math.min(100, (pts(score) / 900) * 100))}%`);
       return tile;
     }));
-    const row = who && files.board && files.board.lastWeek && files.board.lastWeek.week === wNow ? files.board.lastWeek.rows.find((x) => x.a === who) : null;
+    const row = who ? rowNow(wNow, who) : null;
     $("you").hidden = !who;
     $("you-pts").textContent = fmt(pts(total), 0);
-    $("you-rank").textContent = row ? `#${row.place} ${row.board === "staked" ? "Staked" : "Free play"}` : "–";
+    $("you-rank").textContent = row ? `#${row.place} of ${liveNow(wNow).rows.length} so far` : "–";
     const t = scores.get(today);
     $("you-today").textContent = t && t.points != null ? fmt(pts(t.points), 0) : "–";
     $("you-rival").textContent = mine.rivalNow ? nameOf(mine.rivalNow) : "none";
@@ -425,7 +431,7 @@ function start() {
   // ── Weekly Rival (records only) ──
   function renderRival() {
     const who = me(), wNow = weekOf(Date.now()), wf = files.weeks.get(wNow), match = $("fx-match");
-    const ptsOf = (a) => { const r = files.board && files.board.lastWeek && files.board.lastWeek.week === wNow ? files.board.lastWeek.rows.find((x) => x.a === a) : null; return r ? r.pts : 0; };
+    const ptsOf = (a) => { const r = rowNow(wNow, a); return r ? r.pts : 0; };
     if (!who) match.replaceChildren(el("p", { class: "note", text: "Connect a wallet to see your rival." }));
     else if (mine.rivalNow) {
       const pa = ptsOf(who), pz = ptsOf(mine.rivalNow);
