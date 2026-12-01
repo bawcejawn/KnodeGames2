@@ -506,6 +506,33 @@ test("VB-1: a HOLD file holds unless RELEASE-W<week>.json is published next to i
   assert.match(v3.problems.join(" | "), /RELEASE-W1\.json can't be read/);
 });
 
+test("AB-069: a HOLD the hourly bot has seen stays a hold when the file is deleted; only a RELEASE lifts it", { skip: !fs.existsSync(NEW) && `${NEW} missing` }, async () => {
+  const { sim, at } = await weekOneClosed();
+  const memo: VaultMemo = {};
+  const held: any = { ...allFiles(), "mem:fantasy/vault/HOLD-W1.json": { week: 1, reason: "watching node 1Abc" } };
+  const v1 = fctx(sim, held, memo), s1: string[] = [];
+  await vaultResultsPass(v1, sendAs(sim, operator, s1));
+  assert.ok(!s1.some((x) => x.startsWith("Fantasy")), "held while the file is there");
+  assert.ok(memo.holds?.["2:1"] !== undefined, "the bot remembers the hold");
+  // someone deletes the HOLD file: the week stays held and the owner is told
+  const v2 = fctx(sim, allFiles(), memo), s2: string[] = [];
+  await vaultResultsPass(v2, sendAs(sim, operator, s2));
+  assert.ok(!s2.some((x) => x.startsWith("Fantasy")), "a deleted HOLD file does not lift the hold");
+  assert.match(v2.problems.join(" | "), /HOLD-W1\.json was there before and is now missing/);
+  // a RELEASE next to the (missing) HOLD lifts it as usual
+  const released = { ...allFiles(), "mem:fantasy/vault/RELEASE-W1.json": { week: 1, released: true } };
+  await vaultResultsPass(fctx(sim, released, memo), async () => true);   // first read of the results file (memo waits)
+  at(sim.time + STABLE_MS + 60_000);
+  const v3 = fctx(sim, released, memo), s3: string[] = [];
+  await vaultResultsPass(v3, sendAs(sim, operator, s3));
+  assert.deepEqual(s3.filter((x) => x.startsWith("Fantasy")), fantasySends, "a RELEASE lifts the remembered hold");
+  // without a memo (game-post by hand) nothing is remembered: the owner decides there
+  const f4 = await weekOneClosed();
+  const v4 = fctx(f4.sim, allFiles()), s4: string[] = [];
+  await vaultResultsPass(v4, sendAs(f4.sim, operator, s4));
+  assert.deepEqual(s4.filter((x) => x.startsWith("Fantasy")), fantasySends, "a week that never had a HOLD posts as usual");
+});
+
 test("VB-10: a results file first seen under 2 h before the deadline raises an alert to post it by hand", { skip: !fs.existsSync(NEW) && `${NEW} missing` }, async () => {
   const { sim, at } = await weekOneClosed();
   at(GENESIS + 2 * WEEK + 3 * DAY - 90 * 60_000);
