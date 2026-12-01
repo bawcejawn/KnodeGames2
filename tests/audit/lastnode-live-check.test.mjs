@@ -5,9 +5,9 @@ import fs from "node:fs";
 import { test } from "node:test";
 const read = (f) => fs.readFileSync(new URL(`../../web/${f}`, import.meta.url), "utf8");
 
-test("the Scouting report's node names wrap on a phone", () => {
+test("the Scouting report's node names wrap at every width (phone included)", () => {
   const css = read("lastnode.css");
-  const sm = css.slice(css.indexOf("@media (max-width: 640px)"));
+  const sm = css;
   assert.match(sm, /\.ln \.hist td\.who \{ white-space: normal; \}/);
   assert.match(sm, /\.ln \.hist td\.who a \{ overflow-wrap: anywhere;/);
 });
