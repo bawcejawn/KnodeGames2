@@ -10,8 +10,9 @@
   const ADDR = /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/;
   const BOARD = /^(race-data|games-data)\/([a-z0-9-]{1,24}\/)?board\.json$/;
   const FRESH_MS = 120000;
-  /** Level steps by total points across the games (a proposal for the Library to confirm: it is only a label). */
+  /** Level steps by total points across the games, and each level's name (D-976). */
   const LEVELS = [0, 10, 50, 150, 400, 1000];
+  const RANKS = ["Rookie", "Scout", "Tracker", "Ranger", "Champion", "Legend"];
 
   async function fetchJson(url) { const r = await fetch(url, { cache: "no-cache" }); if (!r.ok) throw new Error(String(r.status)); return r.json(); }
   const rowsOf = (part) => (part && Array.isArray(part.rows) ? part.rows.filter((r) => r && typeof r === "object" && ADDR.test(r.a || "")) : []);
@@ -46,7 +47,7 @@
   function levelOf(points) {
     let n = 1; for (let i = 1; i < LEVELS.length; i++) if (points >= LEVELS[i]) n = i + 1;
     const next = LEVELS[n] === undefined ? null : LEVELS[n];
-    return { level: n, next, toNext: next === null ? 0 : Math.max(0, next - points) };
+    return { level: n, name: RANKS[n - 1], next, toNext: next === null ? 0 : Math.max(0, next - points) };
   }
 
   /** One wallet's numbers in every game (a game it never played has played: false). */
