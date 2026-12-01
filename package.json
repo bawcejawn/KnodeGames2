@@ -41,7 +41,8 @@
     "game:new": "node tools/new-game.mjs",
     "game:check": "node --import tsx tools/game-check.mjs",
     "kit": "tsx kit/recorder/cli.ts",
-    "kit:render": "node --import tsx tools/kit-render-workflows.mjs"
+    "kit:render": "node --import tsx tools/kit-render-workflows.mjs",
+    "kit:compare": "node --import tsx tools/kit-compare.mjs"
   },
   "dependencies": {
     "koilib": "9.4.1"
