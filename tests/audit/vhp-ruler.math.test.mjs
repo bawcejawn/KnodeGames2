@@ -223,6 +223,7 @@ test("scoreCard: credited ≤ signed; EVERY producer's expected blocks are min(o
 
 test("JavaScript and Python make byte-identical cards on 12 random fields (scored and unscored)", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ruler-"));
+  process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
   for (let seed = 100; seed < 112; seed++) {
     const { tl, ps } = randomTimeline(seed, 31500 + (seed % 4) * 400, 3 + (seed % 6), { busy: seed % 2 === 0, big: seed % 3 === 0 });
     const ownRule = R.OWN_RULES[seed % 3], pooled = [ps[seed % ps.length]], paying = false;   // paying cards: the long-chain tests
@@ -278,6 +279,7 @@ test("paying cards (14 days + 6 h of data): D-113's rebuilt rule, a bad range fl
   assert.ok(s.producers.every((p) => p.quality === "flagged"));
   // the Python twin gives the same bytes
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ruler-long-")), f = path.join(dir, "t.json");
+  process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(f, toJson({ tl: { ...tl, bad: [{ h0: window.S0 + 10, h1: window.S0 + 20, a: ps[3] }] }, game }));
   const py = PY(`j = json.load(open(${JSON.stringify(f)})); L = V.Ledger(j["tl"]); g = j["game"]
 sys.stdout.write(V.card_json(V.score_card(L, V.make_card(L, g["game"], g["round"], g["window"], g["c"], g["ownRule"], g["paying"], g["pooled"]))))`);

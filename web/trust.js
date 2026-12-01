@@ -50,7 +50,7 @@
       el("h2", {}, "Game pool"),
       el("div", { class: "solv" }, el("b", {}, ok ? "Fully covered" : "Short"), el("span", { class: ok ? "ok-pill" : "bad-pill" }, ok ? "holds ≥ owes" : "holds < owes")),
       dl,
-      el("p", { class: "muted small" }, "The contract re-checks this after every payout and refuses any payout that would leave it short."));
+      el("p", { class: "muted small" }, "The contract re-checks this after every payment and refuses any payment that would leave it short."));
   }
 
   function deskCard(st) {
