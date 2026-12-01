@@ -26,7 +26,7 @@
       "board": { "data": "games-data/fantasy/board.json", "scale": 100, "hide": ["today"],
         "columns": [{ "key": "pts", "label": "Points" }] } },
     { "id": "golf", "name": "Block Golf", "icon": "⛳", "accent": "hot", "short": "Your places in every game set your score.", "kinds": ["free"], "status": "live", "results": true, "href": "golf.html",
-      "line": "Every Knode Games game is a hole: your place on each game's weekly board sets your strokes. Nothing to pick; lowest score wins.",
+      "line": "Every Knode Games game is a hole: your place on each game's weekly board sets your strokes. Nothing to pick; the lowest score tops the board.",
       "board": { "data": "games-data/golf/board.json", "unranked": "Block Golf is free to play: everyone is on one board.",
         "free": { "show": 6, "byPlace": true, "prize": "Block Golf pays no prizes." },
         "columns": [{ "key": "pts", "label": "Points" }, { "key": "topar", "label": "To par" }, { "key": "holes", "label": "Holes played", "wide": true }, { "key": "lost", "label": "Lost balls", "wide": true }] } },
