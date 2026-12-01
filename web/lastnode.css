@@ -6,7 +6,7 @@ body.ln-arena {
      The ln-* names are kept so the rules below read the same; they now point at the site tokens. */
   --ln-night: var(--paper); --ln-panel: var(--surface); --ln-panel-2: var(--violet-soft); --ln-line: var(--line);
   --ln-text: var(--ink); --ln-muted: var(--muted); --ln-storm: var(--rose); --ln-gold: var(--sun); --ln-you: var(--violet);
-  --ln-gold-ink: #8A5A00; --ln-accent: #D62F47; --ln-tint: color-mix(in srgb, var(--ink) 6%, transparent);
+  --ln-gold-ink: #8A5A00; --ln-accent: #CF2C44; /* 4.74:1 on the light page (RL3 DoD-4, 30 Nov: #D62F47 was 4.46:1) */ --ln-tint: color-mix(in srgb, var(--ink) 6%, transparent);
   --ln-display: "Inter", system-ui, sans-serif;
   background: var(--paper);
   color: var(--ln-text);
@@ -33,6 +33,7 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
 .ln-tag.live::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 7px; vertical-align: 2px; animation: ln-blink 1.6s ease-in-out infinite; }
 .ln-clock { text-align: right; }
 .ln-clock b { display: block; font-family: var(--ln-display); font-weight: 900; font-size: clamp(54px, 10vw, 104px); line-height: .85; font-variant-numeric: tabular-nums; color: var(--ln-gold-ink); }
+.ln-clock b.ln-clock-word { font-size: clamp(28px, 7vw, 44px); line-height: 1.05; }
 .ln-clock span { display: block; font-size: 15px; color: var(--ln-muted); margin-top: 6px; }
 .ln-clock.hot b { color: var(--ln-storm); animation: ln-throb 1s ease-in-out infinite; }
 .ln-clock.done b { font-size: clamp(34px, 6vw, 56px); color: var(--ln-gold-ink); }
@@ -130,6 +131,12 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
 .ln .hist td.num, .ln .hist th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ln .hist td.who { white-space: nowrap; }
 .ln .hist td.who > span.ln-whobox { display: inline-flex; align-items: center; gap: 10px; vertical-align: middle; }
+/* Live checks, 24 and 30 Nov: a long producer name ("Koinnoisseur's max VHP pool · 18UY…") made the Scouting report
+   wider than its card: 556 px on a 360/390 px phone, 766 px in a 720 px window. The name wraps inside its cell at
+   every width. */
+.ln .hist td.who { white-space: normal; }
+.ln .hist td.who > span.ln-whobox { display: flex; min-width: 0; }
+.ln .hist td.who a { overflow-wrap: anywhere; min-width: 0; }
 .ln .hist td.rel { white-space: nowrap; }
 .ln .relbar { display: inline-block; width: 70px; height: 8px; border-radius: 99px; background: var(--ln-tint); vertical-align: middle; margin-right: 8px; overflow: hidden; }
 .ln .relbar i { display: block; height: 100%; }
@@ -173,11 +180,6 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
   .ln-run { grid-column: 1 / -1; grid-row: 2; }
   .ln .hist .hide-sm { display: none; }
   .ln .hist th, .ln .hist td { padding: 9px 4px; }
-  /* Live check, 24 Nov: a long producer name ("Koinnoisseur's max VHP pool · 18UY…") made the Scouting report 556 px wide
-     on a 360/390 px phone; the name now wraps inside its cell. */
-  .ln .hist td.who { white-space: normal; }
-  .ln .hist td.who > span.ln-whobox { display: flex; min-width: 0; }
-  .ln .hist td.who a { overflow-wrap: anywhere; min-width: 0; }
   .ln .relbar { width: 40px; margin-right: 6px; }
   .ln-runcard { grid-template-columns: auto minmax(0, 1fr); }
   .ln-pts { grid-column: 1 / -1; text-align: left; }
