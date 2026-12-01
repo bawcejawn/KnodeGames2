@@ -20,7 +20,7 @@ test("games.json: known kinds and statuses, plain text, live games link to this 
     assert.doesNotMatch(g.name + g.line, /[<>]/, `${g.id}: plain text`);
     if ((g.status === "live" || g.status === "preview") && g.href.includes(".html")) assert.ok(fs.existsSync(`${APP}/web/${g.href.split("#")[0]}`), `${g.id}: page exists`);
   }
-  assert.deepEqual(games.filter((g) => g.status === "live").map((g) => g.id).sort(), ["blockx", "bracket", "fantasy", "golf", "lastnode", "overunder", "questions", "race", "survivor", "vs"]);
+  assert.deepEqual(games.filter((g) => g.status === "live").map((g) => g.id).sort(), ["blockx", "bracket", "combo", "fantasy", "golf", "lastnode", "overunder", "questions", "race", "survivor", "vs"]);
 });
 
 test("every live or preview game is in the games list rules, the Games menu, the Play menu and on the home page (the Over Under gap, 23 Nov)", async () => {
@@ -52,7 +52,7 @@ test("games.html: no inline script or handler, pinned CDN scripts, and it reads 
   for (const m of h.matchAll(/<script src="https:[^"]+"([^>]*)>/g)) assert.match(m[1], /integrity="sha384-/);
   const csp = h.match(/Content-Security-Policy" content="([^"]+)"/)[1];
   // KnodeGames2: the game-data branch host comes first (web/data-source.js, docs/DATA.md).
-  assert.match(csp, /connect-src 'self' https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/game-data\/ https:\/\/koinos\.armana\.io https:\/\/api\.koinos\.io https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/race-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/games-data\/ https:\/\/koinvault\.app https:\/\/us\.i\.posthog\.com https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/names-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/stats-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/prize-settings\/ https:\/\/data\.knodegames\.com\/ https:\/\/live\.knodegames\.com\/live\.json;/);
+  assert.match(csp, /connect-src 'self' https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/game-data\/ https:\/\/koinos\.armana\.io https:\/\/api\.koinosblocks\.com https:\/\/api\.koinos\.io https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/race-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/games-data\/ https:\/\/koinvault\.app https:\/\/us\.i\.posthog\.com https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/names-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/stats-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/prize-settings\/ https:\/\/data\.knodegames\.com\/ https:\/\/live\.knodegames\.com\/live\.json;/);
   assert.match(csp, /frame-src 'none'; object-src 'none'; base-uri 'self'/);
 });
 
@@ -82,15 +82,15 @@ test("every game card offers Free play; live cards carry a prize/practice label 
 });
 
 // Combo chat, 15 Nov: Combo Card is on main as a preview (cards can be built and shared, not sent until practice play opens).
-test("Combo Card preview: linked from the home tile, the games list and the menus, marked Preview, never live", () => {
+test("Combo Card live (practice play on, staking optional): linked from the home tile, the games list and the menus", () => {
   const c = games.find((g) => g.id === "combo");
-  assert.equal(c.status, "preview"); assert.equal(c.href, "combo.html"); assert.equal(c.opens, "Practice play now");
-  assert.match(c.line, /Practice play now; staking from Sun 6 Dec, 7 PM ET\.$/);
+  assert.equal(c.status, "live"); assert.equal(c.href, "combo.html"); assert.equal(c.opens, undefined);
+  assert.match(c.line, /Free to play; staking is optional, and a stake counts from the next week\.$/);
   const h = read("web/index.html");
-  assert.match(h, /<a class="also-card gtile" href="combo\.html"( data-game="combo")?>[^]*?<b>Combo Card<\/b><p><span class="tile-tag">Preview<\/span>[^<]*Every pick must be right\. Practice play now\./);
+  assert.match(h, /<a class="also-card gtile" href="combo\.html"( data-game="combo")?>[^]*?<b>Combo Card<\/b><p>Build a card of 2 to 10 picks\. Every pick must be right\. Free to play\./);
   assert.doesNotMatch(h, /gtile soon" aria-disabled="true"><span aria-hidden="true">🎟️/);
   const nav = read("tools/site-nav.mjs");
-  assert.equal((nav.match(/\["Combo Card · Preview", "combo\.html"/g) || []).length, 2, "Play group and Games menu");
+  assert.equal((nav.match(/\["Combo Card", "combo\.html"/g) || []).length, 2, "Play group and Games menu");
   const js = read("web/games.js");
   assert.match(js, /preview \? el\("span", \{ class: "pill preview", text: g\.opens \? `Preview · \$\{g\.opens\}` : "Preview" \}\)/);
   // PR B: the preview card sits at the end of the one list, with a "Take a look" button
@@ -268,4 +268,14 @@ test("friendlyError (app.js, swap.js): plain words for too-fast, network and loc
 // disabled/hidden attribute passed as undefined would be written as the text "undefined" and switch the control off.
 test("node-page.js: the element helper skips empty attributes", () => {
   assert.match(read("web/node-page.js"), /for \(const \[k, v\] of Object\.entries\(attrs\)\) \{ if \(v == null\) continue; e\.setAttribute\(k, v\); \}/);
+});
+
+// M-1024: Fantasy has a Results tab and a leaderboard entry (its board is games-data/fantasy/board.json, hundredths); Survivor's
+// line no longer says it is paid from Season 2 until its game-add is applied.
+test("games.json: Fantasy publishes its board; Survivor's line makes no payment promise", () => {
+  const g = JSON.parse(read("web/games.json")), by = Object.fromEntries((g.games || g).map((x) => [x.id, x]));
+  assert.equal(by.fantasy.results, true);
+  assert.equal(by.fantasy.board.data, "games-data/fantasy/board.json");
+  assert.equal(by.fantasy.board.scale, 100);
+  assert.doesNotMatch(by.survivor.line, /paid from Season 2/);
 });

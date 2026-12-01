@@ -32,7 +32,9 @@ test("order: box, hero, status, team sheet, then only the two closed rows and th
 test("what moved where", () => {
   const inside = (id, row) => assert.ok(doc.getElementById(row).contains(doc.getElementById(id)), `${id} in #${row}`);
   for (const id of ["pool-box", "fx-legend", "week-box", "rival-box", "league-box"]) inside(id, "curious");
-  for (const id of ["fx-testweeks", "fx-save-early", "fx-guide", "how-text"]) inside(id, "rules");
+  for (const id of ["fx-save-early", "fx-guide", "how-text"]) inside(id, "rules");
+  assert.equal(doc.getElementById("fx-testweeks"), null, "the week 4/5 note is gone");
+  assert.ok(doc.getElementById("sheet").contains(doc.getElementById("fx-share-line")), "Share my team sits in the team sheet");
   assert.ok(doc.getElementById("rules").querySelectorAll(".fx-faq details").length >= 5, "the questions sit inside Rules");
   assert.ok(doc.querySelector(".fx-hero").contains(doc.getElementById("you")), "my week as one line in the hero");
   assert.match(doc.querySelector(".fx-hero .fx-links").innerHTML, /href="#rules"[^>]*>Rules<\/a> · <a href="#curious" data-open="curious">League<\/a> · <a href="ruler.html">Ruler<\/a>/);

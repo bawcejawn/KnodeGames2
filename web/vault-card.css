@@ -25,3 +25,8 @@
 .vc-legend small { color: #C9CEE0; font-size: 13px; }
 .vc-foot { margin: 16px 0 0; color: #D9DDEA; font-size: 14px; }
 @media (max-width: 520px) { .vc { padding: 16px; border-radius: 20px; } }
+
+/* UI Hub M-889 item 8: the players' stake line leads; the seed sits in its own box below the split. */
+.vc-lead { margin: 6px 0 10px; font-size: 1.15rem; line-height: 1.35; }
+.vc-lead b { font-size: 1.3rem; }
+.vc-seed { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--line, #E2E4EA); font-size: .92rem; line-height: 1.45; }
