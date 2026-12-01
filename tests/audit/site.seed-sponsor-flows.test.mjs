@@ -189,3 +189,32 @@ test("the list says nicknames are on the chain too: an owner-hidden name is hidd
   const vis = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   assert.ok(vis.includes("Amounts are always public on the chain. Nicknames are stored on the chain too."));
 });
+
+test("Repo Lens 4 M-1 (#252): the page claims the VHP moved only when the send was seen in a block", () => {
+  assert.equal(S.doneText("donate", 1500n * S.UNIT, "0x1220ab"), "Thank you. 1,500 VHP is in the Seed.");
+  assert.equal(S.doneText("support", 1500n * S.UNIT, "0x1220ab"), "Thank you. 1,500 VHP is in the Seed.");
+  assert.equal(S.doneText("withdraw", 250n * S.UNIT, "0x1220ab"), "Done: 250 VHP is on its way back to your wallet.");
+  assert.equal(S.doneText("profile", 0n, "0x1220ab"), "Your choices are saved.");
+  for (const k of ["donate", "support", "withdraw", "profile"]) {
+    assert.equal(S.doneText(k, 1500n * S.UNIT, null), "Sent. It can take a minute to show in your record.", k);
+    assert.doesNotMatch(S.doneText(k, 1500n * S.UNIT, null), /in the Seed|on its way|saved/, k);
+  }
+  const js = read("web/seed-sponsor.js");
+  assert.equal([...js.matchAll(/const id = await window\.KWallet\.send\(/g)].length, 2, "both sends read the transaction id");
+  assert.equal([...js.matchAll(/S\.doneText\([^)]*, id\)/g)].length, 2, "both success lines depend on it");
+  assert.doesNotMatch(js, /is in the Seed|on its way back|choices are saved/, "no success words outside doneText");
+});
+
+test("Repo Lens 4 L-1 (#252): a failed send shows plain words, never the raw error, and 'Nothing was sent' only for a cancel", () => {
+  for (const m of ["Cancelled in KOIN Vault.", "User rejected the request", "request denied", "Cancelled in Kondor"]) {
+    assert.equal(S.sendErrorText(new Error(m)), "You cancelled it. Nothing was sent.", m);
+  }
+  for (const e of [new Error('{"code":3,"message":"reverted: vault paused"}'), new Error("Failed to fetch"), "boom", null]) {
+    const t = S.sendErrorText(e);
+    assert.equal(t, "It didn't go through. Check My activity before you try again.");
+    assert.doesNotMatch(t, /Nothing was sent|reverted|fetch|boom/);
+  }
+  const js = read("web/seed-sponsor.js");
+  assert.doesNotMatch(js, /Not sent:|e\.message/, "no raw error text on the page");
+  assert.equal([...js.matchAll(/textContent = S\.sendErrorText\(e\);/g)].length, 2);
+});

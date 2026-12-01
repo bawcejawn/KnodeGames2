@@ -112,10 +112,27 @@
     throw new Error(`unknown kind ${kind}`);
   }
 
+  /** After the wallet send (Repo Lens 4 M-1 on #252): with a transaction id the send was seen in a block, so the page may say it
+   *  happened; with null (not seen within 90 s) it says only that it was sent. */
+  function doneText(kind, units, id) {
+    if (!id) return "Sent. It can take a minute to show in your record.";
+    if (kind === "withdraw") return `Done: ${fmtVhp(units)} is on its way back to your wallet.`;
+    if (kind === "profile") return "Your choices are saved.";
+    return `Thank you. ${fmtVhp(units)} is in the Seed.`;
+  }
+
+  /** A failed send, in plain words (Repo Lens 4 L-1 on #252): never the raw error text, and "Nothing was sent" only for a
+   *  cancel in the wallet (any other failure may come after the transaction left). */
+  function sendErrorText(e) {
+    const m = String((e && e.message) || e || "");
+    if (/reject|denied|cancel/i.test(m)) return "You cancelled it. Nothing was sent.";
+    return "It didn't go through. Check My activity before you try again.";
+  }
+
   /** The owner's switch for the buttons (js/lib/config.js). Only a real `true` turns it on. */
   function liveOn(kg) {
     return !!(kg && kg.seedSponsor && kg.seedSponsor.live === true);
   }
 
-  window.KSeedSponsor = { UNIT, DEFAULT_MIN_VHP, HIDDEN, minVhp, checkAmount, checkNickname, fmtVhp, seedTotal, listRows, fromChain, confirmText, liveOn, DONATION_WORDS, SUPPORT_ONLY_YOU, REWARD_WORDS };
+  window.KSeedSponsor = { UNIT, DEFAULT_MIN_VHP, HIDDEN, minVhp, checkAmount, checkNickname, fmtVhp, seedTotal, listRows, fromChain, confirmText, doneText, sendErrorText, liveOn, DONATION_WORDS, SUPPORT_ONLY_YOU, REWARD_WORDS };
 })();

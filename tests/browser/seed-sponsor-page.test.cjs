@@ -21,7 +21,7 @@ const OTHER = Signer.fromSeed("seed sponsor browser test 2").getAddress();
 const FAKE_WALLET = `window.KWallet = { address: ${JSON.stringify(ME)}, kind: "kondor", sent: [], subscribe() { return () => {}; },
   init() {}, setGuestConfig() {}, manageGuest() {}, switchTo() {}, forget() {}, connect: async () => {}, disconnect() {},
   label: () => "your wallet", accounts: () => [{ kind: "kondor", address: ${JSON.stringify(ME)} }],
-  async send(label, ops, opts) { this.sent.push({ label, ops, opts }); return "0x1220test"; } };`;
+  async send(label, ops, opts) { this.sent.push({ label, ops, opts }); if (window.__sendFails) throw new Error(window.__sendFails); return window.__sendNull ? null : "0x1220test"; } };`;
 const SITE = "https://knodegames.com/";
 const UNIT = 100000000n;
 const NODES = ["https://koinos.armana.io", "https://api.koinosblocks.com"];
@@ -211,5 +211,29 @@ test("Vault review B-1: a vault that is still v6.1 shows no record and no Withdr
   try {
     await page.waitForTimeout(500);
     assert.equal(await page.isVisible("#ss-mine"), false);
+  } finally { await browser.close(); }
+});
+
+test("Repo Lens 4 M-1 and L-1 (#252): a send not yet seen says only \"Sent\"; a failure shows plain words, never the raw error", async () => {
+  const { browser, page } = await open(390, { v62: true, wallet: true });
+  try {
+    await page.waitForSelector("#ss-mine:not([hidden])");
+    await page.evaluate(() => { window.__sendNull = true; });
+    await page.fill("#ss-w-amount", "250");
+    await page.click("#ss-w-go");
+    await page.click("#ss-confirm-go");
+    await page.waitForFunction(() => window.KWallet.sent.length === 1);
+    await page.waitForFunction(() => /Sent\./.test(document.getElementById("ss-status").textContent));
+    assert.equal((await page.textContent("#ss-status")).trim(), "Sent. It can take a minute to show in your record.");
+    await page.evaluate(() => { window.__sendNull = false; window.__sendFails = '{"code":3,"message":"reverted: vault paused"}'; });
+    await page.fill("#ss-w-amount", "250");
+    await page.click("#ss-w-go");
+    await page.click("#ss-confirm-go");
+    await page.waitForFunction(() => document.getElementById("ss-confirm-err").textContent.length > 0);
+    assert.equal(await page.textContent("#ss-confirm-err"), "It didn't go through. Check My activity before you try again.");
+    await page.evaluate(() => { window.__sendFails = "Cancelled in KOIN Vault."; });
+    await page.click("#ss-confirm-go");
+    await page.waitForFunction(() => /cancelled/.test(document.getElementById("ss-confirm-err").textContent));
+    assert.equal(await page.textContent("#ss-confirm-err"), "You cancelled it. Nothing was sent.");
   } finally { await browser.close(); }
 });

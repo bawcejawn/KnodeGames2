@@ -118,13 +118,13 @@
     try {
       const ops = await C.buildOps(st.k, p.action, { player: w.address, units: p.units, nickname: p.nickname, showAmount: p.showAmount });
       const label = p.action === "donate" ? "Seed Sponsor donation" : p.action === "support" ? "Seed Sponsor support" : "Seed Sponsor withdrawal";
-      await window.KWallet.send(label, ops, { noSponsor: true });
+      const id = await window.KWallet.send(label, ops, { noSponsor: true });
       $("ss-confirm").hidden = true;
       st.pending = null;
-      say(p.action === "withdraw" ? `Done: ${S.fmtVhp(p.units)} is on its way back to your wallet.` : `Thank you. ${S.fmtVhp(p.units)} is in the Seed.`);
+      say(S.doneText(p.action, p.units, id));
       await refresh();
     } catch (e) {
-      $("ss-confirm-err").textContent = `Not sent: ${(e && e.message) || e}`;
+      $("ss-confirm-err").textContent = S.sendErrorText(e);
     } finally {
       go.disabled = false;
     }
@@ -171,11 +171,11 @@
     btn.disabled = true;
     try {
       const ops = await C.buildOps(st.k, "profile", { player: w.address, ...ch });
-      await window.KWallet.send("Seed Sponsor choices", ops, { noSponsor: true });
-      say("Your choices are saved.");
+      const id = await window.KWallet.send("Seed Sponsor choices", ops, { noSponsor: true });
+      say(S.doneText("profile", 0n, id));
       await refresh();
     } catch (e) {
-      $("ss-mine-err").textContent = `Not sent: ${(e && e.message) || e}`;
+      $("ss-mine-err").textContent = S.sendErrorText(e);
     } finally {
       btn.disabled = false;
     }
