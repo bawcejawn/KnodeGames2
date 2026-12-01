@@ -32,5 +32,6 @@
   "ruler.html": ["tool", "How we measure producers fairly. Read this to see how games treat unusual races."],
   "trust.html": ["tool", "How Knode Games keeps funds safe and what you can check yourself."],
   "fairness.html": ["tool", "How picks are locked and results are decided, in plain words."],
+  "404.html": ["site", "This page doesn't exist. The link may be old, or the address has a typo."],
   "terms.html": ["tool", "The terms for using Knode Games. Please read them before you connect a wallet."]
 }
