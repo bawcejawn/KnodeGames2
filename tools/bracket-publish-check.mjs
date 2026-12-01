@@ -12,6 +12,7 @@ const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The Bracket's Python check, exactly as the workflow runs it (its 10-space YAML indent removed). */
 export function bracketCheckCode(yml = fs.readFileSync(path.join(APP, ".github/workflows/games.yml"), "utf8")) {
+  yml = yml.replace(/\r\n/g, "\n");   // a Windows checkout (core.autocrlf) has CRLF line ends
   const pys = [...yml.matchAll(/<<'PY'\n([\s\S]*?)\n\s*PY\n/g)].map((m) => m[1].split("\n").map((l) => l.replace(/^ {10}/, "")).join("\n"));
   const code = pys.find((p) => p.includes("bracket check done"));
   if (!code) throw new Error("the Producer Bracket check was not found in .github/workflows/games.yml");
@@ -26,7 +27,7 @@ export function bracketPublishCheck(dir, pub, nowMs, env = {}, code = bracketChe
   const heldFile = path.join(tmp, "held");
   fs.writeFileSync(heldFile, "");
   try {
-    const out = execFileSync("python3", ["-c", code, dir, pub, heldFile], {
+    const out = execFileSync(process.env.PYTHON || (process.platform === "win32" ? "python" : "python3"), ["-c", code, dir, pub, heldFile], {
       stdio: "pipe",
       env: {
         ...process.env,

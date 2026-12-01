@@ -169,6 +169,7 @@ test("C2: the rehearsal catches the week-6 fault: FAIL on the check as it was be
   const dir = await publishedWeek(o);
   const now = bracketCheckCode(), fixed = "if (w <= cw and old is not None) else None";
   assert.ok(now.includes(fixed), "setup: today's check has #176's guard");
+  assert.equal(bracketCheckCode(fs.readFileSync(path.resolve(APP, ".github/workflows/games.yml"), "utf8").replace(/\n/g, "\r\n")), now, "a Windows (CRLF) checkout reads the same check");
   const before176 = now.replace(fixed, "if True else None");
   const older = await rehearse({ ...o, prev: dir, out: tmp(), to: path.join(tmp(), "reh"), checkOf: (d, pub, t, env) => bracketPublishCheck(d, pub, t, env, before176) });
   assert.equal(older.shaMatches, true); assert.equal(older.pass, false, "the old check holds the new file");
