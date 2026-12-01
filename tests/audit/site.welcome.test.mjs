@@ -30,7 +30,7 @@ test("All the games lists every game; only the open ones are links; no 'Coming s
   assert.match(g, /<a class="also-card gtile" href="survivor\.html"(?: data-game="survivor")?>[\s\S]*?<b>Survivor<\/b>/, "Survivor is a link (practice from Mon 30 Nov)");
   assert.match(g, /<a class="also-card gtile" href="swap\.html">[\s\S]*Knode Games Swap/);
   assert.match(g, /<a class="also-card gtile" href="run-node\.html">[\s\S]*Run a node/);
-  assert.match(g, /Block Golf[\s\S]*?Practice in Week 4 \(from Mon 16 Nov\)/);   // owner, 10 Nov: Golf is clickable, practice in Week 4
+  assert.match(g, /Block Golf[\s\S]*?Your places in the other games set your score\./);   // owner, 10 Nov: Golf is clickable (stale "Practice in Week 4" removed, M-889 item 5)
   assert.doesNotMatch(g, /Coming soon/);   // the games list has no label (the race card says what is coming)
   assert.doesNotMatch(welcome, /Never miss a day|welcome-remind/);
 });

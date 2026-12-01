@@ -166,7 +166,7 @@ test("blockx.html: strict CSP with the games-data and race-data branches, script
   assert.match(js, /free: \{ show: 6/);
   assert.match(js, /win the free-play prize \(2 and 1 VHP\)\./);   // UI Hub: no past start week (audit DoD-4)
   assert.doesNotMatch(js, /from Week 4, the week of Mon 16 Nov/);
-  assert.match(h, /paid from Week 4 \(the week of Mon 16 Nov\)/);
+  assert.match(h, /Winners claim prizes and bucket shares from the vault\./);   // UI Hub M-889 item 5: no stale start week
   for (const src of [h, js]) assert.doesNotMatch(src, /(paid )?once the (Knode Games )?vault is live\./);
 });
 

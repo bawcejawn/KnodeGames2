@@ -9,6 +9,7 @@ import { R, PY, toJson, coreOf, fieldFpct } from "./vhp-ruler.fixture.mjs";
 import { M, chain, game } from "./vhp-ruler.repolens-b10-chain.mjs";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vhp-b10f-"));
+process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));   // leave no temp folder behind (some are ~2 GB)
 const py = (code, data) => { const f = path.join(dir, `in${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, toJson(data)); return PY(`j = json.load(open(${JSON.stringify(f)}))\n${code}`); };
 
 // 6 producers of equal VHP; ps[5] signs `slots` of every 120 blocks (20 = its full share), the other 5 share the rest
