@@ -23,3 +23,21 @@ test("labels spell the name one way, and 'Your run' never shows null", () => {
   assert.doesNotMatch(js, /"last node standing"|"The last node standing"/);
   assert.doesNotMatch(js, /"Play free"\) : null\)/);
 });
+
+test("DoD-4 share: 'Copy my race' text once a run is over, nothing while it runs, no gambling words", async () => {
+  const { pathToFileURL } = await import("node:url");
+  await import(pathToFileURL(new URL("../../web/lastnode-math.js", import.meta.url).pathname).href);
+  const L = globalThis.KLastNode, name = (a) => `N-${a}`;
+  assert.equal(typeof L.shareText, "function");
+  assert.equal(L.shareText({ entered: true, node: "x", survived: 3, points: 3, out: 0, rode: false }, name, "Wed 1:00 AM"), "", "still riding");
+  assert.equal(L.shareText({ entered: false }, name, "Wed 1:00 AM"), "");
+  assert.equal(L.shareText({ entered: true, node: "x", survived: 9, points: 14, out: 0, rode: true, jumped: false }, name, "Wed 1:00 AM"),
+    "Last Node Standing, the Wed 1:00 AM race: I rode N-x home. 9 cuts survived, 14 points.\nhttps://knodegames.com/lastnode.html");
+  assert.equal(L.shareText({ entered: true, node: "y", survived: 1, points: 1, out: 2, rode: false }, name, "Wed 1:00 AM"),
+    "Last Node Standing, the Wed 1:00 AM race: My node N-y was knocked out at cut 2. 1 cut survived, 1 point.\nhttps://knodegames.com/lastnode.html");
+  assert.match(L.shareText({ entered: true, node: "x", survived: 9, points: 12, out: 0, rode: true, jumped: true }, name, "Wed 1:00 AM"), /home after a jump\./);
+  assert.match(js, /parts\.push\(runCard\(st, df, res\), shareRow\(st, ev\)\)/, "the button shows under the finished run card");
+  assert.match(js, /box\.replaceChildren\(\.\.\.parts\.filter\(Boolean\)\)/, "no 'null' text while there is nothing to share");
+  assert.match(js, /"Copy my race"/);
+  for (const w of ["bet", "wager", "odds", "jackpot", "pot"]) assert.doesNotMatch(js.slice(js.indexOf("function shareRow")), new RegExp(`\\b${w}\\b`, "i"));
+});
