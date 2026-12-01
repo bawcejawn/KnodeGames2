@@ -70,4 +70,5 @@ tests/audit/site.games-cards.test.mjs
 tests/audit/site.game-page-css.test.mjs
 tests/audit/site.learn.test.mjs
 tests/audit/ci-guards-ab081-ab084.test.mjs
+tests/audit/names.pool-rules-ab080.test.mjs
 tests/audit/ci-fast-list-d1031.test.mjs

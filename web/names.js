@@ -121,8 +121,13 @@
   const LATIN_PLAIN = { "ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ħ": "h", "ŋ": "n" };
   const plainLatin = (n) => !/[^a-z0-9]/.test(fold(n).replace(/[ßæœøłđðþħŋ]/g, (c) => LATIN_PLAIN[c]));
   const mixedScript = (n) => /\p{Script=Latin}/u.test(n) && (/[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(n) || !plainLatin(n));
+  // Audit AB-080: a name with NO Latin letter can still read as a Latin one when every letter is a Cyrillic or Greek
+  // lookalike ("Кое" reads "Koe"): refused when its lookalike form is plain a-z / 0-9. A name with a letter that has no
+  // Latin twin ("Пул Москва") still shows. A leading @ (any width) would pass for a wallet's @name: refused too.
+  const wholeLookalike = (n) => /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(n) && !/\p{Script=Latin}/u.test(n)
+    && /^[a-z0-9]+$/.test(String(n).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\x00-\x7f]/g, (c) => CONFUSABLE[c] || c).replace(/[^\p{L}\p{N}]/gu, ""));
   const okPool = (n) => typeof n === "string" && n.length >= 1 && n.length <= 48 && n.trim() === n && !/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(n)
-    && !/[\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u.test(n) && !mixedScript(n)
+    && !/[\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u.test(n) && !mixedScript(n) && !wholeLookalike(n) && !/^[@\uFF20\uFE6B]/.test(n)
     && (n.match(/[\p{L}\p{N}]/gu) || []).length >= 2 && !reserved(n) && !addressLike(n);
   /** An on-chain Koinos nickname as the Nicknames contract allows it (shown with an @). Reserved ones are skipped. */
   const okNick = (n) => typeof n === "string" && /^[a-z0-9][a-z0-9.-]{0,31}$/.test(n) && !reserved(n) && !addressLike(n);
@@ -142,6 +147,12 @@
     for (const [a, n] of Object.entries(db.pools && typeof db.pools === "object" ? db.pools : {})) {
       if (ADDR.test(a) && !BUILTIN[a] && okPool(n)) out.pools[a] = n;
     }
+    // Audit AB-080: two pools that read the same (same lookalike form) can't both show, and neither can a pool name that
+    // reads like another wallet's @name: those wallets show their short address instead.
+    const seen = new Map();
+    for (const [a, n] of Object.entries(out.pools)) { const k = fold(n); seen.set(k, (seen.get(k) || []).concat(a)); }
+    const nickOf = new Map(Object.entries(out.nicknames).map(([a, n]) => [fold(n), a]));
+    for (const [k, owners] of seen) for (const a of owners) if (owners.length > 1 || (nickOf.has(k) && nickOf.get(k) !== a)) delete out.pools[a];
     for (const [a, h] of Object.entries(db.hidden && typeof db.hidden === "object" ? db.hidden : {})) {
       if (!ADDR.test(a) || !h || typeof h !== "object" || !isDate(h.date)) continue;
       out.hidden[a] = { reason: typeof h.reason === "string" ? h.reason.slice(0, 200) : "", date: h.date };
