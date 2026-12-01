@@ -30,7 +30,7 @@ function page(s, now = NOW) {
 test("shows the pool's VHP, each game's share and the week's name", () => {
   const { ok, box, text } = page(stats());
   assert.equal(ok, true); assert.equal(box.hidden, false);
-  assert.match(text, /The Knode pool/); assert.doesNotMatch(text, /vault/i, "it is called the pool"); assert.match(text, /1,500 VHP/); assert.match(text, /in the pool/);
+  assert.match(text, /The Knode pool/); assert.doesNotMatch(text, /vault/i, "it is called the pool"); assert.match(text, /Players' stake: 1,500 VHP in 3 games\./);   // Vault M-896 §2 words
   assert.match(text, /Week 4/);
   assert.match(text, /Daily Questions[\s\S]*60%/); assert.match(text, /Producer Race[\s\S]*33%/); assert.match(text, /Who Signs Block X[\s\S]*7%/);
   assert.match(text, /5 days|4d|5d/, "time left in the week");
@@ -47,11 +47,15 @@ test("block rewards: no tile (and never 'Counting…') until stats.json carries 
   assert.doesNotMatch(page(stats({ rewards: { soFar: -3 } })).text, /-3/);
   assert.doesNotMatch(page(stats({ rewards: { soFar: "9" } })).text, /block rewards this week|Counting/);
 });
-test("seed VHP: added to the pool total and named once stats.json carries it; absent or invalid means players' stake only", () => {
-  const a = page(stats({ seed: { vhp: 170000 } })).text;
-  assert.match(a, /171,500 VHP/); assert.match(a, /players' stake and seed/); assert.match(a, /170,000 VHP of the pool is the seed: it helps the pool make blocks and never plays/);
+test("seed VHP (Vault M-896 §2): never added to the players' stake; shown separately in Vault's words once stats.json carries it", () => {
+  const a = page(stats({ seed: { vhp: 21050 } })).text;
+  assert.match(a, /Players' stake: 1,500 VHP in 3 games\./, "the players' figure leads, without the seed");
+  assert.doesNotMatch(a, /22,550/, "the seed is never added in");
+  assert.ok(a.indexOf("Players' stake") < a.indexOf("Platform seed"), "players first, seed after");
+  assert.ok(a.includes("Platform seed: 21,050 VHP. The seed is owned by the platform and doesn't play. Its share of the block rewards pays the weekly free prizes first. The rest goes to the players who stake."));
+  assert.doesNotMatch(a, /\bearn|returns?\b|APY|APR|per year|backs|guarantee/i);
   const b = page(stats()).text;
-  assert.match(b, /1,500 VHP/); assert.match(b, /players' stake, all games/); assert.doesNotMatch(b, /seed/i);
+  assert.match(b, /Players' stake: 1,500 VHP/); assert.doesNotMatch(b, /seed/i);
   assert.doesNotMatch(page(stats({ seed: { vhp: -5 } })).text, /seed/i);
   assert.doesNotMatch(page(stats({ seed: { vhp: "170000" } })).text, /seed/i);
 });

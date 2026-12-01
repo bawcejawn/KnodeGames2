@@ -49,6 +49,16 @@
   const weeks = new Map();          // week → recorder file
   let board = null, form = new Map(), view = null, round = 0;
   let prizesFrom;                   // index.json prizesFromWeek: the first paid week; null = none yet; undefined = not read
+  // Vault's void-week words (claude/vault/VOID-WEEK-TEXT.md, variant A; owner, M-983): a void week has no seeding, so it
+  // gets no week tab; the note shows on the week after it. VOID_REASON corrects a recorded reason that reads wrong (week 6
+  // was read fine and then held by the publish check until its 24 hours ran out, M-933).
+  const VOID_REASON = { 6: "a publishing fault held its bracket until it was too late to seed" };
+  const voidNote = (v) => {
+    const p = weeks.get(v - 1), n = v - 1;
+    if (!p || p.status !== "void") return "";
+    const why = VOID_REASON[n] || String(p.void || "it couldn't run").replace(/[.;]\s*$/, "");
+    return `Week ${n} had no Producer Bracket results (${why}). No one is paid for week ${n}. Its rewards carry into Producer Bracket's week ${v}, and the free prize goes back into next week's rewards. Your stake stays in and counts for week ${v}.`;
+  };
   // M-741: the words under a live estimate (the Ruler chat to confirm them, M-739 point 3); one place to change them
   const LIVE_EST = "live estimate (blocks against expected so far, updated hourly); the VHP Ruler decides at the end of the day, and its result can differ";
   let rulerFrom;                    // index.json rulerFrom (R-BR-7): the ruler's first "on" week; null = not set; undefined = not read
@@ -236,6 +246,8 @@
     else if (s && w.status === "final") lines.push(`${weekLabel(view)}: final.`);
     else if (s && now >= BM.weekStart(view + 1) - BM.DAY) lines.push(`${weekLabel(view)}: in review (Sunday is review day: results are checked and paid from Monday).`);
     else if (s) { const r = currentRound(), d0 = BM.roundDay(view, 0, s.size); lines.push(`${weekLabel(view)}: locked. ${now < d0 ? `${BM.ROUND_NAMES[s.size][0]} starts ${dayName(d0)} 00:00 UTC.` : `${BM.ROUND_NAMES[s.size][r]} today (UTC).`}`); }
+    const vn = view ? voidNote(view) : "";
+    if (vn) lines.push(vn);
     $("week-line").textContent = lines.join(" ");
     $("week-tabs").replaceChildren(...[...weeks.keys()].sort((a, b) => b - a).filter((x) => weeks.get(x).seeding).map((x) =>
       el("button", { type: "button", "aria-pressed": String(x === view), onclick: () => { view = x; round = currentRound(); draftWeek = null; loadMine(); } }, x > BM.weekOf(now) ? "Next week" : x === BM.weekOf(now) ? "This week" : "Last week")));
