@@ -1,0 +1,254 @@
+{
+  "date": "W006-D2",
+  "week": 6,
+  "day": 2,
+  "tier": "Easy",
+  "released": "2026-12-01T12:01:52.201Z",
+  "questions": [
+    {
+      "id": "W006-D2-1",
+      "date": "W006-D2",
+      "week": 6,
+      "day": 2,
+      "tier": "Easy",
+      "template": "E2s",
+      "releaseHeight": 41543716,
+      "lockHeight": 41559222,
+      "lockTime": 1796169600000,
+      "title": "Head-to-head with spread",
+      "text": "Producer 1UG4UUn7Da9JqE4PKbYUWgjbNwE5F9531's blocks minus producer 1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW's blocks, between block 41,559,223 and block 41,569,222: will the difference be more than 174?",
+      "subjects": [
+        "1UG4UUn7Da9JqE4PKbYUWgjbNwE5F9531",
+        "1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW"
+      ],
+      "unit": "count",
+      "windowStart": 41559223,
+      "windowEnd": 41569222,
+      "thresholds": [
+        174
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "No — 174 or less",
+          "min": null,
+          "max": 174
+        },
+        {
+          "index": 1,
+          "label": "Yes — 175 or more",
+          "min": 175,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.5,
+        0.5
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {
+          "1UG4UUn7Da9JqE4PKbYUWgjbNwE5F9531": 0.18505208333333334,
+          "1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW": 0.17131944444444444
+        },
+        "window": 10000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "1UG4UUn7Da9JqE4PKbYUWgjbNwE5F9531": "231656967349712",
+          "1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW": "214842861284403"
+        },
+        "vhpHeight": 41543808,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "72ea06bc29c6f94e1ba539729038dbfce8db1f2a85b1c992acd9893e1750159b",
+      "chainId": 218
+    },
+    {
+      "id": "W006-D2-2",
+      "date": "W006-D2",
+      "week": 6,
+      "day": 2,
+      "tier": "Easy",
+      "template": "E3",
+      "releaseHeight": 41543716,
+      "lockHeight": 41559222,
+      "lockTime": 1796169600000,
+      "title": "Smaller producer over/under",
+      "text": "Will producer 13iFaqgdnsoqUTCwZC9GtRXwh8ZvdiiPwm sign more than 159 blocks between block 41,559,223 and block 41,579,222 (about 17 hours)?",
+      "subjects": [
+        "13iFaqgdnsoqUTCwZC9GtRXwh8ZvdiiPwm"
+      ],
+      "unit": "count",
+      "windowStart": 41559223,
+      "windowEnd": 41579222,
+      "thresholds": [
+        159
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "No — 159 or fewer",
+          "min": null,
+          "max": 159
+        },
+        {
+          "index": 1,
+          "label": "Yes — 160 or more",
+          "min": 160,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.4954954954954955,
+        0.5045045045045045
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {
+          "13iFaqgdnsoqUTCwZC9GtRXwh8ZvdiiPwm": 0.00796875
+        },
+        "forecast": {
+          "13iFaqgdnsoqUTCwZC9GtRXwh8ZvdiiPwm": 0.008125
+        },
+        "window": 20000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "13iFaqgdnsoqUTCwZC9GtRXwh8ZvdiiPwm": "9930898535263"
+        },
+        "vhpHeight": 41543808,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "123920b1f91689a506a600c9d67dd9dd05448962e91400bcdb55278b9242a7de",
+      "chainId": 219
+    },
+    {
+      "id": "W006-D2-3",
+      "date": "W006-D2",
+      "week": 6,
+      "day": 2,
+      "tier": "Easy",
+      "template": "E1s",
+      "releaseHeight": 41543716,
+      "lockHeight": 41559222,
+      "lockTime": 1796169600000,
+      "title": "Core producer over/under",
+      "text": "Will producer 1DAHmrQJMAbn4FmMMrew78wPUizjVdbBrd sign more than 680 blocks between block 41,559,223 and block 41,569,222 (about 8 hours)?",
+      "subjects": [
+        "1DAHmrQJMAbn4FmMMrew78wPUizjVdbBrd"
+      ],
+      "unit": "count",
+      "windowStart": 41559223,
+      "windowEnd": 41569222,
+      "thresholds": [
+        680
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "No — 680 or fewer",
+          "min": null,
+          "max": 680
+        },
+        {
+          "index": 1,
+          "label": "Yes — 681 or more",
+          "min": 681,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.4991496598639456,
+        0.5008503401360545
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {
+          "1DAHmrQJMAbn4FmMMrew78wPUizjVdbBrd": 0.07114583333333334
+        },
+        "forecast": {
+          "1DAHmrQJMAbn4FmMMrew78wPUizjVdbBrd": 0.06763888888888889
+        },
+        "window": 10000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "1DAHmrQJMAbn4FmMMrew78wPUizjVdbBrd": "83414878829156"
+        },
+        "vhpHeight": 41543808,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "39d9b5006e8ae610f80fd678f205e9a4c197411f680c6e0899d0330e2990ba89",
+      "chainId": 220
+    },
+    {
+      "id": "W006-D2-4",
+      "date": "W006-D2",
+      "week": 6,
+      "day": 2,
+      "tier": "Easy",
+      "template": "E2s",
+      "releaseHeight": 41543716,
+      "lockHeight": 41559222,
+      "lockTime": 1796169600000,
+      "title": "Head-to-head with spread",
+      "text": "Producer 1G2QjRtNwEfqGwX7SMD8LNjWgJdWA7XtSU's blocks minus producer 18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m's blocks, between block 41,559,223 and block 41,569,222: will the difference be more than 188?",
+      "subjects": [
+        "1G2QjRtNwEfqGwX7SMD8LNjWgJdWA7XtSU",
+        "18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m"
+      ],
+      "unit": "count",
+      "windowStart": 41559223,
+      "windowEnd": 41569222,
+      "thresholds": [
+        188
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "No — 188 or less",
+          "min": null,
+          "max": 188
+        },
+        {
+          "index": 1,
+          "label": "Yes — 189 or more",
+          "min": 189,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.5,
+        0.5
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {
+          "1G2QjRtNwEfqGwX7SMD8LNjWgJdWA7XtSU": 0.07300347222222223,
+          "18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m": 0.053385416666666664
+        },
+        "window": 10000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "1G2QjRtNwEfqGwX7SMD8LNjWgJdWA7XtSU": "89665487143011",
+          "18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m": "70785922032784"
+        },
+        "vhpHeight": 41543808,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "b060bfea5d2261541c0dd4a1c333c291b11ffec19c830c9d0020990260077d31",
+      "chainId": 221
+    }
+  ],
+  "daySeal": "b2a033f56a99515cbba81168e4c02537324a34b204dd0354c66e546235c8a891"
+}
