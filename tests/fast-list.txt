@@ -65,6 +65,7 @@ tests/audit/admin.root-ab073.test.ts
 tests/audit/admin.current-rules-m593.test.ts
 tests/audit/names.all-boards-m756.test.mjs
 tests/audit/site.game-icons.test.mjs
+tests/audit/site.seed-sponsor.test.mjs
 tests/audit/site.games-cards.test.mjs
 tests/audit/site.game-page-css.test.mjs
 tests/audit/site.learn.test.mjs
