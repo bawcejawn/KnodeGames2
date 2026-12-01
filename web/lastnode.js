@@ -501,6 +501,17 @@ import * as SP from "./js/lib/send-picks.js";
       el("div", {}, el("h3", { text: title }), el("p", { text: line }), el("div", { class: "ln-pips", "aria-label": `${st.survived} of ${n - 1} cuts survived` }, ...pips)),
       el("div", { class: "ln-pts" }, String(st.points), el("small", { text: st.points === 1 ? "point" : "points" })));
   }
+  /** DoD-4 share: one button that copies the race result as plain text (Golf's kit). Nothing while the run is going. */
+  function shareRow(st, ev) {
+    const text = TESTNET ? "" : L.shareText(st, nameOf, dayTime(ev.start));
+    if (!text) return null;
+    const note = el("span", { class: "note", role: "status" }), pre = el("pre", { class: "ln-share", hidden: true, text });
+    const btn = el("button", { class: "btn", type: "button", onclick: async () => {
+      try { await navigator.clipboard.writeText(text); note.textContent = "Copied. Paste it anywhere."; }
+      catch { pre.hidden = false; note.textContent = "Select the text below and copy it."; }
+    } }, "Copy my race");
+    return el("div", { class: "ln-share-row" }, btn, note, pre);
+  }
   function renderMe(ev, df, res, st) {
     const box = $("me"), now = nowT(), who = me(), parts = [];
     $("me-who").textContent = !picksContract ? "" : who ? `as ${nameOf(who)}${W.kind === "guest" ? " (playing free as a guest)" : ""}` : "";
@@ -523,9 +534,9 @@ import * as SP from "./js/lib/send-picks.js";
       // Audit LN-4: until your picks have been read, the page doesn't say you're not in (or out).
       if (!mineOk) parts.push(el("p", { class: "note", style: "margin:0", text: mineErr ? "Couldn't read your picks. Retrying…" : "Reading your picks…" }));
       else if (!st || !st.entered) parts.push(el("p", { class: "note", style: "margin:0", text: `You're not in the ${clock(ev.start)} event. Get in the next one below.` }));
-      else if (st.out) parts.push(runCard(st, df, res), el("p", { class: "note", style: "margin:0", text: `You're out: your node was cut at cut ${st.out}${st.backup && !st.jumped ? ` and your backup ${nameOf(st.backup)} was already out` : ""}. Points this event: ${st.points}.` }));
+      else if (st.out) parts.push(runCard(st, df, res), shareRow(st, ev), el("p", { class: "note", style: "margin:0", text: `You're out: your node was cut at cut ${st.out}${st.backup && !st.jumped ? ` and your backup ${nameOf(st.backup)} was already out` : ""}. Points this event: ${st.points}.` }));
       else parts.push(runCard(st, df, res));
-    } else if (df && df.field && res && res.done && st && st.entered) parts.push(runCard(st, df, res));
+    } else if (df && df.field && res && res.done && st && st.entered) parts.push(runCard(st, df, res), shareRow(st, ev));
     // The pick for the next event that is still open: your start node and an optional backup, sent together.
     const mineNext = myPicks.get(nx.round) || null;
     if (!nf || !nf.field) parts.push(el("p", { class: "note", style: "margin:0", text: `The field for the ${dayTime(nx.start)} event appears a few minutes after picks open, at ${clock(nx.opens)}.` }));
@@ -551,7 +562,7 @@ import * as SP from "./js/lib/send-picks.js";
         go));
     }
     if (W.kind === "guest" && !TESTNET) { const pl = prizeLine(boardWeek(board)); if (pl) parts.push(el("p", { class: "note", style: "margin:0", text: pl })); }
-    box.replaceChildren(...parts);
+    box.replaceChildren(...parts.filter(Boolean));
   }
 
   /** Audit LN-22: the game as registered in the Picks contract. Its timing must be this page's rules; its lead and
