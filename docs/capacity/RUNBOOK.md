@@ -11,6 +11,8 @@ npm run sponsor -- status
 ```
 The daily workflow "Capacity limits" runs the same report at 8:23 AM ET and **fails (GitHub emails you) when any
 published file is at 60% or more of its cap.** Green under 60%, amber 60-85%, red 85% and up.
+Only each series' newest week (or day) is judged: a finished week is never written again, so it can't reach its cap
+(D-1065, after Race's finished `R005-1.json` at 82% kept the check red).
 
 | Limit | How you notice | What happens to players | What you do | Time to fix |
 |---|---|---|---|---|
