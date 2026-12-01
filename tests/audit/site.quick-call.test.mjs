@@ -38,7 +38,8 @@ test("Home has the Quick Call card above How it works, hidden until its script r
   assert.ok(html.indexOf('id="quick-call"') < html.indexOf('class="how-strip"'));
   assert.match(html, /<section class="qc" id="quick-call" aria-labelledby="qc-h" hidden>/);
   assert.match(html, /<script src="quick-call\.js"><\/script>/);
-  assert.match(html, /<link rel="stylesheet" href="quick-call\.css">/);
+  assert.doesNotMatch(html, /quick-call\.css/, "D-1011: the styles live in hub-ui.css, no extra blocking stylesheet");
+  assert.match(read("web/hub-ui.css"), /\.qc-picks \{/);
   const d = new JSDOM(html).window.document;
   assert.equal(d.getElementById("quick-call").hidden, true, "no script: no half-built card");
 });
@@ -107,7 +108,7 @@ test("L-2 (Repo Lens 4): two quick taps start only one watch; the other buttons 
 });
 
 test("fix A (Repo Lens 3): \"You called it!\" has a dark-mode colour of 4.5:1 or more", () => {
-  const css = read("web/quick-call.css");
+  const css = read("web/hub-ui.css");
   assert.match(css, /@media \(prefers-color-scheme: dark\) \{ :root:not\(\[data-theme="light"\]\) \.qc-win \{ color: #5CCB9A; \} \}/);
   assert.match(css, /:root\[data-theme="dark"\] \.qc-win \{ color: #5CCB9A; \}/);
   const L = (h) => [0, 2, 4].map((i) => parseInt(h.slice(i + 1, i + 3), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
