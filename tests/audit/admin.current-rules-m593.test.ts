@@ -133,7 +133,14 @@ test("the server: nothing sends without the same preview first (every send card)
     for (let i = 0; i < 100 && !/#([0-9a-f]{48})/.test(out); i++) await new Promise((r) => setTimeout(r, 100));
     const key = out.match(/#([0-9a-f]{48})/)![1];
     // Every card that can change something: a send without its preview is refused, and nothing runs.
-    const senders = ACTIONS.filter((a) => a.sends);
+    // Admin v2: a dropped card (a copy, or a Golf step) is refused as unknown before anything runs.
+    const { DROPPED } = await import("../../ops/admin/doors.ts");
+    for (const a of ACTIONS.filter((x) => x.sends && DROPPED[x.id])) {
+      const values = Object.fromEntries((a.params ?? []).map((p) => [p.name, sample(p)]));
+      const r = await post(port, key, { action: a.id, values, send: true });
+      assert.equal(r.status, 400, `${a.id}: a dropped card is refused`); assert.match(r.body.error, /unknown action/, a.id);
+    }
+    const senders = ACTIONS.filter((a) => a.sends && !DROPPED[a.id]);
     assert.ok(senders.length >= 60);
     for (const a of senders) {
       const values = Object.fromEntries((a.params ?? []).map((p) => [p.name, sample(p)]));
@@ -167,8 +174,7 @@ test("the page: the new screens only read; the branch banner says main; no key o
 
 test("the page draws This week, the recorders and the sponsor numbers (browser-like window)", async () => {
   const { JSDOM } = await import("jsdom");
-  const cat = JSON.parse(JSON.stringify({ version: { branch: "main", commit: "abc", date: "" }, areas: AREAS, kinds: (await import("../../ops/admin/actions.ts")).KINDS, games: [], otherGames: OTHER_GAMES, launchAsOf: "x", variables: [], variablesUrl: "", standardSteps: [], launch: [],
-    actions: ACTIONS.map(({ id, area, kind, label, what, when, signer, effect, timing, step, tool, params, sends, args, done }) => ({ id, area, kind, label, what, when, signer, effect, timing, step, sends, done, testnet: args.includes("--testnet"), command: `npm run ${tool} -- ${args.join(" ")}`, params: (params ?? []).map(({ name, label, hint, choices, value }) => ({ name, label, hint, choices, value })) })) }));
+  const cat = JSON.parse(JSON.stringify((await import("../../ops/admin/catalog.ts")).buildCatalog({ branch: "main", commit: "abc", date: "" })));
   const calendar = readCalendar(".");
   const seen: string[] = [];
   const dom = new JSDOM(fs.readFileSync("ops/admin/index.html", "utf8"), {
@@ -179,6 +185,7 @@ test("the page draws This week, the recorders and the sponsor numbers (browser-l
         seen.push(`${init.method || "GET"} ${p}`);
         const body = p === "/api/actions" ? cat : p === "/api/calendar" ? calendar
           : p === "/api/health" ? { rows: [{ id: "race", name: "Producer Race", file: "race-data/index.json", runs: "hourly", updated: "2026-11-25T08:00:00Z", state: "late", ageMin: 240 }] }
+          : p === "/api/keys" ? { env: true, slots: [{ name: "OWNER_WIF", set: true, expect: "needed", what: "owner", warn: false }] }
           : p === "/api/site" ? { week: 5, rows: [{ id: "race", name: "Producer Race", game: 7, board: true, results: true, prizeThisWeek: "ON", prizeNextWeek: "ON" }], gamesError: "", prizesRead: true } : {};
         return { ok: true, status: 200, json: async () => body };
       };

@@ -31,6 +31,8 @@
   .area-btn[aria-current="true"] { background: var(--panel); border-color: var(--accent); }
   .area-btn .n { font-size: 12px; color: var(--muted); }
   .area-btn.planned { color: var(--muted); }
+  .area-btn.door-emergency { color: var(--bad, #b42318); font-weight: 600; }
+  details.side-old > summary { cursor: pointer; }
 
   /* pills and tags */
   .pill { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
@@ -512,11 +514,80 @@
     window.scrollTo({ top: 0 });
   }
 
+  // ════════ Admin v2: four doors (ops/admin/doors.ts; owner "OK AS WRITTEN", 30 Nov) ════════
+  const cardsIn = (door) => CAT.actions.filter((a) => a.door === door);
+  function keysView() {
+    const box = el("div", {}, el("p", { class: "dim" }, "Reading…"));
+    (async () => {
+      let k = null;
+      try { k = await api("/api/keys"); } catch (e) { return box.replaceChildren(el("div", { class: "banner bad" }, "Could not read .env: " + (e.message || e))); }
+      if (!k || !Array.isArray(k.slots)) return box.replaceChildren(el("div", { class: "banner bad" }, "Could not read the key list."));
+      const EXPECT = { needed: "Needed", "on the day": "Only on the day of its step", offline: "Never on this PC" };
+      const warn = k.slots.filter((x) => x.warn);
+      box.replaceChildren(...[
+        !k.env ? el("div", { class: "banner bad" }, "There is no .env in the repo folder on this PC, so no card can send.") : null,
+        warn.length ? el("div", { class: "banner bad" }, warn.map((x) => x.expect === "offline" ? `${x.name} is in .env: it should not be on this PC. Move it to your offline backup.` : `${x.name} is missing from .env.`).join(" ")) : null,
+        el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...["Slot in .env", "In .env?", "Should it be?", "What it signs"].map((x) => el("th", {}, x)))),
+          el("tbody", {}, ...k.slots.map((x) => el("tr", {}, el("td", {}, el("code", {}, x.name)), el("td", { class: x.warn ? "st-late" : "st-ok" }, x.set ? "Yes" : "No"), el("td", {}, EXPECT[x.expect] || x.expect), el("td", { class: "dim" }, x.what))))),
+        el("p", { class: "note" }, "Only the slot names and yes / no are shown. The page never reads a key's value."),
+      ].filter(Boolean));
+    })();
+    const addrTable = (rows, cols) => el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...cols.map((x) => el("th", {}, x)))),
+      el("tbody", {}, ...rows.map((r) => el("tr", {}, el("td", {}, el("b", {}, r.name)), el("td", {}, el("code", {}, r.address)), el("td", { class: "dim" }, r.owner || r.use)))));
+    return [el("details", { class: "gbox", id: "wallets" }, el("summary", {}, "Wallets and keys: every contract and wallet address, and which keys are in .env"),
+      el("h3", {}, "Contracts"), addrTable(CAT.contracts, ["Contract", "Address (public)", "Owner"]),
+      el("h3", {}, "Wallets"), addrTable(CAT.wallets, ["Wallet", "Address (public)", "What it does"]),
+      el("p", { class: "note" }, "The owners above are the expected ones. Contracts check (below) reads the real owners from the chain."),
+      el("h3", {}, "Keys in .env on this PC"), box)];
+  }
+  function doorView(id) {
+    const door = CAT.doors.find((d) => d.id === id) || CAT.doors[0];
+    store.set("kg-admin-area", "door:" + door.id);
+    $("#search").value = "";
+    for (const b of document.querySelectorAll(".area-btn")) b.setAttribute("aria-current", String(b.dataset.id === "door:" + door.id));
+    const head = el("div", { class: "area-head" }, el("h2", {}, door.title), el("p", {}, door.blurb));
+    let body = [];
+    if (door.id === "ok") body = [...healthView(), ...keysView(),
+      el("p", {}, el("button", { type: "button", class: "btn", onclick: () => openArea("glance") }, "Games at a glance: check every game at once")),
+      el("div", { class: "kind check" }, el("h3", {}, `Checks (${cardsIn("ok").length})`)), ...cardsIn("ok").map((a) => card(a, true))];
+    else if (door.id === "week") body = calendarView();
+    else if (door.id === "change") {
+      const groups = CAT.groups.map((g) => [g, cardsIn("change").filter((a) => a.group === g)]).filter(([, l]) => l.length);
+      const slug = (g) => "grp-" + g.toLowerCase().replace(/[^a-z]+/g, "-");
+      const sponsor = CAT.areas.find((a) => a.id === "sponsor");
+      body = [el("nav", { class: "jump", "aria-label": "Jump to a group" }, ...groups.map(([g, l]) => el("button", { type: "button", class: "chip", onclick: () => document.getElementById(slug(g)).scrollIntoView({ block: "start" }) }, `${g} (${l.length})`))),
+        ...groups.flatMap(([g, l]) => [el("div", { class: "kind", id: slug(g) }, el("h3", {}, `${g} (${l.length})`)),
+          ...(g === "Mana sponsor" && sponsor && sponsor.numbers ? [numbersTable(sponsor.numbers)] : []),
+          ...(g === "Games and the vault" ? entryRulesView() : []),
+          ...l.map((a) => card(a, true))])];
+    } else if (door.id === "emergency") body = cardsIn("emergency").map((a) => card(a, true));
+    else {
+      const list = cardsIn("advanced");
+      const areas = [...new Set(list.map((a) => a.area))];
+      body = areas.map((ar) => el("details", { class: "gbox" }, el("summary", {}, `${(CAT.areas.find((x) => x.id === ar) || { name: ar }).name} (${list.filter((a) => a.area === ar).length})`),
+        ...list.filter((a) => a.area === ar).map((a) => a.done ? el("div", {}, el("div", { class: "note" }, a.done), card(a, false)) : card(a, false))));
+    }
+    $("#main").replaceChildren(head, ...body);
+    window.scrollTo({ top: 0 });
+  }
+  // Part 2 fills in Game entry rules (More or Fewer's minimum expected blocks; the Ruler's 10 for the others).
+  function entryRulesView() { return []; }
+
   function sidebar() {
     const nav = $("#areas");
+    nav.append(el("div", { class: "side-sec" }, "Start here"));
+    for (const d of CAT.doors) {
+      const n = d.id === "week" ? "dates and times" : `${cardsIn(d.id).length} card${cardsIn(d.id).length === 1 ? "" : "s"}`;
+      const b = el("button", { type: "button", class: "area-btn" + (d.id === "emergency" ? " door-emergency" : ""), onclick: () => doorView(d.id) }, el("span", {}, d.title, el("br"), el("span", { class: "n" }, n)));
+      b.dataset.id = "door:" + d.id;
+      nav.append(b);
+    }
+    // The old view by part of the platform: the same cards (no copies), with each part's explanation and runbook.
+    const old = el("details", { class: "side-old" }, el("summary", { class: "side-sec" }, "By part of the platform"));
+    nav.append(old);
     const sections = [...new Set(CAT.areas.map((a) => a.section))];
     for (const s of sections) {
-      nav.append(el("div", { class: "side-sec" }, s));
+      old.append(el("div", { class: "side-sec" }, s));
       const rank = { live: 0, launching: 1, planned: 2, testnet: 3 };   // in Games: live first, then launching, then not live yet
       const inSec = CAT.areas.filter((x) => x.section === s);
       if (s === "Games") inSec.sort((x, y) => rank[x.status] - rank[y.status]);
@@ -526,14 +597,14 @@
           el("span", {}, a.name, el("br"), el("span", { class: "n" }, a.id === "thisweek" ? "dates and times" : a.status === "planned" ? "no controls yet" : `${n} control${n === 1 ? "" : "s"}`)),
           el("span", { class: "pill " + a.status }, STATUS[a.status]));
         b.dataset.id = a.id;
-        nav.append(b);
+        old.append(b);
       }
     }
   }
 
   $("#search").addEventListener("input", () => {
     const q = $("#search").value.trim().toLowerCase();
-    if (!q) return openArea(store.get("kg-admin-area"));
+    if (!q) { const last = store.get("kg-admin-area") || "door:ok"; return last.startsWith("door:") ? doorView(last.slice(5)) : openArea(last); }
     for (const b of document.querySelectorAll(".area-btn")) b.setAttribute("aria-current", "false");
     const hits = CAT.actions.filter((a) => {
       const area = CAT.areas.find((x) => x.id === a.area);
@@ -552,7 +623,8 @@
     $("#ver").textContent = `Version ${v.commit || "?"} on branch ${v.branch || "?"}${v.date ? ` (${v.date})` : ""}.`;
     if (v.branch && v.branch !== "main") banner(`This copy is on branch “${v.branch}”, not main. Close this window, then in PowerShell: git checkout main, git pull, npm ci, npm run admin.`, true);
     sidebar();
-    openArea(store.get("kg-admin-area") || "overview");
+    const last = store.get("kg-admin-area") || "door:ok";
+    if (last.startsWith("door:")) doorView(last.slice(5)); else openArea(last);
   })();
 })();
 </script>
