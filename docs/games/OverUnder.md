@@ -1,7 +1,8 @@
 # Over Under (game 16)
 
 > **Sources:** owner decisions D-342 to D-370 (rolling games), D-344 (a game with no schedule file is cancelled), D-383 (the form-based line), M-120 (Unreliable producers left out); code `games/overunder/` (the rules: `math.js`; the kit's part: `recorder.ts`).
-> **Status:** building, TEST. Nothing runs until the owner sets `OVERUNDER_ENABLED`. No prizes until `OVERUNDER_PRIZES_FROM_WEEK` is set.
+> **Status:** live (`OVERUNDER_ENABLED` on since Mon 23 Nov). **In the vault from week 7** (game-apply 16 sent Mon 30 Nov, earns from Sun 6 Dec 7 PM ET): stakers play on the Staked board and share More or Fewer's part of the weekly rewards. The free prize stays off until `OVERUNDER_PRIZES_FROM_WEEK` is set.
+> **While it pays (Ruler, M-702; owner, Mon 30 Nov):** only producers with the Ruler's entry on the card play (at least 10 expected blocks), so a single game stays near 50/50; a lower minimum needs the Ruler's fairness run first. Owner's nodes (choice b): the swap desk node and the owner's node play like any other producer and the page says so; the vault's pool node doesn't play; Knode Games' own wallets don't play for prizes.
 
 ## Purpose
 A new game every 30 minutes. Each game is one block producer and a line, in half blocks. Call Over or Under. One point for each game you call right.
