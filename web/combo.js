@@ -23,6 +23,7 @@ import * as SP from "./js/lib/send-picks.js";
   // Games that will add legs when they launch (shown as "soon"; owner, 2026-10-28).
   const SOON = [["🛡️", "Survivor"], ["🏁", "Last Node"], ["🏆", "Bracket"], ["⛳", "Block Golf"]];
   // Plain pick names on the page (owner D-957: no betting words). The shared math keeps its own codes.
+  const STAKED_FROM_WEEK = 7;
   const LBL = { 1: "Finishes 1st", 2: "Top 3", 3: "Top half", 4: "Signs block" };
   const provider = lib.Provider ? new lib.Provider([RPC]) : null;
   const W = window.KWallet;
@@ -321,7 +322,9 @@ import * as SP from "./js/lib/send-picks.js";
     } catch { return; }
     if (W) W.init({ provider, chainId: dep && dep.chainId, payer: dep && dep.payer, sponsor: dep && dep.sponsor, game: dep && dep.contract, onChange: () => loadMine() });
     $("cards-soon").hidden = true;
-    const pn = $("practice-note"); if (pn) pn.hidden = false;
+    // Practice weeks end when staked play starts (vault week 7, Sun 6 Dec 7 PM ET; Vault game-apply 8 on Mon 30 Nov).
+    const pn = $("practice-note"); if (pn) pn.hidden = M.weekOf(Date.now()) >= STAKED_FROM_WEEK;
+    const mn = $("mana-note"); if (mn) mn.hidden = false;
     await loadMine();
   }
   /** Today's 3 cards, today's usage, and the stake in the Combo Card (from the Vault, once it can tell). */
