@@ -70,3 +70,11 @@ test("every page with the top menu has a 'Play free' button that goes to the Pro
   assert.match(idx, /<a class="btn btn-primary btn-big" href="race\.html#pick-zone" id="welcome-go">Play free<\/a>/);
   assert.doesNotMatch(idx, /href="#play">Play free/);
 });
+
+test("every PUBLISHED page listed in tools/site-seo.mjs carries exactly its search and share tags (synced at publish)", async () => {
+  const { PAGES, apply } = await import(`${process.cwd()}/${APP}/tools/site-seo.mjs`);
+  for (const sp of PAGES) {
+    const h = pub(sp.file);
+    assert.equal(apply(h, sp), h, `${sp.file}: the published page's tags are site-seo's`);
+  }
+});
