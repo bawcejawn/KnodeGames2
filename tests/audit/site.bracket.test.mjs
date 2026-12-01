@@ -479,7 +479,7 @@ test("the page says what the contract and recorder do (sizes, lock, scoring, tie
   const games = JSON.parse(read("web/games.json")).games.find((g) => g.id === "bracket");
   for (const [where, t] of [["page", page], ["bracket.js", js], ["games.json", JSON.stringify(games)], ["index.html", read("web/index.html")]]) assert.doesNotMatch(t, /pays no VHP prize|no free prize|Producer Bracket share its weekly bucket/i, where);
   assert.match(games.board.free.prize, /^1st and 2nd at the end of the week win 2 and 1 VHP \(at least 1 point\)\.$/);
-  assert.match(js, /free: \{ show: 6, prize: "1st and 2nd at the end of the week win 2 and 1 VHP \(from Week 5/);
+  assert.match(js, /free: \{ show: 6, prize: "1st and 2nd at the end of the week win 2 and 1 VHP \(at least 1 point\)\." \}/);   // no past start week
 });
 
 // ── the page and the recorder score the same way ──
