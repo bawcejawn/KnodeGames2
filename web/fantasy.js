@@ -46,6 +46,35 @@ function start() {
    *  the vault: this week is "Week 5", then 6, 7 … (owner, Sat 21 Nov). Never weeks.js's "Week 1 = vault week 4" count here. */
   const WL = (w) => `Week ${w}`;
   async function fetchJson(url) { const r = await fetch(url, { cache: "no-cache" }); if (!r.ok) throw new Error(String(r.status)); return r.json(); }
+  // The owner's free-prize switch (bot/free-prizes.ts, the prize-settings branch; the same file Last Node and the Games
+  // page read). D-1072 lane / UI Hub Tue 1 Dec: the page says plainly whether this week's Free play board pays the
+  // 2 + 1 VHP prize (a guest can win it), so the words follow the switch and are never wrong either way.
+  const PRIZE_URL = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/prize-settings/free-prizes.json";
+  let prizeRows = null;   // game 4's switch history, [{ from, on }], or null until read
+  async function loadPrize() {
+    try { const j = await fetchJson(PRIZE_URL); const g = j && j.v === 1 && j.games && j.games["4"]; prizeRows = Array.isArray(g) ? g : []; } catch { /* keep the last answer */ }
+  }
+  /** Is game 4's free prize on in vault week `wk`? true / false, or null when the page can't tell yet. */
+  function freePrizeOn(wk) {
+    if (!Array.isArray(prizeRows) || !Number.isInteger(wk)) return null;
+    let on = false;
+    for (const r of prizeRows) if (r && Number.isInteger(r.from) && r.from <= wk && typeof r.on === "boolean") on = r.on;
+    return on;
+  }
+  /** The two Free play sentences (league note, Prizes); "" when the page can't tell, so the page's own words stay. */
+  function prizeWords(wk) {
+    const on = freePrizeOn(wk);
+    return on === true ? { note: "The two best free players this week win 2 VHP and 1 VHP. Guests can win too.", rule: "Free play: the two best free players this week win 2 VHP and 1 VHP. Guests can win too." }
+      : on === false ? { note: "This week it pays no VHP prize.", rule: "Free play: your points count on the Free play board. This week it pays no VHP prize." }
+      : null;
+  }
+  function showPrize() {
+    const w = prizeWords(weekOf(Date.now()));
+    if (!w) return;
+    const a = $("fx-free-prize"), b = $("fx-prize-rule");
+    if (a) a.textContent = w.note;
+    if (b) b.textContent = w.rule;
+  }
   function colorOf(a) {
     let x = 2166136261;
     for (let i = 0; i < (a || "").length; i++) { x ^= a.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; }
@@ -616,13 +645,14 @@ function start() {
     for (const b of document.querySelectorAll("[data-sort]")) b.addEventListener("click", () => { sortBy = b.dataset.sort; for (const x of document.querySelectorAll("[data-sort]")) x.setAttribute("aria-pressed", String(x === b)); renderPool(); });
     if (window.KNames && typeof window.KNames.onChange === "function") window.KNames.onChange(() => { lb = null; render(); });
     if (W && W.subscribe) W.subscribe(() => { draftFor = null; refreshMine(); });
+    loadPrize().then(showPrize);
     await loadFiles();
     mine.td = targetDay(); mine.sd = mine.td; mine.tw = weekOf(dayStart(mine.td)); mine.rw = rivalWeek();
     say(!PICKS ? "Teams open when the Knode Games Picks games are live. Until then you can watch the price list and the league." : "");
     await refreshMine();
     setInterval(() => { if (!document.hidden) renderSheet(); }, 15000);
     setInterval(() => { if (!document.hidden && mine.td != null) $("fx-kick").textContent = clock(lockOfDay(mine.td) - Date.now()); }, 1000);
-    setInterval(() => { if (!document.hidden) loadFiles().then(refreshMine); }, 300000);
+    setInterval(() => { if (!document.hidden) { loadFiles().then(refreshMine); loadPrize().then(showPrize); } }, 300000);
     setInterval(() => { if (!document.hidden && mine.td !== targetDay()) { draftFor = null; refreshMine(); } }, 20000);
   })();
 }

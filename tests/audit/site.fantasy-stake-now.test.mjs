@@ -17,7 +17,7 @@ test("Fantasy page: Vault's after-rollover words in the league note, How do I wi
   const at = (id) => h.slice(h.indexOf(`id="${id}"`), h.indexOf("</p>", h.indexOf(`id="${id}"`)));
   assert.ok(at("league-note").includes("Staked: wallets with at least 1 VHP staked in Fantasy all week. The top 30% with at least 1 point share Fantasy's part of the vault's weekly reward. Staking is open: a stake added during a week counts from the next week."));
   assert.ok(h.includes("Fantasy is a staked game: see Prizes below.</p>"));
-  assert.ok(h.includes("<p><b>Prizes.</b> Wallets with at least 1 VHP staked in Fantasy all week share Fantasy's part of the weekly reward: the top 30% with at least 1 point. Staking is open: a stake counts from the next week. Free play: your points count on the Free play board. This week it pays no VHP prize."));
+  assert.ok(h.includes("<p><b>Prizes.</b> Wallets with at least 1 VHP staked in Fantasy all week share Fantasy's part of the weekly reward: the top 30% with at least 1 point. Staking is open: a stake counts from the next week. <span id=\"fx-prize-rule\">Free play: your points count on the Free play board. This week it pays no VHP prize."));
   for (const id of ["league-note"]) assert.doesNotMatch(at(id), /Week [456]|week [456]|Sun 29 Nov/, id);
 });
 
