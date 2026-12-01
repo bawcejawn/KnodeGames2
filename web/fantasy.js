@@ -29,9 +29,6 @@ function start() {
   let GENESIS = window.KWeeks ? window.KWeeks.GENESIS_MS : 1792368000000, WEEK = 7 * DAY;
   /** Knode's own nodes: in the pool like any other producer, and marked (owner decision 27 Oct). */
   const NAMES = { "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "Knode pool", "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR": "Knode Swap" };
-  /** The week 4 test-week note goes once week 4 is over (Sun 22 Nov 7 PM ET = Mon 23 Nov 00:00 UTC; D-174). */
-  const TEST_WEEK_ENDS = Date.UTC(2026, 10, 30);   // weeks 4 and 5 are free play (D-238)
-  if (Date.now() >= TEST_WEEK_ENDS && $("fx-testweeks")) $("fx-testweeks").hidden = true;
 
   // ── small helpers ──
   const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } for (const c of kids) if (c != null && c !== false) e.append(c); return e; };
@@ -318,6 +315,25 @@ function start() {
     $("fx-saved").replaceChildren(...(mine.saved ? ["Saved for this day: ", el("b", { text: mine.saved.map(nameOf).join(", ") })]
       : mine.monday && !mine.carried && me() ? [el("b", { text: "No team carries into this week." }), " Save one, or you score nothing until you do."]
       : mine.inForce ? ["No new team saved: the team before carries on."] : me() ? ["You have no team yet."] : []));
+    renderShare();
+  }
+  /** "Share my team": the team saved (or carried) for the day on screen, as one line of text with the page link. */
+  function shareText() {
+    const team = mine.saved || mine.inForce;
+    if (!me() || !team || !team.length) return "";
+    const names = team.map((a, i) => (i === 0 ? `${nameOf(a)} (captain)` : nameOf(a))).join(", ");
+    return `My Fantasy Producers team for ${dayLabel(mine.sd)}: ${names}. Draft yours on Knode Games: ${location.origin}${location.pathname}`;
+  }
+  function renderShare() {
+    const line = $("fx-share-line");
+    if (line) line.hidden = !shareText();
+  }
+  async function shareTeam() {
+    const text = shareText(), msg = $("fx-share-msg");
+    if (!text) return;
+    if (navigator.share) { try { await navigator.share({ title: "My Fantasy Producers team", text }); return; } catch { /* cancelled: fall back to copy */ } }
+    try { await navigator.clipboard.writeText(text); msg.textContent = "Copied. Paste it anywhere."; }
+    catch { msg.textContent = "Couldn't copy here."; }
   }
   /** Standard page (D-791): extras sit in closed rows. Opening a row from a link or a button. */
   function openFold(id) { const d = $(id); if (d && d.tagName === "DETAILS") d.open = true; return d; }
@@ -596,6 +612,7 @@ function start() {
     try { await setupNet(); } catch { say("Couldn't load the game settings."); }
     $("fx-save").addEventListener("click", saveTeam);
     $("fx-reset").addEventListener("click", () => { draft = [...(mine.saved || mine.inForce || [])]; render(); });
+    $("fx-share").addEventListener("click", shareTeam);
     $("fx-rival-send").addEventListener("click", sendRival);
     $("fx-q").addEventListener("input", renderPool);
     setupGuide();

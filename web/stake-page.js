@@ -255,7 +255,7 @@
           d.wallet && d.wallet.koin > 0n ? el("small", { class: "muted" }, `+ ${F.amount(d.wallet.koin)} KOIN`) : el("small", { class: "muted" }, "ready to stake")),
         el("div", { class: reward > 0n ? "has" : null }, el("small", {}, "Rewards to claim"), el("b", {}, vhp(reward)),
           reward > 0n ? el("button", { type: "button", class: "btn btn-small btn-tang", disabled: S.busy, onclick: () => claim(all) }, all.length > 10 ? "Claim (10 at a time)" : "Claim all")
-            : el("small", { class: "muted" }, `Next payout ${nextMonday()}`))),
+            : el("small", { class: "muted" }, `Week closes ${nextMonday()}. Rewards can be collected once results are final.`))),
       reward > 0n ? el("button", { type: "button", class: "hub-link", "aria-expanded": String(S.showClaims), onclick: () => { S.showClaims = !S.showClaims; render(); } }, S.showClaims ? "Hide reward details" : `See the ${all.length} reward${all.length === 1 ? "" : "s"}`) : null,
       reward > 0n && S.showClaims ? el("ul", { class: "hub-claims" }, ...all.map((c) => el("li", {},
         el("span", {}, el("b", {}, c.g.name), el("small", { class: "muted" }, `week of ${F.weekDate(d.config, c.week).replace(/^\w+ /, "")}`)),
