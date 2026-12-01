@@ -701,8 +701,10 @@
       if (w < 0) continue;
       try { const j = await fetchJson(`${NET.data}W${String(w).padStart(3, "0")}.json`); if (j && j.v === 1 && j.week === w && Array.isArray(j.targets)) weeks.set(w, j); } catch { /* none yet */ }
     }
-    try { const b = await fetchJson(NET.data + "board.json"); if (b && b.v === 1) board = withPoints(b); } catch { /* none yet */ }
+    let boardErr = null;
+    try { const b = await fetchJson(NET.data + "board.json"); if (b && b.v === 1) board = withPoints(b); } catch (e) { boardErr = e; /* none yet, or unreadable */ }
     renderResults(); renderBoard();
+    if (window.KDataNote) window.KDataNote.set($("board-box"), !window.KDataNote.failed(boardErr), loadResults);   // UI Hub: "Couldn't load" line
     loadRuler().catch(() => {});
   }
   // ── the VHP ruler (owner, 11 Nov 2026): X<week>-<d>.json, one entry per target ──
