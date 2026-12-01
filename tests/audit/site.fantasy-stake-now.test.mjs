@@ -22,7 +22,7 @@ test("Fantasy page: Vault's after-rollover words in the league note, How do I wi
 });
 
 test("Fantasy page: the wording follows the site's rules", () => {
-  for (const id of ["fx-testweeks", "league-note"]) {
+  for (const id of ["league-note", "fx-share-line"]) {
     const p = h.slice(h.indexOf(`id="${id}"`), h.indexOf("</p>", h.indexOf(`id="${id}"`)));
     assert.doesNotMatch(p, /\b(bet|odds|gambl|earn|returns|guaranteed|beta)\b/i, id);
   }
