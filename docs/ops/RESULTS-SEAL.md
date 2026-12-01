@@ -20,7 +20,7 @@
 ## Steps (about 10 minutes; never paste the private key into a chat)
 1. **Make the key** on your PC, after this change is on `main`:
    ```powershell
-   cd C:\kprediction
+   cd C:\knodegames2
    git branch --show-current
    git pull
    node tools/results-seal-key.mjs
