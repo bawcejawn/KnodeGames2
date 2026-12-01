@@ -74,10 +74,13 @@
   const shortRound = (n) => ({ "Round of 32": "R32", "Round of 16": "R16", Quarterfinals: "QF", Semifinals: "SF" })[n] || n;
   async function loadWeeks() {
     const now = Date.now(), w = BM.weekOf(now);
+    let readErr = null;
     // next week's file exists only once it is seeded (Sunday 00:00 UTC): don't ask for it before (no 404 every load)
     await Promise.all([w - 1, w, w + 1].filter((x) => x >= 1 && (x <= w || now >= BM.seedTime(x))).map(async (x) => {
-      try { const j = await fetchJson(`${DATA}W${String(x).padStart(3, "0")}.json`); if (valid(j, x)) weeks.set(x, j); } catch { /* not yet */ }
+      try { const j = await fetchJson(`${DATA}W${String(x).padStart(3, "0")}.json`); if (valid(j, x)) weeks.set(x, j); } catch (e) { readErr = readErr || e; /* not yet, or unreadable */ }
     }));
+    // UI Hub: "Couldn't load" line when no week could be read (a week not seeded yet is a 404, not a failure)
+    if (window.KDataNote) window.KDataNote.set($("week-box"), !(weeks.size === 0 && window.KDataNote.failed(readErr)), () => loadWeeks().then(() => { render(); renderBoard(); }));
     try { const b = await fetchJson(DATA + "board.json"); if (b && b.v === 1) board = b; } catch { /* not yet */ }
     try { const j = await fetchJson(DATA + "index.json"); if (j && j.v === 1) { prizesFrom = Number.isInteger(j.prizesFromWeek) && j.prizesFromWeek >= 0 ? j.prizesFromWeek : null; rulerFrom = Number.isInteger(j.rulerFrom) && j.rulerFrom >= 1 ? j.rulerFrom : null; } } catch { /* not yet */ }
     // R-BR-7: the shadow week's ruler result, shown beside the real one (it counts for nothing)
@@ -541,7 +544,7 @@
     label: "Bracket leaderboard", hide: ["today"],
     // Staked: wallets with 1 VHP or more staked in the Bracket that week (the Vault's player rule); Free play: the rest
     // owner 14 Nov: the free prize is ON from Week 5 (vault week 5; the recorder gives free-play medals only when game 9's switch is on)
-    free: { show: 6, prize: "1st and 2nd at the end of the week win 2 and 1 VHP (from Week 5, the week of Mon 23 Nov; at least 1 point)." },
+    free: { show: 6, prize: "1st and 2nd at the end of the week win 2 and 1 VHP (at least 1 point)." },
     unranked: "To be on the Staked board, stake at least 1 VHP in the Producer Bracket before the week starts.",
     columns: [{ key: "pts", label: "Points" }, { key: "correct", label: "Right" }],
     scored: (r) => r.pts > 0,

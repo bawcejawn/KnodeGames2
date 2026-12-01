@@ -31,6 +31,7 @@
   let weeks = { this: null, last: null };
   let showing = "this";
   let club = null;
+  let readFailed = false;   // the last read of the week files failed (not a 404): the card says nothing about the course
   const me = () => (window.KWallet && isAddr(window.KWallet.address) ? window.KWallet.address : "");
 
   // The key in How it works: one row per score.
@@ -66,10 +67,11 @@
     $("wk-last").setAttribute("aria-pressed", String(showing === "last"));
     const body = $("card-rows");
     if (!wf) {
-      body.replaceChildren(el("tr", {}, el("td", { colspan: "5", text: "No Block Golf week here yet. The course opens with the first week its games are live." })));
+      // RL6 #237: after a failed read the page can't tell whether the course is open, so it claims nothing (a dash).
+      body.replaceChildren(el("tr", {}, el("td", { colspan: "5", text: readFailed ? "–" : "No Block Golf week here yet. The course opens with the first week its games are live." })));
       $("card-sub").textContent = "–";
       $("par-total").textContent = "–"; $("strokes-total").textContent = "–"; $("mull-note").textContent = "";
-      setTotal(null, "none");
+      setTotal(null, readFailed ? "failed" : "none");
       return;
     }
     const { card, whose } = pick(wf, who);
@@ -114,7 +116,7 @@
     if (!card) {
       b.textContent = "–";
       $("total-label").textContent = "Your week";
-      $("total-line").textContent = whose === "me-empty" ? "No holes played yet this week" : whose === "none" ? "The course isn't open yet" : "Connect a wallet to see your card";
+      $("total-line").textContent = whose === "me-empty" ? "No holes played yet this week" : whose === "none" ? "The course isn't open yet" : whose === "failed" ? "–" : "Connect a wallet to see your card";
       return;
     }
     b.textContent = G.toParText(card.toPar);
@@ -192,8 +194,12 @@
       weeks.last = ok.length > 1 ? ok[ok.length - 2] : null;
       club = await fetchJson(DATA + "clubhouse.json").catch(() => null);
       say(weeks.this ? "" : "No Block Golf week yet.");
-    } catch {
-      say("The first Block Golf scorecards appear within an hour of the course opening. Until then, play the games: every one of them is a hole.");
+      readFailed = false;
+      if (window.KDataNote) window.KDataNote.set($("card-box"), true);
+    } catch (e) {
+      // UI Hub: a failed read says so and tries again; "not published yet" (404) keeps the course-opening line
+      if (window.KDataNote && window.KDataNote.failed(e)) { readFailed = true; say(""); window.KDataNote.set($("card-box"), false, load); }
+      else say("The first Block Golf scorecards appear within an hour of the course opening. Until then, play the games: every one of them is a hole.");
     }
     drawAll();
   }
