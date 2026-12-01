@@ -184,9 +184,11 @@ function start() {
   const files = { board: null, alltime: null };
   let lb = null;
   async function loadBoards() {
-    const get = async (name) => { try { return await fetchJson(DATA + name); } catch { return null; } };
+    let boardErr = null;
+    const get = async (name) => { try { return await fetchJson(DATA + name); } catch (e) { if (name === "board.json") boardErr = e; return null; } };
     const [b, a] = await Promise.all([get("board.json"), get("alltime.json")]);
     files.board = b && b.v === 1 ? b : null; files.alltime = a && a.v === 1 ? a : null;
+    if (window.KDataNote) window.KDataNote.set($("league-box"), !window.KDataNote.failed(boardErr), () => loadBoards().then(renderLeague));   // UI Hub: "Couldn't load" line
   }
   function boardData() {
     const b = files.board && files.board.lastWeek, at = files.alltime;

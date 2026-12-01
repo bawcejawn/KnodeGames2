@@ -366,8 +366,18 @@
       GAME: g, GAME_ID: g.id, PICKS_GAME, CUT, LEAD, OFFSET, AHEAD, PERIOD, PHASE, LOCK_BEFORE, MAX_FIELD,
       HOUR, DAY, WEEK, GENESIS, MIN_KH, FORM_HOURS, FORM_MIN, FORM_MAX, FORM_MIN_HOURS, formOf, BONUS, SEED, TRIALS, H_SCALE, START_HOUR: PERIOD === DAY ? PHASE / HOUR : null,
       roundOf, roundTime, lockTime, isOpen, eventOf, nextEvent, pickable, nextEntry, cardTotal, raceCut, weekOf, weekStart, rng, handicapOf, calibrate, makeField, hInt,
-      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
+      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
     };
+  }
+
+  // ── share (DoD-4, 30 Nov: the same copy-text kit as Golf and Bracket) ──
+  /** Text a player can paste anywhere once their race is over: st is a playerResult row; name(a) gives a node's
+   *  name; race is the race's label (e.g. "Wed 1:00 AM"). Returns "" while the run is still going. */
+  function shareText(st, name, race, url = "https://knodegames.com/lastnode.html") {
+    if (!st || !st.entered || !(st.rode || st.out)) return "";
+    const cuts = `${st.survived} cut${st.survived === 1 ? "" : "s"} survived`, pts = `${st.points} point${st.points === 1 ? "" : "s"}`;
+    const what = st.rode ? `I rode ${name(st.node)} home${st.jumped ? " after a jump" : ""}` : `My node ${name(st.node)} was knocked out at cut ${st.out}`;
+    return `Last Node Standing, the ${race} race: ${what}. ${cuts}, ${pts}.\n${url}`;
   }
 
   // ── leaderboard (the same for every timing) ──
