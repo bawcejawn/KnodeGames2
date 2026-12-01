@@ -233,6 +233,39 @@ test("friendlyError (app.js, swap.js): a KOIN Vault wallet gets the real error t
   }
 });
 
+// FAILURES-HUB causes 1-3 and 9: plain words, and the word "nonce" never reaches a player; KOIN Vault keeps its own text.
+test("friendlyError (app.js, swap.js): plain words for too-fast, network and locked-round failures", () => {
+  for (const f of ["web/app.js", "web/swap.js"]) {
+    const src = read(f);
+    const i = src.indexOf("function friendlyError(");
+    const body = src.slice(i, src.indexOf("\n  }\n", i));
+    const mk = (kind) => new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}")({ KWallet: { kind } });
+    const fe = mk("kondor");
+    assert.equal(fe("invalid nonce, expected 5"), "Your last action is still being added. Wait a few seconds, then try again.");
+    assert.doesNotMatch(fe("nonce mismatch"), /nonce/i);
+    assert.equal(mk("vault")("invalid nonce"), "KOIN Vault says: invalid nonce");
+    if (f === "web/app.js") {
+      // A failed fetch is not proof that nothing was sent (R4 M-1): the line points to My activity.
+      assert.equal(fe("TypeError: Failed to fetch"), "We couldn't reach the network just now. Check My activity before you try again.");
+      assert.doesNotMatch(fe("TypeError: Failed to fetch"), /Nothing was sent/);
+      // Questions' page has answers, not picks; a reward claimed too early is not a "locked" line (Questions' review of #211).
+      assert.equal(fe("answers for this question are closed"), "This question has closed, so your answer didn't go in.");
+      assert.match(fe("the vault has not closed that week yet"), /^This week's rewards aren't ready to collect yet\./);
+      // Vault (D-1048 words): not "after the week closes (results by Wednesday 7 PM)", which reads as a collect time.
+      assert.equal(fe("week not closed yet"), "This week's rewards aren't ready to collect yet. They can be collected once the week's results are final (by Thursday).");
+      assert.doesNotMatch(fe("week not closed yet"), /Wednesday/);
+      assert.match(fe("the vault has not closed that game's last week yet: try again after the next close"), /^This week's rewards aren't ready/);
+      for (const t of ["the vault has not closed that week yet", "The connection expired. Try again.", "this request expired", "The session closed. Try again."]) {
+        assert.doesNotMatch(fe(t), /locked|pick didn't go in/, t);
+      }
+    } else {
+      // The swap has no rounds and no picks: it has neither line, and "this request expired" is not a locked round.
+      assert.doesNotMatch(body, /This round has locked|couldn't reach the network/);
+      assert.doesNotMatch(fe("this request expired"), /locked/);
+    }
+  }
+});
+
 // M-836 (Repo Lens 4 follow-up to #166): the Producer page's element helper must also skip empty attributes, or a
 // disabled/hidden attribute passed as undefined would be written as the text "undefined" and switch the control off.
 test("node-page.js: the element helper skips empty attributes", () => {
