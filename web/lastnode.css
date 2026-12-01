@@ -34,12 +34,6 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
 .ln-clock { text-align: right; }
 .ln-clock b { display: block; font-family: var(--ln-display); font-weight: 900; font-size: clamp(54px, 10vw, 104px); line-height: .85; font-variant-numeric: tabular-nums; color: var(--ln-gold-ink); }
 .ln-clock b.ln-clock-word { font-size: clamp(28px, 7vw, 44px); line-height: 1.05; }
-/* Live checks, 24 and 30 Nov: a long producer name ("Koinnoisseur's max VHP pool · 18UY…") made the Scouting report
-   wider than its card: 556 px on a 360/390 px phone, 766 px in a 720 px window. The name wraps inside its cell at
-   every width. */
-.ln .hist td.who { white-space: normal; }
-.ln .hist td.who > span.ln-whobox { display: flex; min-width: 0; }
-.ln .hist td.who a { overflow-wrap: anywhere; min-width: 0; }
 .ln-clock span { display: block; font-size: 15px; color: var(--ln-muted); margin-top: 6px; }
 .ln-clock.hot b { color: var(--ln-storm); animation: ln-throb 1s ease-in-out infinite; }
 .ln-clock.done b { font-size: clamp(34px, 6vw, 56px); color: var(--ln-gold-ink); }
@@ -137,6 +131,12 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
 .ln .hist td.num, .ln .hist th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ln .hist td.who { white-space: nowrap; }
 .ln .hist td.who > span.ln-whobox { display: inline-flex; align-items: center; gap: 10px; vertical-align: middle; }
+/* Live checks, 24 and 30 Nov: a long producer name ("Koinnoisseur's max VHP pool · 18UY…") made the Scouting report
+   wider than its card: 556 px on a 360/390 px phone, 766 px in a 720 px window. The name wraps inside its cell at
+   every width. */
+.ln .hist td.who { white-space: normal; }
+.ln .hist td.who > span.ln-whobox { display: flex; min-width: 0; }
+.ln .hist td.who a { overflow-wrap: anywhere; min-width: 0; }
 .ln .hist td.rel { white-space: nowrap; }
 .ln .relbar { display: inline-block; width: 70px; height: 8px; border-radius: 99px; background: var(--ln-tint); vertical-align: middle; margin-right: 8px; overflow: hidden; }
 .ln .relbar i { display: block; height: 100%; }

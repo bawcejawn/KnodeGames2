@@ -83,6 +83,8 @@ test("live check 30 Nov: names wrap at every width (720 px was 766 px wide); clo
   const firstMedia = css.indexOf("@media");
   const wrap = css.indexOf(".ln .hist td.who { white-space: normal; }");
   assert.ok(wrap > 0 && (firstMedia < 0 || wrap < firstMedia || !/@media[^{]*\{[^}]*$/.test(css.slice(0, wrap))), "the wrap rule is not inside a media query");
+  assert.ok(wrap > css.lastIndexOf(".ln .hist td.who { white-space: nowrap; }"), "RL3 CHANGE 30 Nov: the wrap comes after the base nowrap rule, or the base wins (461 px at 320)");
+  assert.ok(css.indexOf(".ln .hist td.who > span.ln-whobox { display: flex; min-width: 0; }") > css.lastIndexOf("span.ln-whobox { display: inline-flex"), "flex after inline-flex");
   assert.match(css, /\.ln-clock b\.ln-clock-word \{ font-size: clamp\(28px, 7vw, 44px\); line-height: 1\.05; \}/);
   assert.equal((js.match(/\$\("ev-clock"\)\.textContent = /g) || []).length, 0, "every clock write goes through setClock");
   assert.ok((js.match(/setClock\(/g) || []).length >= 6, "setClock is defined and used");
