@@ -70,3 +70,13 @@ test("VS: a failed load keeps its plain line (it used to be cleared on the next 
   const vs = read("web/vs.js");
   assert.match(vs, /try \{ await boot\(\); await loadFiles\(\); say\(""\); \} catch \(e\) \{ say\("Couldn't load the game files\. Try again in a moment\."\); \}\n\s*render\(\); refreshMine\(\);/);
 });
+
+// RL6 #237 (Tue 1 Dec): on a failed read Golf claims nothing about the course; the empty row and Your week show a dash.
+test("Golf: a failed read never says the course isn't open", () => {
+  const g = fs.readFileSync(new URL("../../web/golf.js", import.meta.url), "utf8");
+  assert.match(g, /readFailed \? "–" : "No Block Golf week here yet\./);
+  assert.match(g, /setTotal\(null, readFailed \? "failed" : "none"\)/);
+  assert.match(g, /whose === "failed" \? "–"/);
+  assert.match(g, /failed\(e\)\) \{ readFailed = true;/);
+  assert.match(g, /readFailed = false;\n      if \(window\.KDataNote\) window\.KDataNote\.set\(\$\("card-box"\), true\);/);
+});
