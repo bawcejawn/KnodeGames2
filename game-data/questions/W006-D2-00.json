@@ -113,9 +113,17 @@
             "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "2096685091044"
           },
           "seal": "383ff70686fee2475bacf8d73a8519d214ebcfda4556dda6950f46eb133c6da0"
+        },
+        {
+          "height": 41553224,
+          "readAt": "2026-12-01T20:08:25.960Z",
+          "values": {
+            "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "2096275346908"
+          },
+          "seal": "75e63418b060ec66e8b5f3c37f7a7d03b0fc55d09912418acc88542a760001b4"
         }
       ],
-      "vhpSeal": "dd33de52676001c442d3433619e52ca822c19cd036f7d194cfbc7e65173c7c4e"
+      "vhpSeal": "eef47e4495210e591a27a4e43d1700f1a19abe8467b4b18d9a5ee618fd572f82"
     },
     {
       "id": "W006-D2-00-2",
@@ -225,9 +233,17 @@
             "1GGxRhLN7Ek54xycG5XaZBE4bCgwV2xtvk": "109049295905487"
           },
           "seal": "6f69187644ee2609a713118e24fe9e166f5157b598329cf79cf2d0d4522bca1d"
+        },
+        {
+          "height": 41553224,
+          "readAt": "2026-12-01T20:08:25.960Z",
+          "values": {
+            "1GGxRhLN7Ek54xycG5XaZBE4bCgwV2xtvk": "109004633758675"
+          },
+          "seal": "7e8d83345da567722a4a717f2d933b80bdcff2cdb8c1ac8fff77ba8b1465b679"
         }
       ],
-      "vhpSeal": "1d9b3a98bb69f2f308e6c4b7e5497d424b27e6d82b3a14c213e6119ad673b581"
+      "vhpSeal": "043befa219e3ff1e02b26e67872802a546307820a40f3fa43f53cedd47f02425"
     },
     {
       "id": "W006-D2-00-3",
@@ -343,9 +359,18 @@
             "14f34kUNZugf2DK4hPJGy4AkmBM7Y4pvVu": "119513391412583"
           },
           "seal": "46f243aa6633c4a4b7f801a81a63be27405602a35528dbfbd5736a927d82da47"
+        },
+        {
+          "height": 41553224,
+          "readAt": "2026-12-01T20:08:25.960Z",
+          "values": {
+            "15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ": "164140371186276",
+            "14f34kUNZugf2DK4hPJGy4AkmBM7Y4pvVu": "119468319505722"
+          },
+          "seal": "a16c51604dc18212dea77d35ff394c297c0aea1467a145b8b2f6bbd5ce3df08c"
         }
       ],
-      "vhpSeal": "b0def2aebd72db24df52856fd82d116e989296692ed3898c779e315420e8d8a9"
+      "vhpSeal": "693311ae5be2c24ff97aaa46aa4c8d15d9f55294ad3df02cf935b334a9140be8"
     },
     {
       "id": "W006-D2-00-4",
@@ -455,9 +480,17 @@
             "1JrsQXbrDqkT9yUH6gtj4yhQi1kgWwsohh": "11817726363314"
           },
           "seal": "f95ce58cca977dff5834b0e23e4fc95cf997e8bab3c8243aed5ed56af42a6e24"
+        },
+        {
+          "height": 41553224,
+          "readAt": "2026-12-01T20:08:25.960Z",
+          "values": {
+            "1JrsQXbrDqkT9yUH6gtj4yhQi1kgWwsohh": "11811580193704"
+          },
+          "seal": "503a0f3cc58264241749143f9eea2f66c17328788c99c19f27b247610bce615f"
         }
       ],
-      "vhpSeal": "017742ad285d70ac09c04fe66c40a2f69c52eeb560a4e4766ac1acfb593e2d3b"
+      "vhpSeal": "8a322cb1022a6ee6a815e2b1e2676b9d1b0d1d3a7930578f18887f97f16b3aa0"
     }
   ],
   "daySeal": "3502a45cc6f1ca7565475f65d5b0db3afc8266512269daa3166cf869eb54606d"
