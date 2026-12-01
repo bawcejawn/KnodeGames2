@@ -67,3 +67,25 @@ test("paint: every child is a real element, so the page never shows the word 'nu
   assert.ok(box.children.length >= 1 && box.children.every((c) => c && typeof c === "object"), "no null child");
   assert.match(read("web/who-pays.js"), /\.wp\{min-height:110px\}/);
 });
+
+// D-1026: on a game page the line goes INSIDE the page's one notice box (a second paragraph), not into a second box.
+test("paint: with a notice box on the page the line is added inside it; without one it stays a box of its own", () => {
+  const node = (tag) => ({ tag, children: [], attrs: {}, className: "", setAttribute(k, v) { this.attrs[k] = v; }, append(...a) { this.children.push(...a); }, replaceChildren(...a) { this.children = a; }, set textContent(v) { this.t = v; }, get textContent() { return this.t; } });
+  const run = (anchor) => {
+    const main = node("main"), made = [];
+    if (anchor && !anchor.parentNode) anchor.parentNode = { insertBefore(n) { made.push(n); } };
+    const doc = { hidden: false, head: node("head"), createElement: (t) => node(t), getElementById: () => null, querySelector: (q) => (q === "main" ? main : q === "main .page-box" ? (anchor && anchor.tagName === "ASIDE" ? anchor : null) : q === "main h1" ? anchor : null) };
+    new Function("window", "document", read("web/who-pays.js"))({}, doc);
+    return { made, anchor };
+  };
+  const aside = node("aside"); aside.tagName = "ASIDE";
+  const a = run(aside);
+  assert.equal(a.made.length, 0, "no second box next to it");
+  assert.equal(aside.children.length, 1);
+  assert.match(aside.children[0].className, /^wp-in /);
+  const h1 = node("h1"); h1.tagName = "H1"; h1.nextSibling = null;
+  const b = run(h1);
+  assert.equal(b.made.length, 1);
+  assert.match(b.made[0].className, /^wp /);
+  assert.match(read("web/who-pays.js"), /\.wp-in\{margin:8px 0 0;[^}]*min-height:44px/);
+});
