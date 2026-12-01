@@ -139,6 +139,14 @@ test("C2: refuses a week that wasn't seeded and published, and a folder inside t
   await assert.rejects(rehearse({ ...o, prev: dir, out, to: path.join(tmp(), "reh"), week: W + 1 }), /no published, confirmed seeding/);
   await assert.rejects(rehearse({ ...o, prev: dir, out, to: path.join(dir, "reh") }), /apart from BRACKET_PREV and BRACKET_OUT/);
   await assert.rejects(rehearse({ ...o, prev: dir, out, to: out }), /apart from BRACKET_PREV and BRACKET_OUT/);
+  // RL1 (#259): a folder that holds the published files, or any non-empty folder that isn't an earlier rehearsal's, is never wiped
+  await assert.rejects(rehearse({ ...o, prev: dir, out, to: path.dirname(dir) }), /apart from BRACKET_PREV and BRACKET_OUT/);
+  const busy = tmp(); fs.writeFileSync(path.join(busy, "keep.txt"), "mine\n");
+  await assert.rejects(rehearse({ ...o, prev: dir, out, to: busy }), /must be new, empty, or an earlier rehearsal's/);
+  assert.equal(fs.readFileSync(path.join(busy, "keep.txt"), "utf8"), "mine\n", "nothing in it was touched");
+  const again = path.join(tmp(), "reh");
+  assert.equal((await rehearse({ ...o, prev: dir, out, to: again })).pass, true);
+  assert.equal((await rehearse({ ...o, prev: dir, out, to: again })).pass, true, "an earlier rehearsal's folder may be reused");
   await assert.rejects(rehearse({ ...o, prev: dir, out, to: path.join(tmp(), "reh"), check: null }), /second node/);
   // an unconfirmed seeding (one run only) is not a published week to rehearse
   const one = tmp();

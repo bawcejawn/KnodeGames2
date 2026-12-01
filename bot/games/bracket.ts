@@ -836,7 +836,7 @@ export async function rehearse(o: RehearseOpts) {
   if (!PREV) throw new Error("the rehearsal needs BRACKET_PREV (the published Bracket files)");
   if (!o.to) throw new Error("the rehearsal needs its own folder (BRACKET_REHEARSE_OUT)");
   const to = path.resolve(o.to), inside = (a: string, b: string) => a === b || a.startsWith(b + path.sep);
-  if (inside(to, path.resolve(PREV)) || inside(to, path.resolve(OUT)) || inside(path.resolve(OUT), to)) throw new Error("the rehearsal's folder must be apart from BRACKET_PREV and BRACKET_OUT (it never writes the real files)");
+  if (inside(to, path.resolve(PREV)) || inside(path.resolve(PREV), to) || inside(to, path.resolve(OUT)) || inside(path.resolve(OUT), to)) throw new Error("the rehearsal's folder must be apart from BRACKET_PREV and BRACKET_OUT (it never writes the real files)");
   const published = readJson(PREV, wName(w));
   if (!published || published.v !== FILE_V || published.week !== w || !seedingOk(w, published.seeding) || published.seeding.re !== 1)
     throw new Error(`week ${w} has no published, confirmed seeding in BRACKET_PREV: rehearse a week that was seeded and published`);
@@ -861,6 +861,7 @@ export async function rehearse(o: RehearseOpts) {
   wf.rulerFrom = RULER_FROM; wf.rulerMode = RU.rulerMode(w, RULER_FROM); wf.rulerSchedule = RULER_SCHED;
   wf.seeding = { ...base, hash }; wf.days = emptyDays(base.size); wf.status = base.size ? "open" : "waiting";
   const inDir = path.join(to, "in"), pubDir = path.join(to, "pub");
+  if (fs.existsSync(to) && fs.readdirSync(to).length && !fs.existsSync(path.join(to, "rehearsal.json"))) throw new Error("the rehearsal's folder must be new, empty, or an earlier rehearsal's (it is wiped)");
   fs.rmSync(to, { recursive: true, force: true });
   fs.mkdirSync(inDir, { recursive: true });
   // pub/: the published files, without the rehearsed week (its file, its index entry and its ruler files)
