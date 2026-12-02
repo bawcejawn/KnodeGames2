@@ -23,6 +23,8 @@ function start() {
   const pad = (w) => String(w).padStart(3, "0");
   const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } for (const c of kids) e.append(c); return e; };
   const isAddr = V.isAddr;
+  // D-1081: a card shows ONE name style: the @name or node name alone, else the short address (the full label is the tooltip)
+  const cardName = (a) => (!isAddr(a) ? "–" : window.KNames && typeof window.KNames.name === "function" && window.KNames.name(a) ? window.KNames.name(a) : NAMES[a] || a.slice(0, 6) + "…" + a.slice(-4));
   const nameOf = (a) => (!isAddr(a) ? "–" : window.KNames && typeof window.KNames.of === "function" ? window.KNames.of(a) : NAMES[a] || a.slice(0, 5) + "…" + a.slice(-4));
   const say = (t) => { $("status").textContent = t; $("status").hidden = !t; };
   const dayLabel = (d) => new Date(d).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" }) + " (UTC)";
@@ -100,13 +102,19 @@ function start() {
     for (const a of roster.rows) {
       const cb = el("input", { type: "checkbox", id: `p-${d}-${a}` });
       cb.checked = ticked.has(a);
-      cb.addEventListener("change", () => { const s = draft.get(d) || new Set(); if (cb.checked) s.add(a); else s.delete(a); if (s.size === 0) draft.delete(d); else draft.set(d, s); sendBtn(); });   // VS-4: unticking the last producer drops the draft; only the "vs All" button makes an empty one
-      list.append(el("label", { class: "vs-prod", for: cb.id }, cb, el("span", { text: nameOf(a) })));
+      cb.addEventListener("change", () => { const s = draft.get(d) || new Set(); if (cb.checked) s.add(a); else s.delete(a); if (s.size === 0) draft.delete(d); else draft.set(d, s); sendBtn(); const c = box.querySelector(".vs-count"); if (c) c.textContent = `${s.size} of ${roster.rows.length} ticked`; });   // VS-4: unticking the last producer drops the draft; only the "vs All" button makes an empty one
+      list.append(el("label", { class: "vs-prod", for: cb.id, title: nameOf(a) }, cb, el("span", { text: cardName(a) })));
     }
+    // D-1081 polish: one line of help, a Select all / None row with a count, the "vs All" choice as a plain secondary button
+    const setAll = (on) => { if (on) draft.set(d, new Set(roster.rows)); else draft.delete(d); render(); };
+    const count = el("span", { class: "vs-count", text: `${ticked.size} of ${roster.rows.length} ticked` });
     box.append(roster.rows.length === 0   // week 5's roster is empty (VS-9): say so where the list would be, not "Tick the producers"
       ? el("p", { class: "note vs-empty", text: EMPTY_NOTE })
-      : el("p", { class: "note", text: "Tick the producers that beat the Knode Games pool node. Leave a producer unticked to say the pool node beats it." }), list,
-      el("button", { type: "button", class: "btn", onclick: () => { draft.set(d, new Set()); render(); } }, "Knode Games vs All (pool node beats everyone)"));
+      : el("p", { class: "note", text: "Tick the producers that beat our pool node. Unticked means the pool node wins." }));
+    if (roster.rows.length) box.append(el("div", { class: "vs-tools" },
+      el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(true) }, "Select all"),
+      el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(false) }, "None"), count), list);
+    box.append(el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(draft.has(d) && ticked.size === 0), onclick: () => { draft.set(d, new Set()); render(); } }, "Or: our pool node beats them all"));
     if (draft.has(d)) box.append(el("p", { class: "vs-ready", text: "Ready to send." }));
     return box;
   }
@@ -114,7 +122,7 @@ function start() {
   function render() {
     const days = openDays(Date.now());
     $("days").replaceChildren(...(days.length ? days.map(dayCard) : [el("p", { class: "note", text: "No day is open for picks right now." })]),
-      el("p", {}, el("button", { type: "button", class: "btn btn-primary", id: "send", onclick: send }, me() ? "Send my picks" : "Connect a wallet")));
+      el("p", { class: "vs-send" }, el("button", { type: "button", class: "btn btn-primary", id: "send", onclick: send }, me() ? "Send my picks" : "Connect a wallet")));
     sendBtn(); if (!me()) $("send").disabled = false;
     renderResults();
   }

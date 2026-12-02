@@ -13,6 +13,6 @@ test("VS: the page box is the only box above the game; the TEST note is below Op
 });
 
 test("VS: the TEST note keeps its words and has no past dates", () => {
-  assert.match(h, /<div class="vs-test" role="note"><b>TEST<\/b> Practice only: no stake, no prizes, a separate test board\.<\/div>/);
+  assert.match(h, /<div class="vs-test" role="note"><b>TEST<\/b> Practice only: no stake, no prizes\.<\/div>/);   // D-1081: one short line (owner, 1 Dec)
   assert.doesNotMatch(h, /Week 5 \(Mon 23 to Sun 29 Nov\)|Matchups start Mon 30 Nov/);
 });
