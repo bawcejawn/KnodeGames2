@@ -1,0 +1,66 @@
+# The Producer Bracket's seeding rehearsal, by hand (never-void plan D-1038, check C3; Architecture, Wed 2 Dec 2026).
+# Actions → "Bracket seeding rehearsal" → Run workflow → week = a week that was seeded and published (e.g. 5) → Run.
+# The last line of the "Rehearse" step reads "rehearsal week N: seeding sha matches, publish check held 0: PASS" or FAIL.
+# It can never publish: this workflow has read-only permissions, no secrets, no push and no upload of games files. The
+# recorder writes only into its own temporary folder (bot/games/bracket.ts rehearse(), merged in #259).
+name: Bracket seeding rehearsal
+
+on:
+  workflow_dispatch:
+    inputs:
+      week:
+        description: "A week that was seeded and published (a number, e.g. 5)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bracket-rehearse
+  cancel-in-progress: false
+
+jobs:
+  rehearse:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      # The Bracket's published files (a public branch, read without a token), the same names games.yml takes.
+      - name: Take the Bracket's published files
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/prev/bracket/vault" "$RUNNER_TEMP/prev/bracket/ruler"
+          git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" games-data
+          { git ls-tree --name-only FETCH_HEAD:bracket 2>/dev/null || true; } | while IFS= read -r f; do
+            if [[ "$f" =~ ^(index|board|W[0-9]{3})\.json$ ]]; then git show "FETCH_HEAD:bracket/$f" > "$RUNNER_TEMP/prev/bracket/$f"; fi
+          done
+          { git ls-tree --name-only FETCH_HEAD:bracket/vault 2>/dev/null || true; } | while IFS= read -r f; do
+            if [[ "$f" =~ ^W[0-9]+\.json$ ]]; then git show "FETCH_HEAD:bracket/vault/$f" > "$RUNNER_TEMP/prev/bracket/vault/$f"; fi
+          done
+          { git ls-tree --name-only FETCH_HEAD:bracket/ruler 2>/dev/null || true; } | while IFS= read -r f; do
+            if [[ "$f" =~ ^W[0-9]{3}(-R[0-4])?\.json$ ]]; then git show "FETCH_HEAD:bracket/ruler/$f" > "$RUNNER_TEMP/prev/bracket/ruler/$f"; fi
+          done
+      # The week reaches the recorder only as an environment value; the recorder refuses anything but a week number.
+      - name: Rehearse
+        run: npm run bracket
+        env:
+          RPC: ${{ vars.RPC || 'https://koinos.armana.io' }}
+          RPC_CHECK: ${{ vars.RPC_CHECK || 'https://api.koinosblocks.com' }}
+          RPC_SPARE: ${{ vars.RPC_SPARE }}
+          BRACKET_PREV: ${{ runner.temp }}/prev/bracket
+          BRACKET_OUT: ${{ runner.temp }}/unused-out
+          BRACKET_REHEARSE_WEEK: ${{ inputs.week }}
+          BRACKET_REHEARSE_OUT: ${{ runner.temp }}/rehearsal
+          BRACKET_RULER_FROM_WEEK: ${{ vars.BRACKET_RULER_FROM_WEEK }}
+          BRACKET_RULER_MODE: ${{ vars.BRACKET_RULER_MODE }}
