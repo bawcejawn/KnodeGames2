@@ -1475,12 +1475,30 @@
   /** Rule 16 (INBOX): before Send, the Mana estimate and who pays. Each answer is its own send, up to 1.2 Mana each
    *  (games/questions/game.json sponsor manaLimit); who pays follows the wallet kind, as on the other game pages. */
   const ANSWER_MANA = 1.2;
-  function manaText(n, kind) {
-    const est = `${n === 1 ? "1 send" : `${n} sends, one per answer`}, up to about ${(ANSWER_MANA * n).toFixed(1)} Mana`;
-    const who = kind === "guest" ? "paid by Knode Games' Mana sponsor (free)"
+  function manaText(n, kind, ownMana) {
+    const est = `${n === 1 ? "1 send" : `${n} sends, one per answer`}, about ${(ANSWER_MANA * n).toFixed(1)} Mana`;
+    const who = kind === "guest" ? "free: Knode Games' Mana sponsor pays"
       : kind === "vault" ? "KOIN Vault decides who pays"
-      : "Knode Games' Mana sponsor pays while today's free Mana lasts, then your own Mana";
+      : ownMana ? "your wallet has its own Mana, so it pays"
+      : "free while today's free Mana lasts, then your own Mana";
     return `${est} · ${who}`;
+  }
+  /** Kondor only: a wallet holding at least the sponsor's selfPayMin (25 Mana) pays for itself first (sponsor v4), so the
+   *  line under Send must not say "free". Read once per wallet in the background; until it answers, the usual line shows.
+   *  Replaced by KWallet.planBatch(...).line once #294 is on main. */
+  const OWN = { who: "", has: false };
+  function checkOwnMana() {
+    const W = typeof window !== "undefined" ? window.KWallet : null;
+    const who = S.account || "";
+    if (who === OWN.who) return;
+    OWN.who = who; OWN.has = false;
+    const min = W && W.sponsor && W.sponsor.selfPayMin;
+    if (!who || !W || W.kind !== "kondor" || !W.provider || typeof min !== "string" || !/^[0-9]{1,12}$/.test(min) || BigInt(min) <= 0n) return;
+    Promise.resolve().then(() => W.provider.getAccountRc(who)).then((rc) => {
+      if (OWN.who !== who) return;   // the wallet changed while we read
+      OWN.has = BigInt(rc) >= BigInt(min);
+      if (OWN.has && CARD.flow && !CARD.busy) { CARD.sig = ""; CARD.flow.refresh(); }
+    }, () => {});
   }
   /** Send the basket in turn, one answer per transaction; report which went in. */
   async function sendPicks(picks) {
@@ -1504,6 +1522,7 @@
     const inBasket = {};
     (CARD.flow ? CARD.flow.basket() : []).forEach((p) => { inBasket[p.id] = true; });
     if (!open.length && !Object.keys(inBasket).length) { CARD.sig = ""; return false; }   // "on their way" / "next ones" text
+    checkOwnMana();
     if (!CARD.root) CARD.root = el("div", { class: "q-cards" });
     const fold = el("details", { class: "kg-more q-all-open", open: !!(CARD.fold && CARD.fold.open) }, el("summary", {}, `All open questions (${open.length})`),
       ...open.map((q) => questionCard(q, "open", { readOnly: true })));
@@ -1520,7 +1539,7 @@
         // Locked = past its close time. Before any question has loaded a saved pick is kept; after, an unknown id is dropped.
         stillOpen: (p) => { const q = qById(p.id); return q ? nowMs() < q.lockTime : S.questions.length === 0; },
         send: sendPicks,
-        mana: (n) => manaText(n, window.KWallet && window.KWallet.kind),
+        mana: (n) => manaText(n, window.KWallet && window.KWallet.kind, OWN.has),
         doneText: () => nextQuestionsText(roundsAt(nowMs()).next, nowMs()),
         progress: () => {
           const b = CARD.flow ? CARD.flow.basket().length : 0;

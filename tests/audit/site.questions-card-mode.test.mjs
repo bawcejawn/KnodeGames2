@@ -179,8 +179,21 @@ test("rule 16: before Send, the Mana estimate and who pays show next to the butt
   const { draw, tap, $, w } = load();
   w.KWallet = { kind: "kondor" };
   draw(); tap(); tap();
-  assert.match($(".kg-flow-mana").textContent, /^2 sends, one per answer, up to about 2\.4 Mana · Knode Games' Mana sponsor pays while today's free Mana lasts, then your own Mana$/);
-  const src = app.slice(app.indexOf("function manaText"), app.indexOf("/** Send the basket in turn"));
-  assert.match(src, /kind === "guest" \? "paid by Knode Games' Mana sponsor \(free\)"/);
+  assert.match($(".kg-flow-mana").textContent, /^2 sends, one per answer, about 2\.4 Mana · free while today's free Mana lasts, then your own Mana$/);
+  const src = app.slice(app.indexOf("function manaText"), app.indexOf("/** Kondor only"));
+  assert.match(src, /kind === "guest" \? "free: Knode Games' Mana sponsor pays"/);
   assert.match(src, /kind === "vault" \? "KOIN Vault decides who pays"/);
+});
+
+test("a Kondor wallet with its own Mana (25+, the sponsor's selfPayMin) is told its own Mana pays, not 'free'", async () => {
+  const { draw, tap, $, w } = load();
+  w.KWallet = { kind: "kondor", sponsor: { selfPayMin: "2500000000" }, provider: { getAccountRc: async () => "3000000000" } };
+  draw(); tap();
+  for (let i = 0; i < 4; i++) await tick();
+  assert.match($(".kg-flow-mana").textContent, /^1 send, about 1\.2 Mana · your wallet has its own Mana, so it pays$/);
+  const low = load();
+  low.w.KWallet = { kind: "kondor", sponsor: { selfPayMin: "2500000000" }, provider: { getAccountRc: async () => "100" } };
+  low.draw(); low.tap();
+  for (let i = 0; i < 4; i++) await tick();
+  assert.match(low.$(".kg-flow-mana").textContent, /free while today's free Mana lasts/);
 });
