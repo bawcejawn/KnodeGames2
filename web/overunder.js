@@ -34,6 +34,7 @@ function start() {
   const lockText = (lk) => lk < 60000 ? "Locked" : lk < 600000 ? `Locks in ${Math.floor(lk / 60000)}:${String(Math.floor((lk % 60000) / 1000)).padStart(2, "0")}` : `Locks in ${dur(lk)}`;
   const dur = (ms) => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
   const hm = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const hmET = (t) => `${new Date(t).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })} ET`;   // RL6: player times in ET
   const lineText = (line) => `${Math.floor(line / 2)}.5`;
   const say = (t) => { $("status").textContent = t; $("status").hidden = !t; };
   const idOf = (start) => "r" + String(Math.round((start - F.WEEK0) / F.SLOT)).padStart(5, "0");
@@ -117,7 +118,7 @@ function start() {
   /** The status strip: the next open game and when its picks lock (owner standard: the page is never silent). */
   function strip(now = Date.now()) {
     const next = [...games.keys()].sort((a, b) => a - b).find((s) => games.get(s) && open(s, now));
-    $("ou-strip").textContent = next ? `Next game starts ${hm(next)} · picks lock in ${lockText(F.locksAt(next) - now).replace(/^Locks in /, "")}` : "No game is open right now. A new game starts every 30 minutes.";
+    $("ou-strip").textContent = next ? `Next game starts ${hmET(next)} · picks lock in ${lockText(F.locksAt(next) - now).replace(/^Locks in /, "")}` : "No game is open right now. A new game starts every 30 minutes.";
     $("ou-strip").hidden = !games.size && !$("status").hidden;
   }
   /** Every second: only the countdown texts move (no re-render, so a tap or focus is never lost). */
