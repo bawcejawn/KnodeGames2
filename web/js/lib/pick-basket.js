@@ -1,0 +1,89 @@
+/* The pick basket (D-1094 / D-1095, owner): picks are collected on the page and nothing goes on chain until the player
+ * presses Send. Pure rules only: no DOM, no wallet, no clock (every function takes the time it needs). The Daily Card
+ * page uses it; any game page can.
+ *
+ * - At most 10 picks (MAX). At 10 the page asks for a send before more picks.
+ * - A pick is one row: { key, game, round, choice, locksAt, label, shown }. key is unique per round
+ *   (one pick per round), so choosing again flips it; tapping the same choice removes it.
+ * - A pick whose round locks (or is within the last minute) is dropped before a send, with a note. It is never sent.
+ * - A sponsored send carries at most 7 picks (Vault, Tue 11:30 PM). A basket of 8 to 10 goes as 7 + the rest, and
+ *   both sends say what went in. Nothing is dropped if the second send fails: what isn't confirmed stays in the basket.
+ * - Saved per wallet in this browser (storage key per address). A broken or foreign entry reads as an empty basket. */
+
+export const MAX = 10;
+export const MAX_SPONSORED = 7;
+export const LOCK_MARGIN_MS = 60000;
+export const KEY_PREFIX = "kg-pick-basket:v1:";
+const ADDR = /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/;
+
+export const basketKey = (address) => (typeof address === "string" && ADDR.test(address) ? KEY_PREFIX + address : null);
+
+const okPick = (p) => p && typeof p.key === "string" && p.key.length > 0 && p.key.length < 80
+  && Number.isSafeInteger(p.game) && p.game > 0 && (typeof p.round === "string" || Number.isSafeInteger(p.round))
+  && typeof p.choice === "string" && p.choice.length > 0 && p.choice.length < 80 && Number.isFinite(p.locksAt);
+
+/** Read a saved basket. Anything broken reads as empty; duplicates keep the first; never more than MAX. */
+export function parse(text) {
+  let j;
+  try { j = typeof text === "string" ? JSON.parse(text) : text; } catch { return []; }
+  if (!j || j.v !== 1 || !Array.isArray(j.picks)) return [];
+  const seen = new Set(), out = [];
+  for (const p of j.picks) {
+    if (!okPick(p) || seen.has(p.key)) continue;
+    seen.add(p.key);
+    out.push({ key: p.key, game: p.game, round: p.round, choice: p.choice, locksAt: p.locksAt,
+      label: typeof p.label === "string" ? p.label.slice(0, 120) : "", shown: typeof p.shown === "string" ? p.shown.slice(0, 40) : "" });
+    if (out.length >= MAX) break;
+  }
+  return out;
+}
+export const serialize = (picks) => JSON.stringify({ v: 1, picks: parse({ v: 1, picks }) });
+
+/** Choose: a new round adds a pick (unless the basket is full); the same round with another choice flips it; the same
+ *  choice again removes it. Returns { picks, did: "added" | "flipped" | "removed" | "full" }. */
+export function choose(picks, pick) {
+  const list = parse({ v: 1, picks });
+  if (!okPick(pick)) return { picks: list, did: "none" };
+  const i = list.findIndex((p) => p.key === pick.key);
+  if (i >= 0 && list[i].choice === pick.choice) return { picks: list.filter((_, k) => k !== i), did: "removed" };
+  if (i >= 0) { const next = list.slice(); next[i] = { ...list[i], ...pick }; return { picks: next, did: "flipped" }; }
+  if (list.length >= MAX) return { picks: list, did: "full" };
+  return { picks: [...list, { label: "", shown: "", ...pick }], did: "added" };
+}
+export const remove = (picks, key) => parse({ v: 1, picks }).filter((p) => p.key !== key);
+export const isFull = (picks) => parse({ v: 1, picks }).length >= MAX;
+
+/** Drop picks whose round has locked (or locks within a minute). Returns { picks, dropped }. */
+export function dropLocked(picks, now) {
+  const list = parse({ v: 1, picks }), keep = [], dropped = [];
+  for (const p of list) (p.locksAt - now >= LOCK_MARGIN_MS ? keep : dropped).push(p);
+  return { picks: keep, dropped };
+}
+
+/** Split for sending: sponsored sends carry at most 7; a wallet paying its own Mana sends up to 10 at once. */
+export function batches(picks, sponsored) {
+  const list = parse({ v: 1, picks }), size = sponsored ? MAX_SPONSORED : MAX, out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+/** After a send: keep only what the chain didn't confirm (confirmedKeys from the send's result). */
+export const afterSend = (picks, confirmedKeys) => {
+  const done = new Set(confirmedKeys || []);
+  return parse({ v: 1, picks }).filter((p) => !done.has(p.key));
+};
+
+// ── words ──
+const plural = (n, one, many) => (n === 1 ? one : many);
+export const sendButton = (n) => (n === 0 ? "Send my picks" : `Send my picks (${n} of ${MAX})`);
+export const fullScreen = () => `Your ${MAX} picks are ready. Send them before you pick more.`;
+export const waitingLine = (n) => `${n} ${plural(n, "pick is", "picks are")} waiting to send.`;
+export const lockedLine = (p, fmt) => `${p.label || "A pick"}: locked at ${fmt(p.locksAt)}, not sent.`;
+export const splitLine = (sizes) => (sizes.length > 1 ? `This goes as ${sizes.length} sends (${sizes.join(" + ")} picks). Each one says what went in.` : "");
+/** "This send: about 3.9 Mana · 28 of 40 left" (whole Mana for what is left; one decimal for the send). */
+export function manaLine(askedUnits, leftWhole, capWhole) {
+  const asked = typeof askedUnits === "bigint" ? Number(askedUnits) / 1e8 : null;
+  const a = asked === null ? "" : `This send: about ${asked.toFixed(1)} Mana`;
+  const l = leftWhole === null || capWhole === null ? "" : `${leftWhole} of ${capWhole} free Mana left`;
+  return [a, l].filter(Boolean).join(" · ");
+}
