@@ -246,6 +246,44 @@ The tool turns the vault switch on only over this build, and refuses to upload `
 and value, as the sponsor reads them (`memo` is only in their transfer messages). The ABI generator can fail with EAGAIN
 reading stdin several builds in a row; retrying gives the same output.
 
+## Sponsor v4 (draft: built and tested, NOT uploaded; owner's design `docs/capacity/SPONSOR-V4-SPEC.md`)
+Plan and dates: `claude/seedsponsor/SPONSOR-V4-PLAN-2026-11-30.md` (upload Sat 19 Dec 11 AM ET, fallback Sat 26 Dec). Everything
+below is **off until the owner sets it** (each setting 0 = v3 behaviour), so uploading v4 and changing nothing pays exactly as v3.
+
+| Setting (flag) | Owner's value | What it does |
+|---|---|---|
+| `self_pay_mana` (`--self-pay`) | 25 Mana | A wallet with this much Mana of its own pays for itself; the sponsor's Mana goes to wallets that need it. |
+| `wallet_mana` (`--wallet-mana`) | 60 Mana | Each wallet's sponsored allowance, refilled evenly over 24 hours (2.5 an hour). A new wallet starts full. |
+| `pace_pct` (`--pace`) | 10 | All sponsored sends together spend at most this % of the sponsor's own live Mana in any hour. With it on, the fixed daily total (`--per-day`) no longer limits. |
+| `reserve_mana` (`--reserve`) | 2,000 Mana | Below this much sponsor Mana, only withdrawals are paid. |
+| pause list (`pause` / `unpause`) | none | The owner can pause up to 100 wallets, each for at most 30 days (abuse). |
+
+- **Withdrawals first:** the game's `withdraw` / `withdraw_from` skip the reserve and the hourly pace, so a player can always get a
+  sponsored withdrawal while the sponsor has any Mana. The per-wallet caps still apply. (Vault to confirm.)
+- **Still from v3:** the allow-list and its argument checks, one payee and one signer, 1 to 10 operations, the per-transaction
+  and per-action limits, the real-player rule and free pool, the owner's own transactions, the off switch.
+- **Refusals** (the website falls back to the player's own Mana): `SPONSOR: this wallet has its own Mana, so it pays for itself`,
+  `SPONSOR: this wallet's sponsored Mana is used up for now (it refills through the day)`, `SPONSOR: the sponsor's hourly pace is
+  used up (more is free within the hour)`, `SPONSOR: the sponsor's Mana is at its reserve, so only withdrawals are paid now`,
+  `SPONSOR: this wallet is paused by the owner`. `would_pay` gives the same reasons (and `left_wallet`).
+- **New storage spaces:** 4 (wallet allowances), 5 (hourly pace), 6 (pause list), 7 (pause count); 98 is test-build only.
+  Spaces 0 to 3 are unchanged, so v3's settings and today's usage carry over on upload.
+- **Owner commands** (PowerShell, in `C:\knodegames2`; every one is a dry run until `--send`; refused until the v4 build is on chain):
+  ```
+  npm run sponsor -- status
+  npm run sponsor -- config --v4-defaults
+  npm run sponsor -- config --pace 5
+  npm run sponsor -- pause 1AbC...xyz --days 7
+  npm run sponsor -- unpause 1AbC...xyz
+  ```
+  `status` shows four v4 lines (Self-pay, Per wallet, Hourly pace, Reserve). `config` with no v4 flag keeps the v4 values on chain.
+- **Rollback:** `npm run sponsor -- config --self-pay 0 --wallet-mana 0 --pace 0 --reserve 0 --send` returns to v3 behaviour on the v4
+  code; `npm run sponsor -- disable --send` stops sponsoring at once (players pay their own Mana); the v3 build
+  (`b84e1add…`) stays pinned for a re-upload.
+- **Tests:** `assembly/__tests__/Sponsor.v4-*.spec.ts` (33 tests; all 236 pass); the tool: `tests/audit/sponsor.v4-tool.test.ts`.
+  Draft build sha256 (branch `seedsponsor/sponsor-v4` @ 7022875): `d079d3399ef9b923a72f518de9d9557ba5ab4e62b0bbf6705a250b70de0d7cee`.
+  Not final: the build is pinned after the reviews (RL5 contract, Vault Mana safety).
+
 ## Build
 
 Release build sha256 (v2, race picks; audited 2026-10-27): `fa4659e65c6156da3dde34238e0545a489a8b7f00cdf51df9bf79517a0019f33` (28,916 bytes).
