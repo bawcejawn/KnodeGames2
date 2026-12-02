@@ -79,6 +79,7 @@
     // RL3 #278 CHANGE: answers made before a wallet connects carry into the first wallet that connects (never lost);
     // a switch from wallet A to wallet B still shows B's own basket.
     var lastKey = null;
+    var manaAsk = 0;   // Vault #302: only the newest who-pays answer is shown
     var load = function () { var k = key(); if (k === lastKey) return; var carry = lastKey === "" ? basket : []; lastKey = k; if (!k) { basket = carry; return; } var stored = readBasket(store.get(k), max), seen = {}; stored.forEach(function (p) { seen[p.id] = true; }); basket = stored.concat(carry.filter(function (p) { return !seen[p.id]; })).slice(0, max); save(); };
     var save = function () { var k = key(); if (k) store.set(k, basket.length ? JSON.stringify(basket) : null); };
 
@@ -106,10 +107,11 @@
       sendBtn.textContent = sendLabel(basket.length, max, hasW);
       sendBtn.disabled = busy || (hasW && !basket.length);
       // INBOX rule 16 (RL6 #278): the bar always says who pays before Send; a page that gives no line gets the safe fallback.
-      // RL3 #302: mana() may return a promise of { line } (KWallet.planBatch reads the chain) or a plain string.
-      var r = basket.length && typeof o.mana === "function" ? o.mana(basket.length) : "";
-      if (r && typeof r.then === "function") { manaEl.textContent = WHO_PAYS_FALLBACK; r.then(function (v) { var t = v && typeof v === "object" ? v.line : v; manaEl.textContent = String(t || WHO_PAYS_FALLBACK); }, function () {}); }
-      else manaEl.textContent = basket.length ? (String(r || "") || WHO_PAYS_FALLBACK) : "";
+      // RL3 + Vault #302: mana() may return a promise of { line } (KWallet.planBatch reads the chain) or a plain string.
+      var got = basket.length && typeof o.mana === "function" ? o.mana(basket.length) : "";
+      manaEl.textContent = basket.length ? WHO_PAYS_FALLBACK : "";
+      var ask = ++manaAsk;   // newer refresh wins
+      Promise.resolve(got).then(function (v) { if (ask === manaAsk && basket.length) manaEl.textContent = (v && typeof v === "object" ? v.line : v) || WHO_PAYS_FALLBACK; }, function () {});
       bar.classList.toggle("kg-flow-bar-full", basket.length >= max);
     }
     function drawList() {

@@ -144,28 +144,41 @@ test("card flow: saved picks that locked while away are dropped, so the next car
   assert.ok(p.$(".kg-flow-stage .kg-flow-card:last-child .pick"), "a card shows, not the full screen");
 });
 
-test("card flow: the Send bar always says who pays; the page's line wins, else a safe fallback (INBOX rule 16, RL6 #278)", () => {
+test("card flow: the Send bar always says who pays; the page's line wins, else a safe fallback (INBOX rule 16, RL6 #278)", async () => {
   const { $, tap, opts, w } = page();
   assert.equal($(".kg-flow-mana").textContent, "", "empty basket: no line");
-  tap();
+  tap(); await tick();
   assert.equal($(".kg-flow-mana").textContent, "Who pays is shown before you send.");
   assert.equal(w.KCardFlow.WHO_PAYS_FALLBACK, "Who pays is shown before you send.");
   opts.mana = (n) => `About ${n} picks' worth of Mana. Free while today's free Mana lasts.`;
-  tap();
+  tap(); await tick();
   assert.match($(".kg-flow-mana").textContent, /^About 2 picks' worth of Mana/);
   opts.mana = () => "";
-  tap();
+  tap(); await tick();
   assert.equal($(".kg-flow-mana").textContent, "Who pays is shown before you send.");
 });
 
-test("card flow: a mana() promise of { line } shows that line after a tick (RL3 #302)", async () => {
+test("card flow: a mana() promise of { line } shows that line, never \"[object Promise]\" (RL3 + Vault #302)", async () => {
   const { $, tap, opts } = page();
   opts.mana = () => Promise.resolve({ line: "Free Mana pays for this (about 3.9 Mana)." });
   tap();
   assert.equal($(".kg-flow-mana").textContent, "Who pays is shown before you send.");
   await tick();
   assert.equal($(".kg-flow-mana").textContent, "Free Mana pays for this (about 3.9 Mana).");
+  assert.doesNotMatch($(".kg-flow-mana").textContent, /object Promise/);
   opts.mana = () => Promise.resolve({});
   tap(); await tick();
   assert.equal($(".kg-flow-mana").textContent, "Who pays is shown before you send.");
+});
+
+test("card flow: a slow who-pays answer never replaces a newer one (Vault #302)", async () => {
+  const { $, tap, opts } = page();
+  let slow;
+  opts.mana = () => new Promise((r) => { slow = r; });
+  tap();
+  opts.mana = () => Promise.resolve({ line: "New line" });
+  tap(); await tick();
+  assert.equal($(".kg-flow-mana").textContent, "New line");
+  slow({ line: "Old line" }); await tick();
+  assert.equal($(".kg-flow-mana").textContent, "New line");
 });
