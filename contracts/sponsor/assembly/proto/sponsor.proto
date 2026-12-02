@@ -87,6 +87,11 @@ message config {
   // v4: each wallet may use up to this much sponsored Mana, refilled evenly over 24 hours (C/24 an hour). 0 = off.
   // Owner's value: 60 Mana. At most 1,000 Mana (set_config).
   uint64 wallet_mana = 17 [jstype = JS_STRING];
+  // v4: all sponsored sends together may spend at most this percent of the sponsor's own live Mana in any hour
+  // (a refilling hourly allowance). 0 = off. Owner's value: 10. Withdrawals are not counted (they are paid first).
+  uint32 pace_pct = 18;
+  // v4: the sponsor's own Mana below which only withdrawals are paid. 0 = off. Owner's value: 2,000 Mana.
+  uint64 reserve_mana = 19 [jstype = JS_STRING];
 }
 
 // v3: one kind of action and the most Mana it may ask for (see config.mana_caps).

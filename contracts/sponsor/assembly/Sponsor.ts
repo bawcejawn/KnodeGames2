@@ -18,6 +18,8 @@ const TOTAL_USAGE_SPACE = 2;
 const FREE_USAGE_SPACE = 3;
 /** v4: each wallet's refilling allowance (config.wallet_mana). */
 const ACCOUNT_BUCKET_SPACE = 4;
+/** v4: everyone's hourly pace allowance (config.pace_pct). */
+const PACE_SPACE = 5;
 
 const ADDRESS_LENGTH = 25;
 const SIGNATURE_LENGTH = 65;
@@ -80,15 +82,31 @@ export const WALLET_USED_UP = "SPONSOR: this wallet's sponsored Mana is used up 
 /** v4: the most config.wallet_mana may be (1,000 Mana), so the refill sum below can't overflow. */
 export const MAX_WALLET_MANA: u64 = 100000000000;
 
-/** v4: what a wallet's allowance holds at `now`: it refills evenly, c over 24 hours, up to c. A never-used wallet is full. */
-export function bucketLeft(c: u64, b: sponsor.bucket, now: u64): u64 {
+/** v4: the most a refilling allowance holds at `now`: it refills evenly, c per `period` ms, up to c. Never used = full. */
+export function bucketLeftOver(c: u64, b: sponsor.bucket, now: u64, period: u64): u64 {
   if (b.at_ms == 0) return c;
-  const level = b.level > c ? c : b.level;          // the owner may have lowered c since
+  const level = b.level > c ? c : b.level;          // c may have dropped since (a lower setting, or less sponsor Mana)
   if (now <= b.at_ms) return level;
   const elapsed = now - b.at_ms;
-  if (elapsed >= MS_PER_DAY) return c;
-  const added = elapsed * c / MS_PER_DAY;           // < 86,400,000 x 1e11: fits in u64
+  if (elapsed >= period) return c;
+  // c * elapsed / period without overflow: (c / period) * elapsed <= c, and (c % period) * elapsed < period^2.
+  const added = (c / period) * elapsed + (c % period) * elapsed / period;
   return level + added >= c ? c : level + added;
+}
+/** v4: a wallet's allowance: c over 24 hours. */
+export function bucketLeft(c: u64, b: sponsor.bucket, now: u64): u64 {
+  return bucketLeftOver(c, b, now, MS_PER_DAY);
+}
+export const MS_PER_HOUR: u64 = 3600000;
+/** v4: everyone's sponsored sends this hour have reached config.pace_pct of the sponsor's Mana. */
+export const PACE_USED_UP = "SPONSOR: the sponsor's hourly pace is used up (more is free within the hour)";
+/** v4: the sponsor's Mana is at config.reserve_mana: only withdrawals are paid. */
+export const AT_RESERVE = "SPONSOR: the sponsor's Mana is at its reserve, so only withdrawals are paid now";
+/** v4: the most reserve_mana may be (100,000 Mana). */
+export const MAX_RESERVE_MANA: u64 = 10000000000000;
+/** v4: the hourly pace allowance: pct percent of the sponsor's Mana, without overflow. */
+export function paceCap(sponsorMana: u64, pct: u32): u64 {
+  return sponsorMana / 100 * pct + sponsorMana % 100 * pct / 100;
 }
 
 /** v4 test build only: a stand-in for each account's Mana (the mock VM can't answer get_account_rc). */
@@ -148,6 +166,15 @@ export class Sponsor {
   accountBucket: Storage.Map<Uint8Array, sponsor.bucket> = new Storage.Map(
     this.contractId,
     ACCOUNT_BUCKET_SPACE,
+    sponsor.bucket.decode,
+    sponsor.bucket.encode,
+    () => new sponsor.bucket()
+  );
+
+  /** v4: everyone's hourly pace allowance (config.pace_pct). */
+  paceBucket: Storage.Obj<sponsor.bucket> = new Storage.Obj(
+    this.contractId,
+    PACE_SPACE,
     sponsor.bucket.decode,
     sponsor.bucket.encode,
     () => new sponsor.bucket()
@@ -235,6 +262,19 @@ export class Sponsor {
       walletLeft = bucketLeft(cfg.wallet_mana, this.accountBucket.get(payee)!, now);
       System.require(rcLimit <= walletLeft, WALLET_USED_UP);
     }
+    // v4: the sponsor's own Mana. Withdrawals are paid first: they skip the reserve and the hourly pace.
+    let paceLeft: u64 = 0;
+    const paced = cfg.pace_pct > 0 && !withdrawalsOnly(ops, cfg);
+    if (cfg.reserve_mana > 0 || paced) {
+      const sponsorMana = ownMana(this.contractId);
+      if (cfg.reserve_mana > 0 && !withdrawalsOnly(ops, cfg)) {
+        System.require(sponsorMana >= cfg.reserve_mana && rcLimit <= sponsorMana - cfg.reserve_mana, AT_RESERVE);
+      }
+      if (paced) {
+        paceLeft = bucketLeftOver(paceCap(sponsorMana, cfg.pace_pct), this.paceBucket.get()!, now, MS_PER_HOUR);
+        System.require(rcLimit <= paceLeft, PACE_USED_UP);
+      }
+    }
 
     // Last, the player rule (the only check that reads other contracts). Anything but answers: real players only,
     // and a failed read fails closed. Answers: anyone, but a wallet that isn't a real player (or can't be read)
@@ -256,6 +296,7 @@ export class Sponsor {
     this.accountUsage.put(payee, new sponsor.usage(day, mineDay + rcLimit, week, mineWeek + rcLimit));
     this.totalUsage.put(new sponsor.usage(day, allDay + rcLimit, 0, 0));
     if (cfg.wallet_mana > 0) this.accountBucket.put(payee, new sponsor.bucket(walletLeft - rcLimit, now));
+    if (paced) this.paceBucket.put(new sponsor.bucket(paceLeft - rcLimit, now));
     return new authority.authorize_result(true);
   }
 
@@ -303,6 +344,8 @@ export class Sponsor {
     if (!cfg.enabled) out.reason = "switched off";
     else if (cfg.self_pay_mana > 0 && ownMana(args.account!) >= cfg.self_pay_mana) out.reason = "this wallet has its own Mana, so it pays for itself";
     else if (rc == 0 || rc > cfg.max_mana_per_tx) out.reason = "mana limit above the per-transaction cap";
+    else if (cfg.reserve_mana > 0 && !reserveRoom(ownMana(this.contractId), cfg.reserve_mana, rc)) out.reason = "the sponsor's Mana is at its reserve, so only withdrawals are paid now";
+    else if (cfg.pace_pct > 0 && rc > bucketLeftOver(paceCap(ownMana(this.contractId), cfg.pace_pct), this.paceBucket.get()!, System.getHeadInfo().head_block_time, MS_PER_HOUR)) out.reason = "the sponsor's hourly pace is used up (more is free within the hour)";
     else if (cfg.wallet_mana > 0 && rc > walletLeft) out.reason = "this wallet's sponsored Mana is used up for now (it refills through the day)";
     else if (rc > leftDay) out.reason = "this player's daily sponsored mana is used up";
     else if (rc > leftWeek) out.reason = "this player's weekly sponsored mana is used up";
@@ -409,6 +452,8 @@ export class Sponsor {
       cfg.wallet_mana == 0 || (cfg.wallet_mana >= cfg.max_mana_per_tx && cfg.wallet_mana <= MAX_WALLET_MANA),
       "SPONSOR: wallet Mana must be 0 or between the per-transaction cap and 1,000 Mana"
     );
+    System.require(cfg.pace_pct <= 100, "SPONSOR: the hourly pace is a percent (0 to 100)");
+    System.require(cfg.reserve_mana <= MAX_RESERVE_MANA, "SPONSOR: the reserve can't be above 100,000 Mana");
     System.require(cfg.max_mana_per_account_week <= 7 * CAP_LIMIT, "SPONSOR: weekly cap above 35,000 mana");
     System.require(!cfg.enabled || cfg.max_mana_per_tx > 0, "SPONSOR: switched on with a zero cap");
     System.require(!cfg.enabled || (isAddress(cfg.vhp) && contains(cfg.tokens, cfg.vhp!) && cfg.min_vhp > 0),
@@ -702,4 +747,19 @@ function signatureAddresses(): Uint8Array[] {
     if (!contains(out, a)) out.push(a);
   }
   return out;
+}
+
+/** v4: true when every operation is a withdrawal from the game or vault (paid first: no reserve, no pace). */
+export function withdrawalsOnly(ops: protocol.operation[], cfg: sponsor.config): bool {
+  if (ops.length == 0) return false;
+  for (let i = 0; i < ops.length; i++) {
+    const c = ops[i].call_contract;
+    if (c == null || c.contract_id == null || cfg.game == null || !Arrays.equal(c.contract_id!, cfg.game!)) return false;
+    if (c.entry_point != GAME_WITHDRAW && c.entry_point != GAME_WITHDRAW_FROM) return false;
+  }
+  return true;
+}
+/** v4: whether the sponsor can pay rc and still keep `reserve`. */
+export function reserveRoom(sponsorMana: u64, reserve: u64, rc: u64): bool {
+  return sponsorMana >= reserve && rc <= sponsorMana - reserve;
 }

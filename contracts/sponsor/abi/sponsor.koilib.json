@@ -165,6 +165,17 @@
                 "options": {
                   "jstype": "JS_STRING"
                 }
+              },
+              "pace_pct": {
+                "type": "uint32",
+                "id": 18
+              },
+              "reserve_mana": {
+                "type": "uint64",
+                "id": 19,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
               }
             }
           },
