@@ -44,3 +44,5 @@
 .vs-enter { animation: vs-in .22s ease-out; }
 @media (prefers-reduced-motion: reduce) { .vs-enter { animation: none; } }
 @media (max-width: 520px) { .vs-sides { grid-template-columns: 1fr; } .vs-side { min-height: 64px; } .vs-v { padding: 2px 0; } }
+/* D-1095 + RL3 (#276): the Send bar is always in view; on a phone it is fixed above the tab bar (not sticky), and main gets room so the last card is never under it */
+@media (max-width: 760px) { .vs-send { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 5; margin: 0; padding: 10px 14px; background: var(--surface, #fff); box-shadow: 0 -8px 20px -14px rgba(20, 22, 31, .45); } main { padding-bottom: calc(66px + 84px); } }

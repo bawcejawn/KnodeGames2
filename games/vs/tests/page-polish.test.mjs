@@ -38,3 +38,11 @@ test("card mode (D-1094): one matchup at a time, Who will win?, Back, pool node 
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.vs-enter \{ animation: none; \} \}/);
   assert.doesNotMatch(js.replace(/\/\*[\s\S]*?\*\//g, ""), /fpct|multiplier/i, "the page never reads a line before lock");
 });
+
+test("Send bar (D-1095 + RL3 #276 rule): 'Send my picks (N of 10)', always in view, fixed above the tab bar on a phone (not sticky)", () => {
+  assert.match(js, /`Send my picks \(\$\{Math\.min\(draft\.size, 10\)\} of 10\)`/);
+  assert.match(js, /p\.fresh\.slice\(0, 10\)/, "max 10 per send");
+  assert.match(css, /@media \(max-width: 760px\) \{ \.vs-send \{ position: fixed; left: 0; right: 0; bottom: calc\(66px \+ env\(safe-area-inset-bottom, 0px\)\);/);
+  assert.match(css, /main \{ padding-bottom: calc\(66px \+ 84px\); \}/);
+  assert.doesNotMatch(css, /\.vs-send \{[^}]*sticky/);
+});

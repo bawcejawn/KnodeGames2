@@ -150,11 +150,11 @@ function start() {
     if (draft.has(d)) box.append(el("p", { class: "vs-ready", text: step < n ? "Ready to send. Matchups you haven't called count as a pool node win." : "Ready to send." }));
     return box;
   }
-  function sendBtn() { const b = $("send"); if (b) b.disabled = draft.size === 0; }
+  function sendBtn() { const b = $("send"); if (!b) return; b.disabled = me() ? draft.size === 0 : false; if (me()) b.textContent = `Send my picks (${Math.min(draft.size, 10)} of 10)`; }
   function render() {
     const days = openDays(Date.now());
     $("days").replaceChildren(...(days.length ? days.map(dayCard) : [el("p", { class: "note", text: "No day is open for picks right now." })]),
-      el("p", { class: "vs-send" }, el("button", { type: "button", class: "btn btn-primary", id: "send", onclick: send }, me() ? "Send my picks" : "Connect a wallet")));
+      el("p", { class: "vs-send" }, el("button", { type: "button", class: "btn btn-primary", id: "send", onclick: send }, me() ? `Send my picks (${Math.min(draft.size, 10)} of 10)` : "Connect a wallet")));   // D-1095: always in view (pinned on a phone), max 10 per send
     sendBtn(); if (!me()) $("send").disabled = false;
     renderResults();
   }
