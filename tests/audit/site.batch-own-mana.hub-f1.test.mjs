@@ -33,7 +33,7 @@ function world({ own = 0n, ok = true, selfPayMin, failSend = null } = {}) {
     ANSWER: 1, PICK: 0x8ce33c6c, progress: (_p, m) => log.status.push(m),
   };
   vm.createContext(ctx);
-  vm.runInContext(wallet.slice(s0, s1) + "\nthis.sendKondor = sendKondor; this.sendBatch = sendBatch; this.planBatch = planBatch;", ctx);
+  vm.runInContext(wallet.slice(s0, s1) + "\nthis.sendKondor = sendKondor; this.sendBatch = sendBatch; this.planBatch = planBatch; this.plainSendError = plainSendError;", ctx);
   ctx.send = async (label, ops, opts) => ctx.sendKondor(label, ops, opts);
   const picks = (n) => Array.from({ length: n }, (_, i) => ({ call_contract: { contract_id: PICKS, entry_point: 0x8ce33c6c, args: String(i) } }));
   return { log, ctx, picks };
@@ -54,11 +54,11 @@ test("F1: own Mana too low for the batch is said before signing, in plain words,
   assert.equal(w.log.sent.length, 0);
 });
 
-test("F1: a sponsored batch of 10 goes 7 + 3", async () => {
+test("F1: a sponsored batch of 10 goes in one send (the sponsor takes 1 to 10 operations, Vault 2 Dec)", async () => {
   const w = world({ own: 0n, ok: true });
   const r = await w.ctx.sendBatch("Send", w.picks(10));
   assert.equal(r.payer, "sponsor");
-  assert.deepEqual(w.log.sent, [7, 3]);
+  assert.deepEqual(w.log.sent, [10]);
 });
 
 test("F1: 25 Mana of their own sends all 10 in one go on their own Mana", async () => {
@@ -68,21 +68,31 @@ test("F1: 25 Mana of their own sends all 10 in one go on their own Mana", async 
   assert.deepEqual(w.log.sent, [10]);
 });
 
-test("F1: a raw insufficient-rc revert becomes a plain sentence; the error says which picks went in", async () => {
+test("F1: a raw insufficient-rc revert becomes a plain sentence; after a partial send it never says Nothing was sent (RL4 C-1, RL7 L-1)", async () => {
   const w = world({ own: 0n, ok: true, failSend: 2 });
-  await assert.rejects(() => w.ctx.sendBatch("Send", w.picks(10)), (e) => {
-    assert.doesNotMatch(e.message, /insufficient rc/);
-    assert.match(e.message, /first 7 picks went in; the rest are still here/);
-    assert.equal(e.sentOps.length, 7);
+  const lone = { call_contract: { contract_id: PICKS, entry_point: 0x1, args: "x" } };   // no measured Mana row: goes alone, second
+  await assert.rejects(() => w.ctx.sendBatch("Send", [...w.picks(9), lone]), (e) => {
+    assert.doesNotMatch(e.message, /insufficient rc|Nothing was sent/);
+    assert.match(e.message, /^The first 9 picks went in\. The other 1 did not/);
+    assert.equal(e.sentOps.length, 9);
     return true;
   });
+});
+
+test("F1: every send (a Combo card, one pick) goes through plainSendError, so a raw insufficient rc never shows", () => {
+  const sendFn = wallet.slice(wallet.indexOf("  async function send(label, ops, opts = {})"), s0);
+  assert.match(sendFn, /catch \(e\) \{ throw plainSendError\(e\); \}/);
+  const w = world();
+  const e = w.ctx.plainSendError(new Error("transaction reverted: insufficient rc"));
+  assert.match(e.message, /more Mana than the paying wallet had/);
+  assert.doesNotMatch(e.message, /insufficient rc/);
 });
 
 test("F1: planBatch tells who pays and the estimate before Send, and never sends", async () => {
   const free = world({ own: 0n, ok: true });
   const p = await free.ctx.planBatch(free.picks(10));
   assert.equal(p.payer, "sponsor");
-  assert.match(p.line, /Free Mana pays for this: 7 \+ 3 picks in 2 sends/);
+  assert.match(p.line, /^Free Mana pays for this \(about 3\.9 Mana\)\./);
   const own = world({ own: 2000000000n, ok: false });
   const q = await own.ctx.planBatch(own.picks(10));
   assert.match(q.line, /Your own Mana pays for this.*about 3\.9 Mana.*You have 20\.0/);

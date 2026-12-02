@@ -633,7 +633,9 @@
     // D-278: a pick change is never paid by the Knode Mana sponsor. A guest wallet has no Mana of its own, so it can't send one.
     if (opts.noSponsor && W.kind === "guest") throw new Error("A guest wallet can't change a pick (a change uses your own Mana). Connect a wallet to change a pick. Nothing was sent.");
     if (W.kind === "guest") { if (!guestOn()) throw new Error("Guest play is paused for now. Connect Kondor or KOIN Vault to play."); return sendGuest(label, ops, opts); }
-    return W.kind === "vault" ? sendVault(label, ops, opts) : sendKondor(label, ops, opts);
+    // Combo (2 Dec): a single send (one Combo card, one pick, a change) gets the same plain words as a batch, never "insufficient rc".
+    try { return await (W.kind === "vault" ? sendVault(label, ops, opts) : sendKondor(label, ops, opts)); }
+    catch (e) { throw plainSendError(e); }
   }
 
   /** opts.ownMana: the player's own account must pay the Mana, never the contract. The transaction names the player as
@@ -821,7 +823,7 @@
     try { return BigInt(await W.provider.getAccountRc(W.address)) >= BigInt(v); } catch { return false; }
   }
   const manaText = (x) => (Number(x) / 1e8).toFixed(1);
-  const SPONSORED_MAX = 7;   // the sponsor pays for at most 7 operations in one transaction (Vault, D-1095)
+  const SPONSORED_MAX = 10;  // the sponsor takes 1 to 10 operations a send; its limit is 4.5 Mana a send, which batchRc stays under (Vault, 2 Dec)
   const ownManaLow = (n, need, have) => `Your own Mana is too low to send ${n} picks together (about ${manaText(need)} Mana needed, you have ${manaText(have)}). Nothing was sent and your picks are still here. Send fewer picks, or try again when your Mana has refilled.`;
   const MANA_RAN_OUT = "This send needed more Mana than the paying wallet had at that moment. Nothing was sent and your picks are still here. Try again in a few minutes, or send fewer picks at once.";
   /** A raw "insufficient rc" (or a Mana limit message) never reaches a player: one plain sentence, who pays, and the picks stay. */
@@ -835,9 +837,9 @@
       || (sp.race && o.call_contract.contract_id === sp.race && Number(o.call_contract.entry_point) === PICK)
       || (sp.picks && o.call_contract.contract_id === sp.picks && Number(o.call_contract.entry_point) === PICK)));
   }
-  /** The groups a batch goes out in, and who pays, BEFORE anything is signed (owner F1, 2 Dec; D-1095). The sponsor carries at
-   *  most 7 picks per send, so 10 picks free = 7 + 3. A wallet with its own Mana (selfPayMin), or a day's free Mana that is used
-   *  up, sends all 10 in one go on its own Mana. Returns { groups: [ops...], payer: "sponsor"|"own", est: [base units or null per group],
+  /** The groups a batch goes out in, and who pays, BEFORE anything is signed (owner F1, 2 Dec; D-1095). The sponsor takes up to
+   *  10 picks in one send (4.5 Mana at most), so 10 free picks go in one send. A wallet with its own Mana (selfPayMin), or a day's
+   *  free Mana that is used up, pays with its own Mana, also in one send. A pick with no measured Mana row goes alone. Returns { groups: [ops...], payer: "sponsor"|"own", est: [base units or null per group],
    *  have (own Mana, base units, or null), enough, line (a plain sentence for the card) }. Never signs or sends. */
   async function planBatch(ops, opts = {}) {
     const live = typeof opts.stillOpen === "function" ? ops.filter((o) => opts.stillOpen(o)) : ops.slice();
@@ -885,6 +887,7 @@
     const { stillOpen, ...rest } = opts;
     // Repo Lens #G-85: the same gate as the card, so a page that skips batchReady() still sends each pick alone (planBatch applies it).
     const plan = await planBatch(live);
+    if (!plan.enough) throw Object.assign(new Error(plan.line), { lowOwnMana: true, sentOps: [], sent: 0 });
     const sentOps = [];
     let id = null;
     for (const g of plan.groups) {
@@ -892,7 +895,13 @@
       catch (e) {
         const err = plainSendError(e);
         err.sentOps = sentOps.slice(); err.sent = sentOps.length;
-        if (sentOps.length) err.message += ` The first ${sentOps.length} pick${sentOps.length === 1 ? "" : "s"} went in; the rest are still here.`;
+        if (sentOps.length) {
+          // RL4 C-1 / RL7 L-1: after a partial send never say "Nothing was sent".
+          const left = live.length - sentOps.length, s = (k) => (k === 1 ? "" : "s");
+          err.message = err.manaRanOut
+            ? `The first ${sentOps.length} pick${s(sentOps.length)} went in. The other ${left} did not: the paying wallet ran out of Mana. They are still here. Try again in a few minutes, or send fewer picks at once.`
+            : `The first ${sentOps.length} pick${s(sentOps.length)} went in. The other ${left} are still here. Check My activity before you try again.`;
+        }
         throw err;
       }
     }
