@@ -464,7 +464,7 @@ test("the page builds everything with textContent and sends one thing: a pick of
   assert.match(js, /const LOCK_MARGIN = 120000;/, "refuses to send within 2 minutes of the lock");
 });
 test("the page says what the contract and recorder do (sizes, lock, scoring, ties, own nodes)", () => {
-  for (const s of ["Seeding on Sunday 00:00 UTC, picks until Monday 23:55 UTC, one round a day, the final on Saturday", "Sunday is review day: results are checked and paid from Monday.",
+  for (const s of ["Seeding on Sunday 00:00 UTC, picks until Monday 23:55 UTC, one round a day, the final on Saturday", "Sunday is review day: the week's results are checked on chain and go final from Monday 00:00 UTC. Rewards can be collected by Thursday, once the vault has closed the week.",
     "32 or more play Tuesday to Saturday, 16 to 31 Wednesday to Saturday, 8 to 15 Thursday to Saturday", "Under 8, there is no bracket that week", "an exact tie goes to the lower seed",
     "1 point in the first round, then 2, 4, 8 (and 16 in a 32-producer bracket), plus 2 for the right champion", "ties go to a right champion, then more right picks",
     "the lower of that average and its average at the last seeding (a producer that wasn't there counts zero)", "No rule can stop a producer from losing on purpose", "averaged over its round's day, is less than half its seeding VHP", "If both seeds are under half, the blocks decide",

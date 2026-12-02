@@ -347,24 +347,30 @@ import * as SP from "./js/lib/send-picks.js";
    *  past 30 minutes the page says plainly that the ruler is late, and what the 48-hour fallback does (owner, 14 Nov). */
   // M-805 / D-921 (25 Nov): the ruler's data for an hour usually lands 1 to 2.5 hours after the hour, by design. So the
   // page says "waiting" for 3 hours, "late" after that, and mentions the 48-hour cancel rule only after 24 hours.
-  const RULER_LATE = 3 * 3600000, RULER_CANCEL_NOTE = 24 * 3600000, RULER_GRACE = 48 * 3600000;
+  const RULER_LATE = 3 * 3600000, RULER_CANCEL_NOTE = 6 * 3600000,   /* the called-off line shows in the last 6 hours of the grace (M-1055) */ RULER_GRACE = 48 * 3600000;
   // Live check, 24 Nov (M-570): when the recorder itself hasn't run (board.json's `updated` is old), the hour isn't late
   // on the ruler: say that the page's results are behind, not that the ruler is late or that the event may be cancelled.
   const DATA_STALE = 45 * 60000;
-  const agoText = (ms) => (ms < 90 * 60000 ? `${Math.round(ms / 60000)} minutes` : `about ${Math.round(ms / 3600000)} hours`);
   // Live check, 30 Nov: words in the big clock ("Next cut soon", a winner's name) get a smaller size so they don't wrap
   // over two or three lines; a countdown keeps the big digits.
   function setClock(text) {
     const b = $("ev-clock"); b.textContent = text;
     b.classList.toggle("ln-clock-word", !/^[0-9]/.test(String(text)));
   }
-  function lateNote(late, stale) {
-    if (stale >= DATA_STALE) return ` · this page's results were last updated ${agoText(stale)} ago (normally every 20 minutes). Nothing is lost: the next update catches up.`;
+  /** D-963 (UI Hub): the next recorder run, at :22 or :51 past the hour, in the player's own clock. */
+  const nextRunText = (now) => { for (let i = 1; i <= 60; i++) { const t = new Date(now + i * 60000); const m = t.getUTCMinutes(); if (m === 22 || m === 51) return t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } return ""; };
+  // D-963 + Library M-1055 (UI Hub with Last Node): the first 3 hours keep Last Node's own words (a normal wait); after that the
+  // line reads calm, "Updating", with the next run in the player's clock. The called-off rule is said only in the last
+  // 6 hours of the 48-hour grace, when it is a real risk, and plainly once it happens. Results not updated: "Updating" too.
+  function lateNote(late, stale, now) {
+    const next = nextRunText(now), nextPart = next ? ` Next update about ${next}.` : "";
+    // RL4 #240 L-1: the stale-results line names no time (Last Node's own run is :02/:22/:42, not the ruler's :22/:51).
+    if (stale >= DATA_STALE) return " · Updating. Nothing is lost.";
     if (!(late >= RULER_LATE)) return " · waiting for the ruler's data for this hour (usually 1 to 2.5 hours). The cut waits for it.";
-    const left = Math.max(0, RULER_GRACE - late) / 3600000;
-    const ago = agoText(late);
-    return ` · the ruler's data for this hour is late (${ago} since the hour ended). The cut waits for it: nothing is decided without it.` +
-      (late < RULER_CANCEL_NOTE ? "" : left > 0 ? ` If it's still missing in about ${Math.max(1, Math.round(left))} hours, today's race is called off and no one scores.` : " Today's race is being called off: no one scores.");
+    const left = Math.max(0, RULER_GRACE - late);
+    return ` · Updating: the cut waits for this hour's ruler data.${nextPart} Nothing is decided without it.` +
+      (left <= 0 ? " Today's race is being called off: no one scores."
+        : left <= RULER_CANCEL_NOTE ? ` If it's still missing in about ${Math.max(1, Math.round(left / 3600000))} hours, today's race is called off and no one scores.` : "");
   }
   function renderRuler(now, ev, df, track, tag) {
     const V = rulerView(df, now), res = V.res, n = df.field.nodes.length;
@@ -377,7 +383,7 @@ import * as SP from "./js/lib/send-picks.js";
     $("ev-clock-label").textContent = res.done ? "Last Node Standing" : now < ev.start ? "until the race starts" : waiting ? `hour ${V.hour + 1} has ended; its cut comes when the hour's data is in` : `until hour ${V.hour + 1}'s cut`;
     $("ev-sub").textContent = res.done ? `${res.cuts.length} nodes out over ${V.hour} hours, ${clock(ev.start)} to ${clock(df.start + V.hour * H)}.`
       : now < ev.start ? `${n} nodes. Picks close at ${clock(cutoff(ev.round))}, first cut at ${clock(ev.start + H)}.`
-      : `${V.standing.length} of ${n} still standing${now >= nextCut ? lateNote(now - nextCut, board && board.updated ? now - Date.parse(board.updated) : 0) : V.live ? " · luck this hour is an estimate until the hour's card is in" : ""}`;
+      : `${V.standing.length} of ${n} still standing${now >= nextCut ? lateNote(now - nextCut, board && board.updated ? now - Date.parse(board.updated) : 0, now) : V.live ? " · luck this hour is an estimate until the hour's card is in" : ""}`;
     const mine = myState(ev, df, res);
     legendYou(ev, mine);
     const just = seen && seen.day === ev.day && res.cuts.length > seen.cuts ? res.cuts[res.cuts.length - 1] : null;
