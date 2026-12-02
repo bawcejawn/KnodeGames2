@@ -214,3 +214,19 @@ export function plainError(msg, capWhole = null) {
   if (/failed to fetch|networkerror|network request failed|load failed|timed? ?out|ECONN|ENOTFOUND/i.test(m)) return "We couldn't reach the network just now. Check My activity before you try again.";
   return "Something went wrong on the way. Check My activity before you try again.";
 }
+
+/** D-1095 (owner): every card says how long its game is open, in plain words: when it starts, how long it runs (blocks and
+ *  hours), when picks lock and when the result comes. fmt(ms) gives a clock time ("12:30 AM ET"). Pure; times in ms. */
+export function openForLine({ start, end, blocks, locksAt, now }, fmt) {
+  const hrs = Math.round((end - start) / 3600000);
+  const span = hrs >= 1 ? `about ${hrs} ${hrs === 1 ? "hour" : "hours"}` : `about ${Math.max(1, Math.round((end - start) / 60000))} min`;
+  const run = Number.isFinite(blocks) && blocks > 0 ? `${blocks.toLocaleString("en-US")} blocks, ${span}` : span;
+  const lock = locksAt - now >= LOCK_HIDE_MS ? `picks lock ${fmt(locksAt)} (in ${lockWords(locksAt - now)})` : "picks are locked";
+  return `Runs ${fmt(start)} to ${fmt(end)} (${run}) · ${lock} · result soon after ${fmt(end)}.`;
+}
+/** "1 h 06 min" / "25 min" / "under a minute" (rounded up to the minute). */
+export function lockWords(ms) {
+  const m = Math.ceil(Math.max(0, ms) / 60000);     // rounded up, like the page's other countdowns
+  if (m < 1) return "under a minute";
+  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`;
+}

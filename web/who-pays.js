@@ -59,7 +59,7 @@
       else document.querySelector("main").prepend(box);
     }
     box.className = inBox ? `wp-in ${state}` : `wp ${state}`;
-    box.replaceChildren(...[el("b", { text: w.who }), w.now ? el("span", { text: w.now }) : null].filter(Boolean));   // R4-93: a null child would show the word "null"
+    box.replaceChildren(...[el("b", { text: w.who }), w.now ? el("span", { text: " " + w.now })   /* RL3 nit: a space between the two sentences */ : null].filter(Boolean));   // R4-93: a null child would show the word "null"
   }
 
   async function read() {

@@ -74,6 +74,7 @@ tests/audit/names.pool-rules-ab080.test.mjs
 tests/audit/daily-card-math.test.mjs
 tests/audit/site.daily-card.test.mjs
 tests/audit/ci-fast-list-d1031.test.mjs
+tests/audit/site.results-last-length.test.mjs
 tests/audit/resolver.decided-boost.AB-059.test.ts
 tests/audit/code-watch.AB-057.test.ts
 tests/audit/identical-picks.AB-061.test.ts
