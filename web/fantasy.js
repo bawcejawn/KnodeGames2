@@ -105,9 +105,12 @@ function start() {
   const pad = (w) => String(w).padStart(3, "0");
   async function loadFiles() {
     const wNow = weekOf(Date.now());
-    const get = async (name) => { try { return await fetchJson(DATA + name); } catch { return null; } };
+    let boardErr = null;
+    const get = async (name) => { try { return await fetchJson(DATA + name); } catch (e) { if (name === "board.json") boardErr = e; return null; } };
     const [board, alltime] = await Promise.all([get("board.json"), get("alltime.json")]);
     files.board = board && board.v === 1 ? board : null;
+    // UI Hub: "Couldn't load" line, in the team card (the league card sits inside two closed folds, where nobody would see it)
+    if (window.KDataNote) window.KDataNote.set($("sheet"), !window.KDataNote.failed(boardErr), () => loadFiles().then(refreshMine));
     files.alltime = alltime && alltime.v === 1 ? alltime : null;
     await Promise.all([wNow - 1, wNow, wNow + 1].filter((w) => w >= 0).map(async (w) => {
       // Day parts (from the parts PR): the week is the folder W<NNN>/; a week written before parts is one file.

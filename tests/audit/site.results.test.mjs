@@ -16,7 +16,7 @@ test("results.js only reads and draws: no sending, storage, eval or HTML from da
   assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|localStorage|sessionStorage|indexedDB|sendTransaction|\.send\(|signTransaction/);
   assert.match(js, /RAW \+ "race-data\/index\.json"/);
   assert.match(js, /race-data\/W\$\{String\(w\)\.padStart\(3, "0"\)\}\.json/, "week files by number only");
-  assert.match(js, /const ADAPTERS = \{ race, blockx, bracket, lastnode, golf \};/, "a game needs a drawing here before it gets a tab");
+  assert.match(js, /const ADAPTERS = \{ race, blockx, bracket, lastnode, golf, fantasy \};/, "a game needs a drawing here before it gets a tab");
 });
 
 test("the results view has a game switcher and keeps the question results whole", () => {
@@ -71,4 +71,21 @@ test("Block Golf results (M-436, M-446): its own tab, read from games-data/golf 
   const g = JSON.parse(read("web/games.json")).games.find((x) => x.id === "golf");
   assert.equal(g.results, true);
   assert.equal(g.status, "live");
+});
+
+test("Fantasy Producers results (M-1063): the last final week from games-data/fantasy/board.json, two boards, display only", () => {
+  const js = read("web/results.js");
+  const fx = js.slice(js.indexOf("const fantasy = {"), js.indexOf("// Block Golf (M-436"));
+  assert.match(fx, /fetchJson\(RAW \+ "games-data\/fantasy\/board\.json"\)/);
+  assert.match(fx, /if \(b && b\.v === 1\) this\.file = b;/, "only a v 1 board file is drawn");
+  assert.match(fx, /r\.board === "staked" \|\| r\.board === "free"/);
+  assert.match(js, /const fxPts = \(h\) => fmt\(\(Number\(h\) \|\| 0\) \/ 100, 2\);/, "points are stored in hundredths");
+  assert.match(fx, /const title = `Week \$\{lw\.week\}`;/, "vault week, named as on fantasy.html");
+  assert.match(fx, /el\("a", \{ href: "index\.html#leaderboard\/fantasy", text: "Fantasy Producers leaderboard" \}\)/);
+  assert.doesNotMatch(fx, /prizes|\bpaid\b|\bbet\b|odds|wager|payout|×/i, "no prize lines, no gambling words (D-957)");
+});
+
+test("Fantasy results: Points is the 3rd column (phones hide the 4th, styles.css .board td:nth-child(4))", () => {
+  const js = read("web/results.js"), fx = js.slice(js.indexOf("const fantasy = {"), js.indexOf("// Block Golf (M-436"));
+  assert.match(fx, /el\("th", \{ text: "Player" \}\), el\("th", \{ class: "num", text: "Points" \}\), el\("th", \{ class: "num", text: "Days" \}\)/);
 });

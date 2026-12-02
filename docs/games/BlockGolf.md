@@ -1,51 +1,69 @@
 # Block Golf (game 6)
 
-> **Sources:** `claude/repo-history/CHAT_KNOWLEDGE.md` (Claude project, private) (Block Golf chat), `DECISIONS.md` (D-056), the repo (branch `golf-v2`, PR #187; old branch `golf`). **Last updated:** 5 Nov 2026; previous version `../archive/2026-11-04b/games/BlockGolf.md`.
-> **Legend:** ✅ verified · 💬 from a chat · 👤 owner · ❓ unknown
+> **Last updated:** Mon 30 Nov 2026 (Golf chat). The full design is in `../GOLF.md`; the "it failed: do this" steps are in `../GOLF-RUNBOOK.md`.
+> **Decisions:** D-056 (rules), D-586 (free to play only), D-125 and D-129 (the weekly rhythm), D-1021 and D-1035 (the kit move), D-1036 (the game 6 restart).
+
+## In two lines
+- **How to play:** nothing to pick. Play the other Knode Games games as usual, and your place on each game's weekly leaderboard becomes your strokes on that hole.
+- **What it pays:** nothing. Block Golf is free to play, with one weekly board and no VHP prizes (D-586).
 
 ## Purpose
-A platform-wide "course": every other live game is a par-4 hole, and how well you placed in each game's weekly board sets your strokes. It rewards playing across Knode Games, needs no picks of its own, and has no contract of its own.
+Block Golf is a course made of the other games. Every live game is a par-4 hole, and the Clubhouse is one more. It rewards playing across Knode Games. It has no contract, no picks and no stake of its own, and it costs players no Mana.
 
-## Gameplay
-- Nothing to pick. Each week, every live game is a hole; your place on that game's weekly leaderboard sets your strokes on it (D-056). 💬
-- Games join the course automatically from the Monday after they go live — no manual or contract change. 💬
-- **Practice weeks** (free, no prizes) start with the Block X launch; staked weeks start after Vault v6 registration. Practice vs staked is fixed per week by `GOLF_STAKED_FROM_WEEK`. 💬
-- The page shows the week on a score panel and a paper-style scorecard (birdie circled, bogey boxed), the mulligan, links to games not yet played this week, the shared Staked / Free play board and a share line. 💬
+## The course (week 6, Mon 30 Nov)
+Daily Questions, Producer Race, Who Signs Block X, Producer Bracket (from week 6) and the Clubhouse (from week 6).
+- A new game joins the Monday after it goes live.
+- A kit game joins when its chat adds `"golf": "standard"` to `web/games.json`.
+- Combo has its own reader planned before its first final week.
 
-## Scoring
-- **Strokes by place** (ties share the middle place): 1st (if scored) 1 · top 5% 2 · top 25% 3 · top 65% 4 · top 90% 5 · the rest or scored 0 → 6 · didn't play → 7 (lost ball). 💬
-- **Mulligan:** the worst *played* hole is dropped; a lost ball can't be. All holes count the same. 💬
-- **Practice holes:** every scorer counts; 3 players make a hole. **Staked holes:** only players staked in Golf count, weighted by VHP staked (your own stake never moves you); a hole needs **5 stakers AND 10 VHP** among its scorers (defaults — owner can change). 💬
-- **Points to the vault:** 7 × counted holes − strokes; only players with ≥ 1 point; a week with no staked scorers still gets an empty file. 💬
-- **Timing:** `../standards/WEEK_CYCLE.md` (the one home for game timing). `golf-v2` holds the week pending until Mon 00:00 and goes final after two matching runs (D-125). Its own finality rules stand: every hole final and no read problem; a hole not final by 60 h is skipped; from 66 h a read problem no longer blocks; staked holes only after stakes are read post-week; final weeks are frozen. 💬
+## Scoring (`web/golf-math.js`, run by the page and the recorder)
+- **Strokes by place** (players who scored the same share the middle place):
 
-## Rewards
-- **Staked:** only players staked in Block Golf that week count for the staked prize; they share Golf's part of the vault's weekly reward. 👤 / 💬
-- **Free play:** a Free play board for **standings only — no free VHP prize** until the owner switches it on (D-081, D-082; was staked-only, D-071). The page must say so. 👤
-- **Practice weeks** have no prizes. 💬
+  | Place | Strokes |
+  |---|---|
+  | 1st | 1 |
+  | top 5% | 2 |
+  | top 25% | 3 |
+  | top 65% | 4 |
+  | top 90% | 5 |
+  | the rest, or played but scored nothing | 6 |
+  | didn't play (a lost ball) | 7 |
 
-## Dependencies
-- Other games' published results: Questions (contract, two nodes), Race (`race-data` board), Block X (`games-data` board). Survivor and Bracket readers were removed after the audit; later games each add a reader. 💬
-- **Block X** (practice starts with it): live since 3 Nov ✅. Whether practice also waits for the sampler: ❓ (R-GO-2).
-- `main` (with Vault v6) merged into the `golf-v2` branch → register game 6 (48 h) → `GOLF_STAKED_FROM_WEEK`; results `games-data:golf/vault/W<n>.json` ✅ `vaultGames`.
-- `golf.yml` (hourly at :57, off until `GOLF_ENABLED=true`), `bot/games/golf.ts`, `golf-math.js` (integer math). 💬
-- The move of all pages to the site root before merging (`claude/site-at-root.md`). 💬
+- **The field:** everyone who scored on that game that week, one place per wallet. A hole needs at least 3 players who scored; otherwise it's skipped for everyone.
+- **The Clubhouse:** how many different Knode Games features a wallet has used. Each feature is earned once, the first week it's seen, and kept for good.
+- **The mulligan:** your worst hole is dropped each week.
+- **Points:** 7 for each counted hole, minus your strokes.
+- **The board:** the lowest score tops it. Ties go to more points, then fewer lost balls, then more holes under par, then the best hole.
 
-## Current status (5 Nov)
-- **⏸ Held for the Shared Game Kit (D-161, owner 5 Nov: "hold on golf wait for the kit").** No launch on the hand-built recorder; `GOLF_ENABLED` stays off. `golf-launch` @ `02c86e1` (go-live + fix-check F-1 – F-3, I-1 – I-3) and PR #187 are kept as the source for the port to `games/golf/recorder.ts` once the kit's core merges (R-ARCH-3, R-ALL-11).
-- **Branch `golf-v2` @ `6ce7b5d`, PR #187 (5 Nov):** site root, weekly rhythm (pending to Mon 00:00, two-run check), Free play board, the current page frame; Golf 60/60, full suite 1,082 / 0. Next: Repo Lens, then I-098 / I-099 (recompute at publish, holds) before launch; launch steps in `docs/GOLF.md`.
-- **▶ Reactivated 5 Nov (D-142): one of the next three games to launch. Its chat starts with `../platform/CHAT_REQUESTS.md` → R-ALL-9 (the catch-up on the 4–5 Nov standards), then its own section.**
-- **Not merged, nothing deployed**; `games.json` "soon" ✅. The old branch `golf` @ `6b2200a` (audit trail all fixed) is kept for history.
-- No testnet run by design: practice weeks on mainnet are the trial. Owner checklist items left: t28 (review the "Block Golf Preview" artifact), t30 (turn on practice).
-- Work list: `../platform/CHAT_REQUESTS.md` → Block Golf.
+## The week
+- Monday to Monday, UTC. Sunday is review day.
+- A week goes final from Monday 00:00 UTC, once every hole's game is final and two runs an hour apart agree.
+- A hole still not final 60 hours after the week ends is skipped for everyone, never guessed. A void week of another game (for example Bracket week 6) skips that hole.
 
-## Known issues (I-060)
-- Every game branch must move to the site root before merging.
-- Early practice fields will be tiny (3 holes leave 2 after the mulligan).
-- `MIN_FIELD = 5` and `MIN_FIELD_VHP = 10` need revisiting with real stake data.
-- Are the sponsor's per-player caps (`../platform/SPONSOR.md`) enough for heavy players? Guests can't fall back to their own Mana.
-- Optional: stop the hourly "vault file has no rows" line repeating.
-- Accepted residual: extra wallets with real stake that score low nudge everyone above them up a little.
+## Money
+- **No money moves.** Game 6 is stopped on chain. Golf writes no vault file from week 5 (`FREE_FROM_WEEK` = 5).
+- **`GOLF_STAKED_FROM_WEEK` stays 5.** It's only a label now, but changing or deleting it makes every publish refused.
+- **The owner's old stake in game 6** can be withdrawn any time, on the Golf page or the Stake page.
+- **The free prize stays off until after the kit switch** (D-1021, D-1036). Then the owner withdraws his 10 VHP from game 6 (no stake may be left in it, and it must not be active), runs `npm run bot -- game-add 6 "Block Golf" --free` as a dry run, Vault checks it, and the owner sends it; 48 hours later (within 7 days) `npm run bot -- game-apply 6` the same way. The exact steps are in `../GOLF-RUNBOOK.md` section 7.
 
-## Future plans
-Launch path: `../platform/ROADMAP.md` (practice: move Golf files to the root, run the full suite, merge, set `games.json` live, add to the nav, `GOLF_ENABLED=true`; staked: register game 6 and set `GOLF_STAKED_FROM_WEEK`). Add each new game's hole reader as it launches (Survivor must recompute standings at the week's last season day; Bracket reads its W file).
+## Where it runs
+| Piece | File |
+|---|---|
+| Recorder | `bot/games/golf.ts` (hourly). It reads only and holds no key. |
+| Workflow | `.github/workflows/golf.yml`. GitHub's :57 timer rarely fires; the Worker (`ops/cloudflare/kg-dispatch-worker.js`) starts it at :07 and :37 if none ran in 50 minutes. It has its own queue, `knode-golf`. |
+| Files | `games-data/golf/`: `index.json`, `W###.json`, `board.json`, `clubhouse.json` |
+| Page | `web/golf.html`, `golf.js`, `golf.css`; the Results tab in `web/results.js` (the `golf` adapter) |
+
+## Moving to the kit (batch 2)
+- **Plan:** `claude/golf/GOLF-KIT-MODULE-DESIGN-2026-11-30.md`.
+- **Steps:**
+  1. Replay weeks 2 to 5 (Thu 3 Dec).
+  2. Two shadow weeks with 0 differences, in its own queue at :07. Weeks starting Mon 14 Dec and Mon 21 Dec (D-1035).
+  3. The switch on Wed 30 Dec after 7 PM ET, in batch 2 with Block X and Combo. Before it, Architecture's kit PR B6 (opens Fri 4 Dec) merges between Wed 9 Dec after 7:30 PM and Sat 12 Dec 6 PM.
+  4. The old recorder is deleted one clean week later.
+- Golf keeps its own file format; the kit writes it.
+
+## Known issues
+- **Small fields:** many holes have fewer than 3 scorers, so they're skipped.
+- **Race features:** the Race's Clubhouse features (5+ days, a second race type) wait for the Race chat.
+- **The Stake page** still lists Block Golf. That's harmless: deposits are refused on chain.
