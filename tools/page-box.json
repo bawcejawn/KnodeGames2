@@ -34,5 +34,6 @@
   "seed-sponsor.html": ["tool", "Add VHP to the platform's Seed: donate it for good, or support and withdraw any time. Nicknames only."],
   "trust.html": ["tool", "How Knode Games keeps funds safe and what you can check yourself."],
   "fairness.html": ["tool", "How picks are locked and results are decided, in plain words."],
+  "404.html": ["site", "This page doesn't exist. The link may be old, or the address has a typo."],
   "terms.html": ["tool", "The terms for using Knode Games. Please read them before you connect a wallet."]
 }
