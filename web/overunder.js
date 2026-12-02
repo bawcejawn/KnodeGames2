@@ -43,11 +43,11 @@ function start() {
   let provider = null, W = null, picks = null;
   /** Rule 16 / F1: the Mana a send of n picks asks for, from the live batch numbers in game-data/deployment.json
    *  (fixed + n × per pick + margin; 6 picks ≈ 2.9 Mana), the same sum and words as Block X (#291). null: not measured. */
-  let BATCH = null;
+  let BATCH_COST = null;
   const batchMana = (n) => {
     const raw = (v) => (typeof v === "string" && /^[0-9]{1,16}$/.test(v) ? Number(v) / 1e8 : null);
-    if (!BATCH || !BATCH.b || typeof BATCH.b !== "object" || !BATCH.b.perOp || typeof BATCH.b.perOp !== "object") return null;
-    const f = raw(BATCH.b.fixed), m = raw(BATCH.b.margin), p = raw(BATCH.b.perOp[BATCH.k]);
+    if (!BATCH_COST || !BATCH_COST.b || typeof BATCH_COST.b !== "object" || !BATCH_COST.b.perOp || typeof BATCH_COST.b.perOp !== "object") return null;
+    const f = raw(BATCH_COST.b.fixed), m = raw(BATCH_COST.b.margin), p = raw(BATCH_COST.b.perOp[BATCH_COST.k]);
     return f === null || m === null || p === null ? null : f + n * p + m;
   };
   const whoPays = (n) => { const est = n > 1 ? batchMana(n) : null; return `${est !== null ? `About ${est.toFixed(1)} Mana. ` : ""}Free while today's free Mana lasts; after that your own Mana pays.`; };
@@ -57,7 +57,7 @@ function start() {
     try { dep = await fetchJson(new URL("picks-data/deployment.json", ROOT)); } catch { /* not live yet */ }
     try { gd = await fetchJson(new URL("game-data/deployment.json", ROOT)); } catch { /* defaults */ }
     const PICKS = dep && F.isAddr(dep.contract) ? dep.contract : null;
-    BATCH = PICKS && gd && gd.sponsor && gd.sponsor.batch ? { b: gd.sponsor.batch, k: `${PICKS}:8ce33c6c` } : null;
+    BATCH_COST = PICKS && gd && gd.sponsor && gd.sponsor.batch ? { b: gd.sponsor.batch, k: `${PICKS}:8ce33c6c` } : null;
     provider = new lib.Provider(RPC);
     W = window.KWallet || null;
     if (window.KStake && typeof window.KStake.mount === "function" && $("ou-stake")) window.KStake.mount($("ou-stake"), { game: GAME });
