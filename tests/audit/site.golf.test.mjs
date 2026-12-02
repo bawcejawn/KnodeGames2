@@ -94,7 +94,7 @@ test("week labels: Golf names weeks as players see them (D-063: vault week 4 is 
   assert.match(js, /window\.KWeeks\.label\(w\)/);
   assert.match(js, /G\.shareText\(card, weekLabel\(wf\.week\)\)/);
   // B13-B5: the card line itself names the week through weekLabel, and no other `Week ${…}` is built on the page
-  assert.match(js, /\$\("card-sub"\)\.textContent = `\$\{weekLabel\(wf\.week\)\}, from /);
+  assert.match(js, /\$\("card-sub"\)\.textContent = `\$\{weekLabel\(wf\.week\)\} · /);
   assert.deepEqual(js.match(/`Week \$\{[^}]*\}/g), ["`Week ${w}"], "only weekLabel's own fallback");
   const box = { window: {} }; box.globalThis = box.window;
   new Function("window", "globalThis", fs.readFileSync(`${APP}/web/weeks.js`, "utf8"))(box.window, box.window);
@@ -161,4 +161,21 @@ test("Golf's docs are current: the game file says free to play, and the runbook 
   assert.match(rb, /\*\*0 VHP staked\*\*/, "Vault: no stake may be left in game 6");
   assert.doesNotMatch(rb + doc, /game-add 6[^`\n]*--staked/, "never a --staked restart for Golf");
   assert.doesNotMatch(rb + doc, /\.env\b[^`]*=|PRIVATE|seed phrase/i, "no secrets asked for");
+});
+
+test("Golf's first screen (D-1081): one sentence, one primary button, a short scorecard line", () => {
+  const js = read("web/golf.js");
+  const at = html.indexOf('<div class="kg-next gf-next" id="next">');
+  assert.ok(at > html.indexOf('<div class="gf-intro">') && at < html.indexOf('id="card-box"'), "Your move sits under the title and your week, above the scorecard");
+  const next = html.slice(at, html.indexOf('<p class="status" id="status"'));
+  assert.equal((html.match(/class="btn btn-primary"/g) || []).length, 1, "exactly one primary button on the page");
+  assert.match(next, /<a class="btn btn-primary" id="next-btn" href="games\.html">Play a game<\/a>/);
+  assert.match(next, /<p class="kg-next-t" id="next-t">No round yet: play any game this week to start one\.<\/p>/, "one sentence, not a copy of the box");
+  assert.match(js, /function drawNext\(\)/);
+  assert.match(js, /drawCard\(\); drawNext\(\); drawTodo\(\); drawClub\(\);/);
+  assert.match(js, /`Your round: \$\{n\} of \$\{live\.length\} holes played\$\{so\} · next: \$\{name\}\.`, `Play \$\{name\}`, href/);
+  assert.match(js, /`Your round: all \$\{live\.length\} holes played\$\{so\}\.`, "See the leaderboard"/);
+  assert.match(js, /`\$\{weekLabel\(wf\.week\)\} · \$\{state\} · \$\{live\.length\} holes · par \$\{G\.PAR \* counted\}`/);
+  assert.doesNotMatch(js, /after the mulligan`|showing the leader's card|from \$\{day\(wf\.start\)\} \(UTC\)/, "the long scorecard line is gone");
+  assert.match(html, /<b>The mulligan\.<\/b>/, "the mulligan is still explained in the Rules fold");
 });
