@@ -164,8 +164,9 @@ test("blockx.html: strict CSP with the games-data and race-data branches, script
   // (R-BX-14, as the Race #86): never "once the vault is live" any more.
   assert.match(h, /<script src="board\.js"><\/script>/);
   assert.match(js, /free: \{ show: 6/);
-  assert.match(js, /2 and 1 VHP, from Week 4, the week of Mon 16 Nov/);
-  assert.match(h, /Winners claim prizes and bucket shares from the vault\./);   // UI Hub M-889 item 5: no stale start week
+  assert.match(js, /win the free-play prize \(2 and 1 VHP\)\./, "M-1008: no stale start date");
+  assert.doesNotMatch(js, /from Week 4, the week of Mon 16 Nov/);
+  assert.match(h, /Winners claim prizes and bucket shares from the vault\./);
   for (const src of [h, js]) assert.doesNotMatch(src, /(paid )?once the (Knode Games )?vault is live\./);
 });
 
@@ -333,9 +334,9 @@ test("R-BX-22 / D-129: the page offers Sunday (UTC) targets as fun rounds, label
   assert.match(js, /const offer = \(\) => G\.offerRounds\(head\.height\)\.filter\(inPlay\)\.slice\(0, MAX_OPEN\);/, "the open targets in the game's weeks are offered, Sunday's too, up to 12 at a time (owner, 14 Nov)");
   assert.match(js, /rounds = offer\(\)/);
   assert.match(js, /Fun round · not the week/);
-  assert.match(js, /Sunday is review day: results are checked and paid from Monday\./, "WEEK_CYCLE.md §2's required page line");
+  assert.match(js, /Sunday is review day: results are checked, and rewards can be collected once the week's results are final \(by Thursday\)\./, "WEEK_CYCLE.md §2's required page line");
   const html = fs.readFileSync(path.join(APP, "web/blockx.html"), "utf8");
-  assert.match(html, /Sunday is review day: results are checked and paid from Monday\./);
+  assert.match(html, /Sunday is review day: results are checked, and rewards can be collected once the week's results are final \(by Thursday\)\./);
   assert.match(html, /final from Monday 00:00 UTC/);
   assert.doesNotMatch(html, /final 12 hours after/);
   // The rule itself: Sunday UTC from Week 1 (vault week 3), the same as the Race.

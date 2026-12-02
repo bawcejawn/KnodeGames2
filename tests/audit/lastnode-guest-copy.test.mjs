@@ -49,16 +49,19 @@ test("no gambling words on the page or in its script", () => {
 test("bug A: tick() keeps \"Next cut soon\" once the hour has ended (it used to put 0:00 back every second)", () => {
   const a = js.indexOf("  function tick() {"), b = js.indexOf("\n  }\n", a) + 4;
   const H = 3600000, start = Date.UTC(2026, 10, 29, 14), els = {};
-  const $ = (id) => (els[id] ||= { textContent: "", className: "" });
-  const make = (now, hoursIn) => new Function("$", "nowT", "shownEvent", "result", "L", "RULER", "H", "timer", "render", "liveHours", `let lastStale = 0;\n${js.slice(a, b)}\nreturn tick;`)(
+  const $ = (id) => (els[id] ||= { textContent: "", className: "", classList: { on: false, toggle(c, v) { this.on = v; } } });
+  const s0 = js.indexOf("  function setClock(text) {"), s1 = js.indexOf("\n  }\n", s0) + 4;
+  const make = (now, hoursIn) => new Function("$", "nowT", "shownEvent", "result", "L", "RULER", "H", "timer", "render", "liveHours", `let lastStale = 0;\n${js.slice(s0, s1)}\n${js.slice(a, b)}\nreturn tick;`)(
     $, () => now, () => ({ ev: { start }, df: { start, field: { nodes: [] }, hours: new Array(hoursIn).fill({}) } }),
     () => ({ done: false, cuts: [] }), {}, true, H, (ms) => `T${Math.round(ms / 1000)}`, () => {}, () => ({ hours: [] }));
   els["ev-tag"] = { textContent: "Live" };
   make(start + 6 * H + 20 * 60000, 5)();   // hour 6 ended 20 minutes ago, its data not in yet
   assert.equal($("ev-clock").textContent, "Next cut soon");
+  assert.equal($("ev-clock").classList.on, true, "words get the smaller clock size");
   assert.doesNotMatch($("ev-clockbox").className, /hot/);
   make(start + 5 * H + 30 * 60000, 5)();   // mid-hour: the countdown
   assert.equal($("ev-clock").textContent, "T1800");
+  assert.equal($("ev-clock").classList.on, true, "the test timer() returns 'T…', a word");
 });
 
 test("bug B: the prize line reads the week from the real board.json shape (week is { week, start, rows })", () => {
@@ -73,4 +76,24 @@ test("bug B: the prize line reads the week from the real board.json shape (week 
   assert.match(on7.prizeLine(on7.boardWeek({ ...board, week: { ...board.week, week: 7 } })), /Guests can win too/);
   assert.equal((js.match(/prizeLine\(boardWeek\(board\)\)/g) || []).length, 2, "both calls use boardWeek");
   assert.doesNotMatch(js, /prizeLine\(board && board\.week\)/);
+});
+
+test("live check 30 Nov: names wrap at every width (720 px was 766 px wide); clock words get a smaller size", () => {
+  const css = read("web/lastnode.css");
+  const firstMedia = css.indexOf("@media");
+  const wrap = css.indexOf(".ln .hist td.who { white-space: normal; }");
+  assert.ok(wrap > 0 && (firstMedia < 0 || wrap < firstMedia || !/@media[^{]*\{[^}]*$/.test(css.slice(0, wrap))), "the wrap rule is not inside a media query");
+  assert.ok(wrap > css.lastIndexOf(".ln .hist td.who { white-space: nowrap; }"), "RL3 CHANGE 30 Nov: the wrap comes after the base nowrap rule, or the base wins (461 px at 320)");
+  assert.ok(css.indexOf(".ln .hist td.who > span.ln-whobox { display: flex; min-width: 0; }") > css.lastIndexOf("span.ln-whobox { display: inline-flex"), "flex after inline-flex");
+  assert.match(css, /\.ln-clock b\.ln-clock-word \{ font-size: clamp\(28px, 7vw, 44px\); line-height: 1\.05; \}/);
+  assert.equal((js.match(/\$\("ev-clock"\)\.textContent = /g) || []).length, 0, "every clock write goes through setClock");
+  assert.ok((js.match(/setClock\(/g) || []).length >= 6, "setClock is defined and used");
+  assert.match(js, /b\.classList\.toggle\("ln-clock-word", !\/\^\[0-9\]\/\.test\(String\(text\)\)\)/);
+});
+
+test("DoD-4 (RL3, 30 Nov): no × sign in the lane words, the title red passes 4.5:1, the free-play note is not dated", () => {
+  assert.doesNotMatch(js, /`×\$\{fmt\(nd\.h, 2\)\} a block`|`×\$\{fmt\(info\.h, 2\)\}`/);
+  assert.match(js, /`\$\{fmt\(nd\.h, 2\)\} steps a block`/);
+  assert.match(read("web/lastnode.css"), /--ln-accent: #CF2C44;/);
+  assert.doesNotMatch(html, /pays no VHP prize for now/);
 });

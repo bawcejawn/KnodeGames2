@@ -9,6 +9,7 @@ import path from "node:path";
 import { R, PY, addr, toJson, fieldFpct, expectedOf, creditedOf, countsFor } from "./vhp-ruler.fixture.mjs";
 
 const M = 1000000n, dir = fs.mkdtempSync(path.join(os.tmpdir(), "vhp-b9-"));
+process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));   // leave no temp folder behind (some are ~2 GB)
 const py = (code, data) => { const f = path.join(dir, `in${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, toJson(data)); return PY(`j = json.load(open(${JSON.stringify(f)}))\n${code}`); };
 
 // the same 15-day fixed-rotation chain as vhp-ruler.v21.test.mjs, plus optional VHP changes (mints / burns)

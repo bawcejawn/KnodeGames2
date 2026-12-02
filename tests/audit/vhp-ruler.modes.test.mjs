@@ -16,6 +16,7 @@ import { R, PY, rng, toJson, APP, expectedOf, creditedOf } from "./vhp-ruler.fix
 import { chain, game, win } from "./vhp-ruler.repolens-b10-chain.mjs";
 
 const M = 1000000n, dir = fs.mkdtempSync(path.join(os.tmpdir(), "vhp-modes-"));
+process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));   // leave no temp folder behind (some are ~2 GB)
 const py = (code, data) => { const f = path.join(dir, `in${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, toJson(data)); return PY(`j = json.load(open(${JSON.stringify(f)}))\n${code}`); };
 const pyCard = (tl, g) => py(`L = V.Ledger(j["tl"]); g = j["g"]
 sys.stdout.write(V.card_json(V.score_card(L, V.make_card(L, g["game"], g["round"], g["window"], g["c"], g["ownRule"], g["paying"], g["pooled"], g["minK"], g["poolRule"], g.get("mode")))))`, { tl, g });

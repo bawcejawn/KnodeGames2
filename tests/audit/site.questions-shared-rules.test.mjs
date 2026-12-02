@@ -61,7 +61,7 @@ test("F-1: a posted shared-week result shows its real points and reward, never \
   assert.deepEqual(t, ["Won 3 VHP · ", "LINK"], "won, with a link to collect on the Stake page");
   assert.ok(!t.join(" ").includes("free play"));
   // A staked player below the line, a free winner, a week not final yet, a rolled-over week.
-  assert.deepEqual(historyText(sharedHistoryRow(3, { week_stake: String(UNIT), entry: { points: "4" } }, { week: { finalized: true, cutoff: 9 } }, UNIT)), ["missed the line (9 pts)"]);
+  assert.deepEqual(historyText(sharedHistoryRow(3, { week_stake: String(UNIT), entry: { points: "4" } }, { week: { finalized: true, cutoff: 9 } }, UNIT)), ["missed the cut (9 pts)"]);
   assert.deepEqual(historyText(sharedHistoryRow(3, { week_stake: "0", entry: { points: "20", prize_place: 1, reward: String(2n * UNIT), claimed: true } }, { week: { finalized: true, prize_first: String(2n * UNIT) } }, UNIT)), ["Top free player: 2 VHP · collected"]);
   assert.deepEqual(historyText(sharedHistoryRow(3, { week_stake: String(UNIT), entry: { points: "7" } }, { week: { closed: true } }, UNIT)), ["staked: results not final yet"]);
   assert.deepEqual(historyText(sharedHistoryRow(3, { week_stake: String(UNIT), entry: {} }, { week: { finalized: true, rolled_over: true } }, UNIT, { answers: [{ question_id: 1 }] })), ["no results for this week (its share rolled over)"]);

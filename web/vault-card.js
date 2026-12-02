@@ -1,5 +1,5 @@
 /* Knode Games: "The Knode pool" card (owner, 12 Nov: "VHP funds ... needs a better home"; it is called the pool).
-   One card for the whole platform, not for one game: the pool's VHP (players' stake plus the seed VHP that never plays),
+   One card for the whole platform, not for one game: the players' stake first (Vault M-896: never added to the seed), the seed shown separately,
    how the stake is split across the games, the block rewards the pool has made this week, and the time left. It reads
    stats.json (the hourly public summary, via stats.js): no chain reads, no wallet, nothing stored. `rewards.soFar`
    (VHP after the 5% fee) and `seed.vhp` are shown only once the stats file carries them. Every value is checked and
@@ -34,7 +34,9 @@
     const t = el("div", "vc-title"); t.append(el("h2", null, "The Knode pool"), el("p", null, "All staked VHP sits in one pool that makes blocks for every game."));
     head.append(img, t, el("span", "vc-week", m.week));
     const stats = el("div", "vc-stats");
-    stats.append(stat(`${vhp(m.staked + (m.seed || 0))} VHP`, "in the pool", m.seed === null ? "players' stake, all games" : "players' stake and seed"));
+    // Vault M-896 §2 (UI Hub, M-889 item 8): the players' real stake leads, in Vault's words; the seed is never added into it.
+    const lead = el("p", "vc-lead");
+    lead.append("Players' stake: ", el("b", null, `${vhp(m.staked)} VHP`), ` in ${m.games.length} ${m.games.length === 1 ? "game" : "games"}.`);
     // No placeholder: the tile appears only when the hourly update carries the figure, so nothing ever sits on "Counting…".
     if (m.rewards !== null) stats.append(stat(`${vhp(m.rewards)} VHP`, "block rewards this week so far", "after the flat 5% fee, shared by stake"));
     if (m.endsAt) stats.append(stat(left(m.endsAt - now), "left in the week", "rewards are shared when it closes"));
@@ -52,8 +54,15 @@
     });
     bar.setAttribute("aria-label", m.games.map((g) => `${g.name} ${fmt((g.vhp / total) * 100, 1)}%`).join(", "));
     split.append(bar, legend);
-    const foot = el("p", "vc-foot", "Each week's rewards, after the flat 5% fee, pay the free-game prizes (2 VHP and 1 VHP) first, then are split across the staked games by each game's share of the players' stake." + (m.seed === null ? "" : ` ${vhp(m.seed)} VHP of the pool is the seed: it helps the pool make blocks and never plays.`) + " Your VHP is never spent: you can withdraw it any time.");
-    box.replaceChildren(head, stats, m.games.length ? split : el("span"), foot);
+    const foot = el("p", "vc-foot", "Each week's rewards, after the flat 5% fee, pay the free-game prizes (2 VHP and 1 VHP) first, then are split across the staked games by each game's share of the players' stake. Your VHP is never spent: you can withdraw it any time.");
+    // The seed, shown separately (Vault M-896 §2, words exactly). The number is read from the vault (totals.seed_vhp, hourly in
+    // stats.json), never typed in; with no figure the block is left out.
+    let seedBox = null;
+    if (m.seed !== null) {
+      seedBox = el("p", "vc-seed");
+      seedBox.append("Platform seed: ", el("b", null, `${vhp(m.seed)} VHP`), ". The seed is owned by the platform and doesn't play. Its share of the block rewards pays the weekly free prizes first. The rest goes to the players who stake.");
+    }
+    box.replaceChildren(head, lead, stats, m.games.length ? split : el("span"), ...(seedBox ? [seedBox] : []), foot);
     box.hidden = false;
     return true;
   }
