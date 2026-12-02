@@ -77,3 +77,10 @@ test("RL6 #292 ab7b54f CHANGE + Vault nit + UI Hub SHOULD: 'No blocks this week'
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "vs-parse-")), "vs.mjs");
   fs.writeFileSync(tmp, js); execFileSync(process.execPath, ["--check", tmp]);   // the page script parses (audit item 1 lesson)
 });
+
+test("RL3 #292 6be42624 CHANGE: the page's connect-src allows the Ruler's producers file, so the browser can fetch it", () => {
+  const csp = html.match(/connect-src ([^;"]*)/)[1].split(/\s+/);
+  const url = js.match(/const PRODUCERS = "([^"]+)"/)[1];
+  assert.ok(csp.some((src) => src.endsWith("/") && url.startsWith(src)), `connect-src must cover ${url}`);
+  assert.ok(csp.includes("https://raw.githubusercontent.com/bawcejawn/KnodeGames2/vhp-data/p/"));
+});
