@@ -177,9 +177,17 @@
             "1Lk4D5bYDzMeh4CFXLWTpLEeJFqKmqbkEt": "61846817971640"
           },
           "seal": "6faa11ce9d13bc776e13a5515d68ba3bba3cdefd87c612fd43a051596e4ffe94"
+        },
+        {
+          "height": 41585172,
+          "readAt": "2026-12-02T23:38:36.525Z",
+          "values": {
+            "1Lk4D5bYDzMeh4CFXLWTpLEeJFqKmqbkEt": "61827557792664"
+          },
+          "seal": "c701e33d1ff4174685efa64fdd139028cc6940cf50f9c5d4a027d7934bcf1cc2"
         }
       ],
-      "vhpSeal": "46b7bf836e0ed62a0151802af37ee8898b752050ba84a53dee3ed584fe23b9d9"
+      "vhpSeal": "433e56f9960767010991904752238c287a90439c3f26a32e39fe6fe6ed90dbf7"
     },
     {
       "id": "W006-D3-00-2",
@@ -381,7 +389,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 2,
+      "chainDataHash": "0xcd731c1fb8ebfbb7ea091b83d81e851fbbc2c1c45899026a1809df36cac42427"
     },
     {
       "id": "W006-D3-00-3",
