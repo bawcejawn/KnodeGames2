@@ -433,7 +433,7 @@ function start() {
     $("now-you").textContent = you;
   }
   function updateTimes() {
-    document.querySelectorAll("#days [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${localTime(t)} · in ${dur(t - now())}`; });
+    document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${localTime(t)} · in ${dur(t - now())}`; });
   }
 
   // ── the pick pop-up: wallet → sent → confirmed on the chain ──

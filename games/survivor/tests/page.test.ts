@@ -171,4 +171,5 @@ test("D-1081 clarity: one plain sentence, a top box with one button, later days 
   assert.ok(/<details class="fold sv-ahead" id="ahead" hidden>/.test(html), "later days fold");
   assert.ok(/function renderNow\(\)/.test(js) && /list\.replaceChildren\(rows\[0\]\)/.test(js), "the next day stays open, the rest fold");
   assert.ok(!/out-zone\?/.test(js), "no jargon in the picker");
+  assert.ok(js.includes('document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]")'), "lock countdowns tick in the folded days too (RL7)");
 });
