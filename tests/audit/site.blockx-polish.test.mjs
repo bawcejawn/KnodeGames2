@@ -7,7 +7,7 @@ import path from "node:path";
 const APP = path.resolve(process.env.APP || ".");
 const html = fs.readFileSync(path.join(APP, "web/blockx.html"), "utf8"), js = fs.readFileSync(path.join(APP, "web/blockx.js"), "utf8");
 const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
-const top = main.slice(0, main.indexOf('<details class="bx-how bx-more" id="pick-box">'));
+const top = main.slice(0, main.indexOf('<details class="bx-how bx-more kg-more" id="pick-box">'));
 
 test("the top: the round (stage), your pick, and exactly one button", () => {
   assert.ok(top.includes('id="stage"') && top.includes('id="your-pick"') && top.includes('id="cta"'));

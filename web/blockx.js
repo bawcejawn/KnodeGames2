@@ -704,7 +704,7 @@
     let boardErr = null;
     try { const b = await fetchJson(NET.data + "board.json"); if (b && b.v === 1) board = withPoints(b); } catch (e) { boardErr = e; /* none yet, or unreadable */ }
     renderResults(); renderBoard();
-    if (window.KDataNote) window.KDataNote.set($("board-box"), !window.KDataNote.failed(boardErr), loadResults);   // UI Hub: "Couldn't load" line
+    if (window.KDataNote) window.KDataNote.set($("stage"), !window.KDataNote.failed(boardErr), loadResults);   // UI Hub: "Couldn't load" line; D-1081 (RL6): on the round card, the one thing a player always sees
     loadRuler().catch(() => {});
   }
   // ── the VHP ruler (owner, 11 Nov 2026): X<week>-<d>.json, one entry per target ──
