@@ -181,6 +181,9 @@
     gameList = ordered(games);
     // live games first in the fixed order, then preview (Combo) and soon at the end of the same list
     const shown = [...gameList.filter((g) => g.status === "live"), ...gameList.filter((g) => g.status === "preview"), ...gameList.filter((g) => g.status === "soon")];
+    // RL6 + owner 2 Dec: Tonight's card is the daily way in, so it is the first card, above Producer Race.
+    const daily = shown.findIndex((g) => g.id === "daily-card");
+    if (daily > 0) shown.unshift(...shown.splice(daily, 1));
     $("g-live").replaceChildren(...shown.map(card));
     drawButtons();
     stakedTags(gameList);
