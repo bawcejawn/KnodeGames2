@@ -255,7 +255,7 @@
 
 /* One countdown for every game (owner bot review bug 2; web/countdown.js). Site variables only. */
 .kg-countdown { display: inline-block; font-size: .9rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-.kg-countdown.soon { color: var(--sun); }
+.kg-countdown.soon { color: var(--sun-ink, var(--sun)); }   /* RL3 on PR 324: 5.9:1 light, 9.1:1 dark */
 .kg-countdown.done { color: var(--muted); font-weight: 400; }
 
 /* ── Pick status (D-742; owner on the card mock, Tue 24 Nov: no counts, no glow). Hub's data sets data-pick on each All

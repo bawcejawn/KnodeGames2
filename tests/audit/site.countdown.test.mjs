@@ -56,4 +56,9 @@ test("no lock time: the countdown hides instead of guessing; safe by constructio
   assert.doesNotMatch(JS, /innerHTML|fetch\(|KWallet|localStorage/);
   const css = fs.readFileSync("web/hub-ui.css", "utf8"), block = css.slice(css.indexOf(".kg-countdown"), css.indexOf("/* ── Pick status"));
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+  // RL3 #324: the amber "soon" text has enough contrast: a dark amber in light mode, the bright one in dark mode.
+  assert.match(block, /\.kg-countdown\.soon \{ color: var\(--sun-ink, var\(--sun\)\); \}/);
+  const site = fs.readFileSync("web/styles.css", "utf8");
+  assert.match(site, /--sun-ink: #8A5A00;/);
+  assert.equal(site.split("--sun-ink: #F2B33D;").length - 1, 2, "both dark-mode blocks");
 });
