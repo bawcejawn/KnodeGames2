@@ -74,6 +74,7 @@ tests/audit/ci-guards-ab081-ab084.test.mjs
 tests/audit/names.pool-rules-ab080.test.mjs
 tests/audit/daily-card-math.test.mjs
 tests/audit/site.daily-card.test.mjs
+tests/audit/site.daily-card-firstpaint.hub.test.mjs
 tests/audit/ci-fast-list-d1031.test.mjs
 tests/audit/site.results-last-length.test.mjs
 tests/audit/ci-web-parse.test.mjs

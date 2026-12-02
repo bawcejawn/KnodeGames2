@@ -134,8 +134,9 @@ function start() {
     card = [...n.card, ...picked.filter((p) => !n.card.some((c) => c.game === p.game))];
     rest = n.rest;
     for (const k of [...choice.keys()]) if (!card.some((r) => r.key === k)) choice.delete(k);
-    await readMeter();
     loaded = true;
+    render();   // first paint: the cards come from published files, so show them now (bot review bug 6) ...
+    await readMeter();   // ... and let the slower chain read of the Mana meter fill in the status strip afterwards
     render();
   }
 
