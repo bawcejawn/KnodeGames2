@@ -92,15 +92,15 @@ export function card({ wallet, h, k, blockId, producers, asOfBlock, sha256 }) {
 }
 
 /** S-4 + S-1: which of one wallet's game-20 answers count. answers: [{ round, number, height, time }] (time = the block's ms).
- *  Returns one row per answer: { round, k, h, counts, why }. Void answers are not errors: they just don't score. */
+ *  Returns one row per answer: { i (its index in `answers`), round, k, h, counts, why }. Void answers are not errors: they just don't score. */
 export function judgeAnswers(answers) {
   const byHour = new Map(), out = [];
-  for (const a of answers || []) {
+  (answers || []).forEach((a, i) => {
     const c = cardOfRound(Number(a && a.round));
-    if (!c) { out.push({ round: a && a.round, counts: false, why: "not a card round" }); continue; }
+    if (!c) { out.push({ i, round: a && a.round, counts: false, why: "not a card round" }); return; }
     if (!byHour.has(c.h)) byHour.set(c.h, []);
-    byHour.get(c.h).push({ ...a, ...c });
-  }
+    byHour.get(c.h).push({ ...a, ...c, i });
+  });
   for (const list of byHour.values()) {
     list.sort((x, y) => x.k - y.k || x.height - y.height);
     const seen = new Map();   // k -> height of the first answer for that card
@@ -113,7 +113,7 @@ export function judgeAnswers(answers) {
         for (let j = 1; j < a.k; j++) if (!seen.has(j) || seen.get(j) > a.height) { why = `card ${j} wasn't answered first`; break; }
       }
       if (!seen.has(a.k)) seen.set(a.k, a.height);
-      out.push({ round: a.round, h: a.h, k: a.k, counts: why === null, why: why || "counts" });
+      out.push({ i: a.i, round: a.round, h: a.h, k: a.k, counts: why === null, why: why || "counts" });
     }
   }
   return out;
