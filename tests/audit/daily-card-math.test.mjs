@@ -183,3 +183,16 @@ test("send errors in plain words: never the raw error text (Repo Lens 4, L-2)", 
   assert.equal(D.plainError("round is locked"), "That round has locked. Nothing was sent.");
   for (const x of ["a", "insufficient rc", "nonce", "Failed to fetch", raw]) assert.equal(D.hasBannedWords(D.plainError(x, "40")), false);
 });
+
+test("D-1095: each card says how long its game is open (start, length in blocks and hours, lock, result)", () => {
+  const fmt = (t) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET";
+  const start = Date.UTC(2026, 11, 2, 5, 30), end = start + 12 * 3600000;   // 12:30 AM ET to 12:30 PM ET
+  const now = start - 5 * 60000 - 66 * 60000 + 20000;                        // 1 h 05 min 40 s before the lock: rounds up to 1 h 06
+  assert.equal(D.openForLine({ start, end, blocks: 14400, locksAt: start - 5 * 60000, now }, fmt),
+    "Runs 12:30 AM ET to 12:30 PM ET (14,400 blocks, about 12 hours) · picks lock 12:25 AM ET (in 1 h 06 min) · result soon after 12:30 PM ET.");
+  assert.match(D.openForLine({ start, end, blocks: 14400, locksAt: start - 300000, now: start - 290000 }, fmt), /picks are locked/);
+  assert.equal(D.lockWords(25 * 60000), "25 min");
+  assert.equal(D.lockWords(30000), "1 min");
+  assert.equal(D.lockWords(0), "under a minute");
+  assert.equal(D.hasBannedWords(D.openForLine({ start, end, blocks: 14400, locksAt: start - 300000, now }, fmt)), false);
+});

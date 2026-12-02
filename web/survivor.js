@@ -353,7 +353,7 @@ function start() {
       : !s ? "" : mine ? (mine.outN === null ? `Season ${s.season}: you're in, ${hearts(mine.lives)} (${mine.lives} ${mine.lives === 1 ? "life" : "lives"} left).` : `Season ${s.season}: you went out on day ${mine.outN}. Season ${s.season + 1} starts ${dayName(S.weekStart(s.startWeek + S.SEASON_WEEKS))}.`)
       : `Season ${s.season}. Join season ${s.season + 1} by picking for its day 1, ${dayName(S.weekStart(s.startWeek + S.SEASON_WEEKS))}.`;
     const max = usage ? Number(usage.max_picks_per_day) || PICKS_PER_DAY : PICKS_PER_DAY, used = usage ? Number(usage.picks_today) || 0 : 0;
-    $("picks-left").textContent = usage ? `${Math.max(0, max - used)} of ${max} picks left today` : "";
+    $("picks-left").textContent = usage && max - used <= 5 ? `${Math.max(0, max - used)} of ${max} picks left today` : "";
     const dbl = doubles();
     $("picks-who").textContent = !picksContract || gameChanged ? "" : who ? `Picking as ${nameOf(who)}${W.kind === "guest" ? " (guest)" : ""}.${mineOk ? "" : " Couldn't read your picks from the chain yet, so picking is paused; it tries again every minute."}${dbl.length ? ` Warning: you picked ${dbl.map(nameOf).join(", ")} for more than one day this season; each producer counts once, so change all but one of those picks or they cost a life.` : ""}` : "Connect a wallet to pick (Kondor, KOIN Vault or a guest wallet).";
     const rows = [];
@@ -371,7 +371,7 @@ function start() {
       else if (!who) cell = el("div", { class: "bx-now", text: mineP ? `Your pick: ${nameOf(mineP)}` : "–" });
       else {
         const sel = el("select", { "aria-label": `Producer for ${dayName(d)}` },
-          el("option", { value: "", text: !producers.length ? "Reading the producers…" : mineP ? "Change to…" : "Who stays out of the out-zone?" }),
+          el("option", { value: "", text: !producers.length ? "Reading the producers…" : mineP ? "Change to…" : "Choose a producer" }),
           ...producers.map((p) => {
             const why = p.a !== mineP ? blocked.get(p.a) : null;
             const o = el("option", { value: p.a, text: `${nameOf(p.a)} · ${fmt(p.blocks)} blocks in the last day${why ? ` · ${why}` : ""}` });
@@ -392,16 +392,48 @@ function start() {
         else if (unseen.has(d)) notes.push(el("div", { class: "bx-now warn", text: "Your last pick for this day was sent but never showed on the chain: it didn't count. Pick again." }));
         else if (sd.n > 1 && d === days[0]) notes.push(el("div", { class: "bx-now warn", text: "No pick yet: a day without a pick costs a life." }));
         if (W && W.kind === "guest" && !mineP) notes.push(el("div", { class: "bx-now", text: "Guest picks use the shared free Mana pool, which can run out late in the day: pick early." }));
-        notes.push(el("div", { class: "bx-now", text: "A producer with too few blocks on the day isn't in its field (the ruler's minimum), and a pick on it costs a life: pick one that signs steadily." }));
+        if (d === days[0]) notes.push(el("div", { class: "bx-now", text: "Tip: pick a producer that signs blocks steadily. One with too few blocks that day costs a life." }));
         cell = el("div", { class: "bx-pick" }, sel, ...(btn ? [btn] : []), ...notes);
       }
       rows.push(el("div", { class: `bx-row${mineP ? " mine" : ""}` }, when, cell));
     }
     if (!rows.length) rows.push(el("div", { class: "bx-now", text: t < first ? `No play day is open yet. The first opens ${localTime(first - S.AHEAD_MS)}.` : "No play day is open right now (Sundays rest, and a new season opens 7 days ahead)." }));
-    list.replaceChildren(...rows);
+    // D-1081: the next day stays open; the days after it fold under "Pick ahead".
+    list.replaceChildren(rows[0]);
+    const ahead = rows.slice(1);
+    $("days-ahead").replaceChildren(...ahead);
+    $("ahead").hidden = !ahead.length;
+    $("ahead-sum").textContent = `Pick ahead: ${ahead.length} more day${ahead.length === 1 ? "" : "s"}`;
+    renderNow();
+  }
+
+  /** D-1081: the top box in plain words: where the season is, what you do next, and one button. */
+  function renderNow() {
+    const t = now(), who = me(), days = openDays(), s = seasonNow(), mine = myRow();
+    const first = S.weekStart(S.FIRST_WEEK), d0 = days[0];
+    const ps = view && view.players ? view.players : [];
+    const alive = ps.filter((x) => x.outN === null).length;
+    $("now-season").textContent = t < first ? `Season 1 starts ${dayName(first)}. It's practice: free, nothing is paid.`
+      : !s ? "Between seasons."
+      : ps.length ? `Season ${s.season}: ${alive} of ${ps.length} player${ps.length === 1 ? "" : "s"} still in.`
+      : `Season ${s.season} is on.`;
+    const btn = $("now-btn");
+    const show = (text, onclick) => { btn.textContent = text; btn.onclick = onclick; btn.hidden = false; };
+    btn.hidden = true;
+    const focusDay = () => { const sel = $("days").querySelector("select"); const row = $("days").firstElementChild; if (row) row.scrollIntoView({ block: "center" }); if (sel && !sel.disabled) sel.focus(); };
+    const pickD0 = d0 ? myPicks.get(d0) : null, mineP0 = pickD0 && pickD0.producers && pickD0.producers[0];
+    let you;
+    if (!picksContract || gameChanged) you = "Picks open soon.";
+    else if (!who) { you = "Connect a wallet to play. It's free; a guest wallet works too."; show("Connect a wallet", () => W.connect()); }
+    else if (mine && mine.outN !== null) you = s ? `You're out of season ${s.season} (day ${mine.outN}). Season ${s.season + 1} starts ${dayName(S.weekStart(s.startWeek + S.SEASON_WEEKS))}: pick for its day 1 to join.` : "You're out this season.";
+    else if (!d0) you = "No pick is open right now. Sundays rest.";
+    else if (!canPickDay(d0)) you = `You're not in this season. Join the next one by picking for its day 1.`;
+    else if (mineP0) { you = `${mine ? `${hearts(mine.lives)} ` : ""}Your pick for ${dayName(d0)}: ${nameOf(mineP0)}. You can change it until ${localTime(S.lockTime(d0))}.`; if (days.length > 1) show("Pick ahead", () => { $("ahead").open = true; $("ahead").scrollIntoView({ block: "start" }); }); }
+    else { you = `${mine ? `${hearts(mine.lives)} ` : ""}Next: pick a producer for ${dayName(d0)} before ${localTime(S.lockTime(d0))}.`; show(`Pick for ${dayName(d0)}`, focusDay); }
+    $("now-you").textContent = you;
   }
   function updateTimes() {
-    document.querySelectorAll("#days [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${localTime(t)} · in ${dur(t - now())}`; });
+    document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${localTime(t)} · in ${dur(t - now())}`; });
   }
 
   // ── the pick pop-up: wallet → sent → confirmed on the chain ──
@@ -545,6 +577,7 @@ function start() {
   let board = "free";
   function setBoard(b) { board = b; $("board-free").setAttribute("aria-pressed", String(b === "free")); $("board-staked").setAttribute("aria-pressed", String(b === "staked")); renderStandings(); }
   function renderStandings() {
+    renderNow();
     if (!view || !view.players.length) { $("standings-box").hidden = true; syncCurious(); return; }
     $("standings-box").hidden = false; syncCurious();
     const who = me(), rows = placesOf(view.players, board);
