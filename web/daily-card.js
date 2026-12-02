@@ -118,8 +118,10 @@ function start() {
   }];
   /** Live games whose card row comes in PR 2: listed under "Play the rest" with a link to their own page. */
   const LINKS = [
-    ["Producer Race", "race.html"], ["Who Signs Block X", "blockx.html"], ["Last Node Standing", "lastnode.html"],
-    ["Daily Questions", "index.html#play"], ["Fantasy Producers", "fantasy.html"],
+    // the one-line words are each game's own tagline in web/games.json (Hub's), copied word for word
+    ["Producer Race", "race.html", "Pick the producer that wins each race."], ["Who Signs Block X", "blockx.html", "Pick who signs the next milestone block."],
+    ["Last Node Standing", "lastnode.html", "One node is knocked out each hour. Pick a survivor."], ["Daily Questions", "index.html#play", "Answer quick questions about block producers."],
+    ["Fantasy Producers", "fantasy.html", "Draft five producers and name a captain."],
   ];
 
   // ── state ──
@@ -199,7 +201,11 @@ function start() {
   function renderRows(now) {
     const box = $("dc-rows");
     if (!loaded) { box.replaceChildren(el("p", { text: "Loading tonight's calls…" })); return; }
-    if (!card.length) { box.replaceChildren(el("p", { text: "No call is open on the card right now. The next round opens soon; Play the rest lists the game pages." })); return; }
+    if (!card.length) {   // RL6: no dead end. The next More or Fewer round's picks open at the next 30-minute slot.
+      const next = OU.opensAt((Math.floor((now + OU.AHEAD) / OU.SLOT) + 1) * OU.SLOT);
+      box.replaceChildren(el("p", { text: D.emptyLine(hm(next)) }), el("p", {}, el("a", { class: "btn btn-primary", href: "blockx.html", text: "Play Block X" })));
+      return;
+    }
     const full = B.isFull(basket);
     box.replaceChildren(...card.map((r) => {
       const lk = r.locksAt - now, done = r.existing != null && !r.unread, mine = inBasket(r.key), want = mine ? mine.choice : null;
@@ -216,7 +222,7 @@ function start() {
         : full ? "Your picks are full. Send them to pick more." : r.window ? "" : `Locks in ${lockIn(lk)}.`;
       return el("article", { class: "dc-row" + (mine ? " on" : "") },
         el("h3", { text: r.label }), el("p", { class: "dc-sub", text: r.sub }),
-        r.window ? el("p", { class: "dc-small dc-open-for", text: D.openForLine({ ...r.window, locksAt: r.locksAt, now }, hm) }) : null, btns,
+        r.window ? el("p", { class: "dc-small dc-open-for" }, ...D.openForLines({ ...r.window, locksAt: r.locksAt, now }, hm).flatMap((t, i) => (i ? [el("br"), t] : [t]))) : null, btns,
         el("p", { class: "dc-small", "aria-live": "polite", text: note }));
     }));
   }
@@ -226,11 +232,13 @@ function start() {
     const t = D.ribbonTitle(weekLabel, rb.title);
     $("dc-ribbon-text").textContent = D.ribbonLine(rb.played) + (t ? ` Title: ${t}.` : "");
   }
+  /** UI Hub PR C: Play the rest as 2-column tiles (name + one short line), each a link to the game's own page. */
+  const tile = (href, name, sub) => el("li", {}, el("a", { class: "dc-tile", href }, el("strong", { text: name }), el("span", { class: "dc-small", text: sub })));
   function renderRest(now, left, cap) {
     $("dc-rest-meter").textContent = left === null ? `Resets ${D.resetET(now)}` : D.meterLine(String(left), String(cap), D.resetET(now));
     const items = [
-      ...rest.map((r) => el("li", {}, el("a", { href: adapters.find((a) => a.game === r.game).href, text: `${r.gameName}: game locking ${hm(r.locksAt)}` }))),
-      ...LINKS.map(([n, h]) => el("li", {}, el("a", { href: h, text: n }))),
+      ...rest.map((r) => tile(adapters.find((a) => a.game === r.game).href, r.gameName, `Game locking ${hm(r.locksAt)}`)),
+      ...LINKS.map(([n, h, sub]) => tile(h, n, sub)),
     ];
     $("dc-rest-list").replaceChildren(...items);
   }

@@ -39,7 +39,7 @@ async function firstShown() {
 
 /** Load the page with a fake wallet, fake Picks contract and fake sponsor. pickRead(round) returns the pick or throws. */
 let loads = 0;
-async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, ownRc = null } = {}) {
+async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, noFiles = false, ownRc = null } = {}) {
   let abiLeft = abiFails, timer = null;
   const chain = new Map();   // round → number: what the fake chain holds after a send (read back by the page)
   const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ""), { url: "https://knodegames.com/daily-card.html", pretendToBeVisual: true });
@@ -62,7 +62,7 @@ async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, ownRc =
     if (u.endsWith("picks-data/deployment.json")) return { ok: true, json: async () => JSON.parse(fs.readFileSync("picks-data/deployment.json", "utf8")) };
     if (u.endsWith("game-data/deployment.json")) return { ok: true, json: async () => JSON.parse(fs.readFileSync("game-data/deployment.json", "utf8")) };
     if (u.endsWith("picks.koilib.json")) { if (abiLeft > 0) { abiLeft--; return { ok: false, status: 503, json: async () => null }; } return { ok: true, json: async () => ({}) }; }
-    if (files.has(u)) return { ok: true, json: async () => files.get(u) };
+    if (!noFiles && files.has(u)) return { ok: true, json: async () => files.get(u) };
     return { ok: false, status: 404, json: async () => null };
   };
   w.koilib = { Provider, Contract, utils: koilib.utils };
@@ -89,7 +89,9 @@ test("D-1095: every open More or Fewer game is on the card (not only the next); 
   assert.equal(doc.querySelectorAll(".dc-row").length, starts.filter((s) => OU.locksAt(s) - Date.now() >= 60000).length);
   assert.match(doc.querySelector(".dc-row h3").textContent, /^More or Fewer — the game at \d{1,2}:\d{2} (AM|PM) ET$/);
   assert.match(doc.getElementById("dc-status").textContent, /^Week \d+ · \w+day · 28 of 40 free Mana left · resets 7 PM ET$/);
-  assert.match(doc.querySelector(".dc-row .dc-open-for").textContent, /^Runs \d{1,2}:\d{2} (AM|PM) ET to \d{1,2}:\d{2} (AM|PM) ET \(14,400 blocks, about 12 hours\) · picks lock \d{1,2}:\d{2} (AM|PM) ET \(in .+\) · result soon after .+ ET\.$/);
+  const of = doc.querySelector(".dc-row .dc-open-for");   // PR C: two short lines
+  assert.equal(of.querySelectorAll("br").length, 1);
+  assert.match(of.textContent, /^Locks in (\d+ h \d{2} min|\d+ min) \(\d{1,2}:\d{2} (AM|PM) ET\)\.Runs 12 hours, result about \d{1,2}:\d{2} (AM|PM) ET\.$/);
   assert.equal(doc.getElementById("dc-send").textContent, "Send my picks");
   assert.match(doc.getElementById("dc-hint").textContent, /Make at least one call to send\./);
 });
@@ -227,4 +229,29 @@ test("rule 16: before Send the bar says who pays (the sponsor for a guest; own M
   k.doc.querySelector(".dc-row .dc-choice").click();
   assert.match(k.doc.getElementById("dc-hint").textContent, /This send: about \d+\.\d Mana · your own Mana pays \(you have about 31\)/);
   assert.doesNotMatch(k.doc.getElementById("dc-hint").textContent, /sponsor pays/);
+});
+
+test("PR C: no dead end. With no open call the card says when the next one opens and offers Block X", async () => {
+  const { doc } = await load({ noFiles: true });
+  await until(() => /No call is open/.test(doc.getElementById("dc-rows").textContent));
+  const box = doc.getElementById("dc-rows");
+  assert.match(box.textContent, /^No call is open right now\. The next one opens at \d{1,2}:\d{2} (AM|PM) ET\. Play Block X meanwhile\./);
+  const a = box.querySelector("a");
+  assert.equal(a.getAttribute("href"), "blockx.html");
+  assert.equal(a.textContent, "Play Block X");
+});
+
+test("PR C: Play the rest is a list of tiles, each one link with the game's own tagline from games.json", async () => {
+  const { doc } = await load({});
+  await until(() => doc.querySelectorAll("#dc-rest-list .dc-tile").length);
+  const games = JSON.parse(fs.readFileSync("web/games.json", "utf8"));
+  const list = Array.isArray(games) ? games : games.games || Object.values(games);
+  for (const t of doc.querySelectorAll("#dc-rest-list .dc-tile")) {
+    const g = list.find((x) => x.href === t.getAttribute("href"));
+    const sub = t.querySelector("span").textContent;
+    if (/^Game locking /.test(sub)) continue;   // a later More or Fewer game: its line is the lock time
+    assert.ok(g, t.getAttribute("href"));
+    assert.equal(sub, g.short);
+  }
+  assert.ok(doc.querySelectorAll("#dc-rest-list .dc-tile").length >= 5);
 });

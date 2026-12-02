@@ -228,15 +228,17 @@ export function plainError(msg, capWhole = null, at = "7 PM ET") {
   return "Something went wrong on the way. Check My activity before you try again.";
 }
 
-/** D-1095 (owner): every card says how long its game is open, in plain words: when it starts, how long it runs (blocks and
- *  hours), when picks lock and when the result comes. fmt(ms) gives a clock time ("12:30 AM ET"). Pure; times in ms. */
-export function openForLine({ start, end, blocks, locksAt, now }, fmt) {
+/** D-1095 (owner) + UI Hub's PR C note: every card says how long its game is open, in two short lines.
+ *  Line 1: "Locks in 1 h 06 min (12:25 AM ET)." (or "Locked.").  Line 2: "Runs 12 hours, result about 12:30 PM ET."
+ *  fmt(ms) gives a clock time ("12:30 AM ET"). Pure; times in ms. Returns [line1, line2]. */
+export function openForLines({ start, end, locksAt, now }, fmt) {
   const hrs = Math.round((end - start) / 3600000);
-  const span = hrs >= 1 ? `about ${hrs} ${hrs === 1 ? "hour" : "hours"}` : `about ${Math.max(1, Math.round((end - start) / 60000))} min`;
-  const run = Number.isFinite(blocks) && blocks > 0 ? `${blocks.toLocaleString("en-US")} blocks, ${span}` : span;
-  const lock = locksAt - now >= LOCK_HIDE_MS ? `picks lock ${fmt(locksAt)} (in ${lockWords(locksAt - now)})` : "picks are locked";
-  return `Runs ${fmt(start)} to ${fmt(end)} (${run}) · ${lock} · result soon after ${fmt(end)}.`;
+  const span = hrs >= 1 ? `${hrs} ${hrs === 1 ? "hour" : "hours"}` : `${Math.max(1, Math.round((end - start) / 60000))} min`;
+  const lock = locksAt - now >= LOCK_HIDE_MS ? `Locks in ${lockWords(locksAt - now)} (${fmt(locksAt)}).` : "Locked.";
+  return [lock, `Runs ${span}, result about ${fmt(end)}.`];
 }
+/** RL6's empty-state line (no dead end): said when no call is open on the card. at: a clock time ("7:00 PM ET"). */
+export const emptyLine = (at) => `No call is open right now. The next one opens at ${at}. Play Block X meanwhile.`;
 /** "1 h 06 min" / "25 min" / "under a minute" (rounded up to the minute). */
 export function lockWords(ms) {
   const m = Math.ceil(Math.max(0, ms) / 60000);     // rounded up, like the page's other countdowns
