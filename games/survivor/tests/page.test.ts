@@ -216,4 +216,6 @@ test("RL6 #296: times players read are in ET, never UTC, in the basket and its m
   assert.ok(basket.length > 1000);
   assert.ok(!/\bUTC\b/.test(basket.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "")), "no UTC in player text");
   assert.ok(/timeZone: "America\/New_York"/.test(js) && /etTime\(nextReset\(\)\)/.test(basket) && /etTime\(S\.lockTime\(/.test(basket));
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8");
+  assert.ok(html.includes("A day locks at 6:55 PM ET the evening before (7:55 PM ET in summer)") && !html.includes("locks at 23:55 UTC"), "the rules say the lock in ET (UI Hub)");
 });
