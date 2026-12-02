@@ -130,6 +130,16 @@
     .pr details.fold { margin-top: 18px; }
     .pr details.fold > summary { cursor: pointer; font-family: var(--display); font-weight: 700; font-size: 18px; padding: 10px 0; color: var(--ink); }
     .pr details.fold > section { margin-top: 10px; }
+    /* D-1081 clarity: the "now" box at the top of Your picks: where the season is, what you do next, one button. */
+    #status:empty { display: none; }
+    .sv-now { border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; }
+    .sv-now p { margin: 0 0 6px; }
+    .sv-now-season { font-weight: 700; }
+    .sv-now-you { font-size: 16px; }
+    .sv-now-btn { display: block; width: 100%; max-width: 360px; margin: 10px 0 8px; min-height: 44px; font-weight: 700; }
+    .sv-now-next { margin: 0; }
+    .sv-ahead { margin-top: 10px; }
+    .sv-ahead > .bx-list { margin-top: 8px; }
   </style>
   <link rel="stylesheet" href="page-box.css">
   <link rel="stylesheet" href="hub-ui.css">
@@ -188,16 +198,23 @@
     <main class="pr">
     <aside class="page-box" data-game="survivor"><p>Pick one producer a day, and you have two lives. Free to play.</p></aside>
     <h1>Survivor</h1>
-    <p class="lede">One producer a day. Two lives. Outlast everyone.</p>
+    <p class="lede">Pick one block producer each day. If yours is one of the day's unluckiest, you lose a life. Lose both lives and you're out: the last players standing win.</p>
     <p class="sv-links"><a href="#rules" id="rules-link">Rules</a> · <a href="index.html#results/survivor">Results</a> · <a href="index.html#leaderboard/survivor">Leaderboard</a> · <a href="ruler.html">Ruler</a></p>
 
     <section class="card" id="pick-box">
       <p class="status" id="status" role="status">Reading the chain…</p>
+      <div class="sv-now" id="now-box">
+        <p class="sv-now-season" id="now-season"></p>
+        <p class="sv-now-you" id="now-you"></p>
+        <button class="btn btn-primary sv-now-btn" type="button" id="now-btn" hidden></button>
+        <p class="note sv-now-next">Every play day (Monday to Saturday), the day's unluckiest producers cost their pickers a life. Results show the morning after.</p>
+      </div>
       <div class="head"><h2>Your picks</h2><span class="note" id="picks-left" style="margin:0"></span></div>
       <p class="season-line" id="season-line"></p>
       <p class="note" id="picks-soon" style="margin-top:0">Picks open when Survivor is live on the Knode Games Picks contract.</p>
       <p class="note" style="margin-top:0" id="picks-who"></p>
       <div class="bx-list" id="days"></div>
+      <details class="fold sv-ahead" id="ahead" hidden><summary id="ahead-sum">Pick ahead</summary><div class="bx-list" id="days-ahead"></div></details>
       <p class="note" id="me-line"></p>
     </section>
 
