@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Only these sources may run scripts, load data or be framed. 'unsafe-eval' is needed by koilib (its protobuf
+       encoder builds functions at run time); CDN scripts are pinned by their integrity hash. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinosblocks.com https://api.koinos.io https://koinvault.app https://us.i.posthog.com https://data.knodegames.com/ https://live.knodegames.com/live.json; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page not found · Knode Games</title>
+  <!-- GitHub Pages serves this page for any missing address, at any depth: every relative link and file resolves from the site root. -->
+  <base href="/">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="This page doesn't exist. Play free on Knode Games or see every game.">
+  <link rel="icon" href="media/icon.svg?v=2" type="image/svg+xml">
+  <link rel="icon" href="favicon.ico?v=2" sizes="48x48">
+  <link rel="icon" href="media/icon-192.png?v=2" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="media/icon-180.png?v=2">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#14161F">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="start.css">
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="page-box.css">
+  <style>
+    .nf-box { max-width: 520px; margin: 24px auto 40px; padding: 28px 20px; text-align: center; background: var(--surface, #fff); border: 1px solid var(--line, #E2E4EA); border-radius: 18px; }
+    .nf-code { margin: 0; font-size: 3.2rem; font-weight: 900; letter-spacing: .04em; color: var(--violet, #6B3DFF); }
+    .nf-box h1 { margin: 6px 0 8px; font-size: 1.6rem; }
+    .nf-box p { margin: 6px 0; line-height: 1.45; }
+    .nf-go { display: inline-block; margin: 16px 0 6px; min-height: 48px; padding: 12px 22px; font-size: 1.05rem; }
+    .nf-more { font-size: .95rem; }
+  </style>
+  <link rel="stylesheet" href="hub-ui.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="./" aria-label="Knode Games home">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">Knode Games</span>
+      </a>
+      <nav class="tabs" aria-label="Sections">
+        <details class="dd">
+          <summary>Games</summary>
+          <div class="dd-menu">
+            <a href="games.html">All games</a>
+            <a href="index.html#play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span>Daily Questions</a>
+            <a href="race.html"><span class="mi gi acc-blue" aria-hidden="true">🏇</span>Producer Race</a>
+            <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span>Who Signs Block X</a>
+            <a href="bracket.html"><span class="mi gi acc-sun" aria-hidden="true">🏆</span>Producer Bracket</a>
+            <a href="golf.html"><span class="mi gi acc-hot" aria-hidden="true">⛳</span>Block Golf</a>
+            <a href="fantasy.html"><span class="mi gi acc-blue" aria-hidden="true">📋</span>Fantasy Producers</a>
+            <a href="lastnode.html"><span class="mi gi acc-violet" aria-hidden="true">🏁</span>Last Node Standing</a>
+            <a href="survivor.html"><span class="mi gi acc-blue" aria-hidden="true">🛡️</span>Survivor</a>
+            <a href="vs.html"><span class="mi gi acc-mint" aria-hidden="true">🆚</span>Knode Games VS</a>
+            <a href="overunder.html"><span class="mi gi acc-sun" aria-hidden="true">↕️</span>More or Fewer</a>
+            <a href="combo.html"><span class="mi gi acc-hot" aria-hidden="true">🎟️</span>Combo Card</a>
+          </div>
+        </details>
+        <a href="index.html#leaderboard">Leaderboards</a>
+        <a href="stake.html">Stake</a>
+        <details class="dd">
+          <summary>More</summary>
+          <div class="dd-menu">
+            <a href="index.html#results">Results</a>
+            <a href="index.html#how">Rules</a>
+            <a href="ruler.html">Ruler</a>
+            <a href="start.html">New to Koinos?</a>
+            <a href="ecosystem.html">Ecosystem</a>
+            <a href="get.html">Get VHP</a>
+            <a href="names.html">Get an @name</a>
+            <a href="swap.html">Swap VHP → KOIN</a>
+            <a href="burn.html">Burn KOIN</a>
+            <a href="mana.html">Mana levels</a>
+            <a href="node.html">Producer lookup</a>
+            <a href="run-node.html">Run a node</a>
+            <a href="pulse.html">Network pulse</a>
+          </div>
+        </details>
+      </nav>
+      <a class="btn btn-play-free" href="race.html#pick-zone">Play free</a>
+      <a class="btn btn-wallet" href="./#play">Play Knode Games</a>
+    </div>
+  </header>
+
+  <main id="main" class="wrap start nf">
+    <aside class="page-box" data-game="site"><p>This page doesn't exist. The link may be old, or the address has a typo.</p></aside>
+    <section class="nf-box" aria-labelledby="nf-h">
+      <p class="nf-code" aria-hidden="true">404</p>
+      <h1 id="nf-h">Page not found</h1>
+      <p>Nothing is lost. Pick up where you left off:</p>
+      <a class="btn btn-primary nf-go" href="./">Go to Knode Games</a>
+      <p class="nf-more"><a href="games.html">See every game</a> · <a href="learn.html">How it works</a></p>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Main">
+    <a href="games.html"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect></svg>Games</a>
+    <a href="stake.html"><svg aria-hidden="true" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.5"></ellipse><path d="M5 6v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6"></path><path d="M5 10v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4"></path><path d="M5 14v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4"></path></svg>Stake</a>
+    <a href="index.html#leaderboard"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 20V10M12 20V4M18 20v-7"></path></svg>Leaders</a>
+    <button type="button" class="tb-more" aria-expanded="false" aria-controls="more-sheet"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="19" cy="12" r="1.6"></circle></svg>More</button>
+  </nav>
+  <div class="more-sheet" id="more-sheet" hidden>
+    <nav class="more-panel" aria-label="More pages">
+      <p class="ms-h">Play</p>
+      <a href="index.html#play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span><span>Daily Questions</span></a>
+      <a href="race.html"><span class="mi gi acc-blue" aria-hidden="true">🏇</span><span>Producer Race</span></a>
+      <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span><span>Who Signs Block X</span></a>
+      <a href="bracket.html"><span class="mi gi acc-sun" aria-hidden="true">🏆</span><span>Producer Bracket</span></a>
+      <a href="golf.html"><span class="mi gi acc-hot" aria-hidden="true">⛳</span><span>Block Golf</span></a>
+      <a href="fantasy.html"><span class="mi gi acc-blue" aria-hidden="true">📋</span><span>Fantasy Producers</span></a>
+      <a href="lastnode.html"><span class="mi gi acc-violet" aria-hidden="true">🏁</span><span>Last Node Standing</span></a>
+      <a href="survivor.html"><span class="mi gi acc-blue" aria-hidden="true">🛡️</span><span>Survivor</span></a>
+      <a href="vs.html"><span class="mi gi acc-mint" aria-hidden="true">🆚</span><span>Knode Games VS</span></a>
+      <a href="overunder.html"><span class="mi gi acc-sun" aria-hidden="true">↕️</span><span>More or Fewer</span></a>
+      <a href="combo.html"><span class="mi gi acc-hot" aria-hidden="true">🎟️</span><span>Combo Card</span></a>
+      <a href="index.html#results"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"></path><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"></path></svg><span>Results</span></a>
+      <a href="index.html#how"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"></path><path d="M9 9h6M9 13h6"></path></svg><span>Rules</span></a>
+      <p class="ms-h">Tools</p>
+      <a href="get.html"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 8v8M8 12h8"></path></svg><span>Get VHP</span></a>
+      <a href="names.html"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"></circle><path d="M15.5 12v1.5a2.5 2.5 0 0 0 5 0V12a8.5 8.5 0 1 0-3.3 6.7"></path></svg><span>Get an @name</span></a>
+      <a href="swap.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4L3 8l4 4"></path><path d="M3 8h14"></path><path d="M17 20l4-4-4-4"></path><path d="M21 16H7"></path></svg><span>Swap VHP → KOIN</span></a>
+      <a href="burn.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21c-4 0-6.5-2.6-6.5-6 0-3.5 3-5.5 3.5-9 2 1.5 3 3 3 5 1-1 1.5-2 1.5-3.5 2.5 2 4.5 4.6 4.5 7.5 0 3.4-2.5 6-6 6z"></path></svg><span>Burn KOIN</span></a>
+      <a href="mana.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"></path></svg><span>Mana levels</span></a>
+      <a href="node.html"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4.5 4.5"></path></svg><span>Producer lookup</span></a>
+      <a href="run-node.html"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6.5" rx="1.5"></rect><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"></rect><path d="M8 7.25h.01M8 16.75h.01"></path></svg><span>Run a node</span></a>
+      <a href="pulse.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"></path></svg><span>Network pulse</span></a>
+      <p class="ms-h">Learn</p>
+      <a href="start.html"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.3-2.5 3.8"></path><path d="M12 17.2v.1"></path></svg><span>New to Koinos?</span></a>
+      <a href="ecosystem.html"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><circle cx="5" cy="6" r="2"></circle><circle cx="19" cy="6" r="2"></circle><circle cx="5" cy="18" r="2"></circle><circle cx="19" cy="18" r="2"></circle><path d="M9.8 10.4L6.5 7.4M14.2 10.4l3.3-3M9.8 13.6l-3.3 3M14.2 13.6l3.3 3"></path></svg><span>Ecosystem</span></a>
+      <a href="index.html#welcome"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.3-2.5 3.8"></path><path d="M12 17.2v.1"></path></svg><span>New here? Quick tour</span></a>
+      <a href="ruler.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 15.5l12.5-12.5 5.5 5.5L8.5 21z"></path><path d="M7.5 11l2.5 2.5M10.5 8l2 2M13.5 5l2.5 2.5"></path></svg><span>Ruler</span></a>
+      <p class="ms-h">About</p>
+      <a href="install.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v11"></path><path d="M7.5 10.5L12 15l4.5-4.5"></path><path d="M5 20h14"></path></svg><span>Install app</span></a>
+      <a href="trust.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"></path></svg><span>Trust</span></a>
+      <a href="fairness.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"></path></svg><span>Fairness</span></a>
+      <a href="terms.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"></path><path d="M10 12h5M10 16h5"></path></svg><span>Terms &amp; risks</span></a>
+    </nav>
+  </div>
+
+  <footer class="foot">
+    <div class="wrap">
+      <p class="foot-node"><b>Run your own node:</b> <a href="https://www.koinosai.com/" target="_blank" rel="noopener">Koinos AI, your own AI and node</a> · <a href="run-node.html">Step by step with PowerShell and Docker</a></p>
+      <div class="foot-row">
+        <span>Knode Games runs fully on Koinos. Source-available.</span>
+        <span class="foot-links"><a href="index.html#welcome">New here? Quick tour</a> · <a href="trust.html">Trust</a> · <a href="fairness.html">Fairness</a> · <a href="terms.html">Terms &amp; risks</a> · <a href="install.html">Install app</a> · <a href="https://x.com/KnodeGames" target="_blank" rel="noopener">Knode Games on X</a> · <a href="https://github.com/bawcejawn/KnodeGames2" target="_blank" rel="noopener">Source code</a></span>
+      </div>
+    </div>
+  </footer>
+  <script src="data-source.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js" integrity="sha384-IAL9o3r4bQJvWhvszkorFINY2ct4LBA/LvyXE9NSOPCyYB25BsFV12JITA7Gxbk6" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js" integrity="sha384-WOeNFfSdOron0s4x9jdzLtA7Ic7RSqZCXZAaeQd6HRL6WezQp0KAtIF2XSa+11TL" crossorigin="anonymous"></script>
+  <script src="guest.js"></script>
+  <script src="wallet.js"></script>
+  <script src="header-wallet.js"></script>
+  <script src="nav.js"></script>
+  <script src="send-progress.js"></script>
+  <script src="vendor/posthog-1.438.13.js"></script>
+  <script src="analytics.js"></script>
+</body>
+</html>
