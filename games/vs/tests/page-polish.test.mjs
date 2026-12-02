@@ -18,11 +18,11 @@ test("the list is an aligned grid of equal-height cards; a name never wraps lett
 test("Select all / None with a count; one primary button; vs All is a secondary (never looks disabled)", () => {
   assert.match(js, /"Select all"/); assert.match(js, /"Clear"/); assert.doesNotMatch(js, /"None"/, "RL3: \"None\" read as \"the pool node beats everyone\""); assert.match(js, /of \$\{roster\.rows\.length\} ticked/);
   assert.equal((js.match(/btn-primary/g) || []).length, 2, "Send (and the OK in the pop-up) only");
-  assert.match(js, /class: "btn btn-ghost vs-all"[^\n]*"Or: our pool node beats them all"/);
+  assert.match(js, /class: "btn btn-ghost vs-all"[^\n]*"Or: Knode Games beats them all"/);
   assert.doesNotMatch(js, /class: "btn", onclick/);
 });
 test("short words: one-line lede, one kg-banner line, How it works folded", () => {
-  assert.match(html, /<p class="vs-lede">Each day our pool node plays every producer on the list\. Tick the producers you think beat it, then send\.<\/p>/);
+  assert.match(html, /<p class="vs-lede">Each day Knode Games plays every producer on the list\. Tick the producers you think beat it, then send\.<\/p>/);
   assert.match(html, /<p class="kg-banner">Free test: practice only, no stake and no prizes\.<\/p>/);
   assert.match(html, /<details class="kg-more vs-card" id="how"><summary>How it works<\/summary>/, "How it works is a closed fold (RL6)");
   assert.doesNotMatch(html, /<details class="kg-more[^"]*" id="how" open/);
@@ -31,7 +31,7 @@ test("short words: one-line lede, one kg-banner line, How it works folded", () =
 test("card mode (D-1094): one matchup at a time, Who will win?, Back, pool node beats all the rest, the list in a fold", () => {
   assert.match(js, /`Matchup \$\{step \+ 1\} of \$\{n\}`/);
   assert.match(js, /"Who will win\?"/);
-  assert.match(js, /"Our pool node beats all the rest"/);
+  assert.match(js, /"Knode Games beats all the rest"/);
   assert.match(js, /"Each matchup's line stays hidden until picks lock\. You see names only\."/, "nothing of the line before lock (owner answer 3)");
   assert.match(js, /el\("details", \{ class: "kg-more vs-listfold" \}, el\("summary", \{ text: "Pick from the full list" \}\)/);
   assert.match(js, /`All \$\{n\} matchups called`/);
@@ -43,6 +43,17 @@ test("Send bar (D-1095 + RL3 #276 rule): 'Send my picks (N of 10)', always in vi
   assert.match(js, /`Send my picks \(\$\{Math\.min\(draft\.size, 10\)\} of 10\)`/);
   assert.match(js, /p\.fresh\.slice\(0, 10\)/, "max 10 per send");
   assert.match(css, /@media \(max-width: 760px\) \{ \.vs-send \{ position: fixed; left: 0; right: 0; bottom: calc\(66px \+ env\(safe-area-inset-bottom, 0px\)\);/);
-  assert.match(css, /main \{ padding-bottom: calc\(66px \+ 84px\); \}/);
+  assert.match(css, /main \{ padding-bottom: calc\(66px \+ 110px\); \}/);
   assert.doesNotMatch(css, /\.vs-send \{[^}]*sticky/);
+});
+
+test("RL6 #292: one name for our side (\"Knode Games\") and rule 16: who pays + the estimate under Send", () => {
+  const words = js.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  assert.doesNotMatch(words, /"[^"]*[Oo]ur pool node beats|count as a pool node win|beat our pool node/);
+  assert.match(js, /"Knode Games beats all the rest"/);
+  assert.match(js, /"Ready to send\. Matchups you haven't called count as a Knode Games win\."/);
+  assert.match(js, /`\$\{est !== null \? `About \$\{est\.toFixed\(1\)\} Mana\. ` : ""\}Free while today's free Mana lasts; after that your own Mana pays\.`/);
+  assert.match(js, /el\("small", \{ class: "vs-pays", id: "vs-pays", text: whoPays\(Math\.min\(draft\.size, 10\)\) \}\)/);
+  assert.match(js, /\[whoPays\(batch\.length\)\]/);
+  assert.doesNotMatch(js, /A first pick is free: Knode's Mana sponsor pays/);
 });

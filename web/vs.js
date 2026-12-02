@@ -31,6 +31,16 @@ function start() {
   async function fetchJson(url) { const r = await fetch(url, { cache: "no-cache" }); if (!r.ok) throw new Error(String(r.status)); return r.json(); }
 
   let W = null, picks = null, provider = null;
+  /** Rule 16 / F1: the Mana a send of n picks asks for, from the live batch numbers in game-data/deployment.json
+   *  (fixed + n × per pick + margin; 6 picks ≈ 2.9 Mana), the same sum and words as Block X (#291). null: not measured. */
+  let BATCH = null;
+  const batchMana = (n) => {
+    const raw = (v) => (typeof v === "string" && /^[0-9]{1,16}$/.test(v) ? Number(v) / 1e8 : null);
+    if (!BATCH || !BATCH.b || typeof BATCH.b !== "object" || !BATCH.b.perOp || typeof BATCH.b.perOp !== "object") return null;
+    const f = raw(BATCH.b.fixed), m = raw(BATCH.b.margin), p = raw(BATCH.b.perOp[BATCH.k]);
+    return f === null || m === null || p === null ? null : f + n * p + m;
+  };
+  const whoPays = (n) => { const est = n > 1 ? batchMana(n) : null; return `${est !== null ? `About ${est.toFixed(1)} Mana. ` : ""}Free while today's free Mana lasts; after that your own Mana pays.`; };
   const me = () => (W && W.address) || null;
   const files = { rosters: new Map(), weeks: new Map() };
   const mine = new Map();           // day → { number: string | null, ok: bool }
@@ -48,6 +58,7 @@ function start() {
     try { dep = await fetchJson(new URL("picks-data/deployment.json", ROOT)); } catch { /* not live yet */ }
     try { gd = await fetchJson(new URL("game-data/deployment.json", ROOT)); } catch { /* defaults */ }
     const PICKS = dep && isAddr(dep.contract) ? dep.contract : null;
+    BATCH = PICKS && gd && gd.sponsor && gd.sponsor.batch ? { b: gd.sponsor.batch, k: `${PICKS}:8ce33c6c` } : null;
     provider = new lib.Provider(RPC);
     W = window.KWallet || null;
     if (W && W.init && PICKS) W.init({ provider, chainId: gd && gd.chainId, payer: gd && gd.payer, sponsor: gd && gd.sponsor, onChange: () => refreshMine() });
@@ -86,7 +97,7 @@ function start() {
   }
 
   const steps = new Map(), listOpen = new Set();   // card mode: the day's next matchup; which days have the list fold open
-  const EMPTY_NOTE = "No producers on this day's list, so you can only pick the pool node against all, and nothing scores.";   // date-free (Repo Lens 5 R5-13-2)
+  const EMPTY_NOTE = "No producers on this day's list, so you can only pick Knode Games against all, and nothing scores.";   // date-free (Repo Lens 5 R5-13-2)
   function dayCard(d) {
     const roster = files.rosters.get(d);
     const box = el("div", { class: "vs-day" }, el("h3", { text: dayLabel(d) }));
@@ -94,7 +105,7 @@ function start() {
     const have = mine.get(d);
     if (have && have.number !== null) {
       const set = V.decodePick(roster, have.number);
-      box.append(el("p", { class: "vs-mine", text: set === null ? "You have a pick for this day." : set.size === 0 ? "Your pick: Knode Games vs All (the pool node beats every producer)." : `Your pick: ${set.size} producer${set.size === 1 ? "" : "s"} beat the pool node. No changes.` }));
+      box.append(el("p", { class: "vs-mine", text: set === null ? "You have a pick for this day." : set.size === 0 ? "Your pick: Knode Games beats every producer." : `Your pick: ${set.size} producer${set.size === 1 ? "" : "s"} beat Knode Games. No changes.` }));
       if (set && set.size) box.append(el("p", { class: "note", text: [...set].map(nameOf).join(", ") }));
       return box;
     }
@@ -114,19 +125,19 @@ function start() {
             el("div", { class: "vs-sides" },
               el("button", { type: "button", class: "vs-side", title: nameOf(a), "aria-pressed": String(ticked.has(a)), onclick: () => answer(a, true) }, el("span", { class: "vs-who", text: cardName(a) }), el("small", { text: "this producer" })),
               el("span", { class: "vs-v", "aria-hidden": "true", text: "vs" }),
-              el("button", { type: "button", class: "vs-side vs-pool", onclick: () => answer(a, false) }, el("span", { class: "vs-who", text: "Our pool node" }), el("small", { text: "Knode Games" }))),
+              el("button", { type: "button", class: "vs-side vs-pool", onclick: () => answer(a, false) }, el("span", { class: "vs-who", text: "Knode Games" }), el("small", { text: "our pool node" }))),
             el("p", { class: "note vs-hidden", text: "Each matchup's line stays hidden until picks lock. You see names only." })),
           el("p", { class: "vs-card-tools" },
             step > 0 ? el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { steps.set(d, step - 1); render(); } }, "Back") : "",
-            el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { draft.set(d, new Set(draft.get(d) || [])); steps.set(d, n); render(); } }, "Our pool node beats all the rest")));
+            el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { draft.set(d, new Set(draft.get(d) || [])); steps.set(d, n); render(); } }, "Knode Games beats all the rest")));
       } else {
         box.append(bar, el("div", { class: "vs-match vs-done" },
           el("p", { class: "vs-q", text: `All ${n} matchups called` }),
-          el("p", { text: ticked.size ? `You say ${ticked.size} producer${ticked.size === 1 ? "" : "s"} beat our pool node.` : "You say our pool node beats them all." }),
+          el("p", { text: ticked.size ? `You say ${ticked.size} producer${ticked.size === 1 ? "" : "s"} beat Knode Games.` : "You say Knode Games beats them all." }),
           el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { steps.set(d, 0); render(); } }, "Go through again")));
       }
     }
-    const list = el("div", { class: "vs-list", role: "group", "aria-label": "Producers that beat the pool node" });
+    const list = el("div", { class: "vs-list", role: "group", "aria-label": "Producers that beat Knode Games" });
     for (const a of roster.rows) {
       const cb = el("input", { type: "checkbox", id: `p-${d}-${a}` });
       cb.checked = ticked.has(a);
@@ -142,19 +153,19 @@ function start() {
         el("div", { class: "vs-tools" },
           el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(true) }, "Select all"),
           el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(false) }, "Clear"), count), list,
-        el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(draft.has(d) && ticked.size === 0), onclick: () => { draft.set(d, new Set()); steps.set(d, roster.rows.length); render(); } }, "Or: our pool node beats them all"));
+        el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(draft.has(d) && ticked.size === 0), onclick: () => { draft.set(d, new Set()); steps.set(d, roster.rows.length); render(); } }, "Or: Knode Games beats them all"));
       if (listOpen.has(d)) fold.open = true;
       fold.addEventListener("toggle", () => { if (fold.open) listOpen.add(d); else listOpen.delete(d); });
       box.append(fold);
-    } else box.append(el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(draft.has(d) && ticked.size === 0), onclick: () => { draft.set(d, new Set()); render(); } }, "Or: our pool node beats them all"));
-    if (draft.has(d)) box.append(el("p", { class: "vs-ready", text: step < n ? "Ready to send. Matchups you haven't called count as a pool node win." : "Ready to send." }));
+    } else box.append(el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(draft.has(d) && ticked.size === 0), onclick: () => { draft.set(d, new Set()); render(); } }, "Or: Knode Games beats them all"));
+    if (draft.has(d)) box.append(el("p", { class: "vs-ready", text: step < n ? "Ready to send. Matchups you haven't called count as a Knode Games win." : "Ready to send." }));
     return box;
   }
-  function sendBtn() { const b = $("send"); if (!b) return; b.disabled = me() ? draft.size === 0 : false; if (me()) b.textContent = `Send my picks (${Math.min(draft.size, 10)} of 10)`; }
+  function sendBtn() { const b = $("send"); if (!b) return; b.disabled = me() ? draft.size === 0 : false; if (me()) b.textContent = `Send my picks (${Math.min(draft.size, 10)} of 10)`; const w = $("vs-pays"); if (w) w.textContent = whoPays(Math.min(draft.size, 10)); }
   function render() {
     const days = openDays(Date.now());
     $("days").replaceChildren(...(days.length ? days.map(dayCard) : [el("p", { class: "note", text: "No day is open for picks right now." })]),
-      el("p", { class: "vs-send" }, el("button", { type: "button", class: "btn btn-primary", id: "send", onclick: send }, me() ? `Send my picks (${Math.min(draft.size, 10)} of 10)` : "Connect a wallet")));   // D-1095: always in view (pinned on a phone), max 10 per send
+      el("p", { class: "vs-send" }, el("button", { type: "button", class: "btn btn-primary", id: "send", onclick: send }, me() ? `Send my picks (${Math.min(draft.size, 10)} of 10)` : "Connect a wallet"), el("small", { class: "vs-pays", id: "vs-pays", text: whoPays(Math.min(draft.size, 10)) })));   // D-1095: always in view (pinned on a phone), max 10 per send
     sendBtn(); if (!me()) $("send").disabled = false;
     renderResults();
   }
@@ -195,7 +206,7 @@ function start() {
       const p = SP.plan(items, { maxChanges: V.MAX_CHANGES });
       if (!p.fresh.length) { pop("Nothing to send", p.same.length ? ["Those picks are already on chain."] : ["The days you chose have locked, or already have a pick (no changes in this game)."]); return; }
       const batch = p.fresh.slice(0, 10);
-      pop(W.kind === "guest" ? "Sending…" : `Confirm in ${W.label ? W.label() : "your wallet"}`, ["A first pick is free: Knode's Mana sponsor pays, unless your wallet has enough Mana of its own."]);
+      pop(W.kind === "guest" ? "Sending…" : `Confirm in ${W.label ? W.label() : "your wallet"}`, [whoPays(batch.length)]);
       await SP.send(W, { ...p, fresh: batch }, { label: "Knode Games VS picks", stillOpen: (it) => Date.now() < V.locksAt(Number(String(it.key).split(":")[1])) - 60000 });
       for (const it of batch) draft.delete(Number(String(it.key).split(":")[1]));
       pop("Picks sent", ["Your picks are in. No changes in this game."]);
