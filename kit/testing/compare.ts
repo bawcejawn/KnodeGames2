@@ -20,6 +20,7 @@ export type CompareReport = {
   agreed: { file: string; line: string }[];
   onlyLive: string[];                  // published by the old recorder, missing from the kit's output
   onlyKit: string[];                   // written by the kit, not published by the old recorder
+  notComparable: string[];             // finalOnly: files not final on both sides (a live week, or published only before the shadow began)
   same: boolean;                       // no unexplained difference and no file on one side only
 };
 
@@ -70,15 +71,32 @@ export function compareFile(liveRaw: string, kitRaw: string, name: string, hook:
 }
 
 /** Compares the live folder with the kit's folder for one game. */
-export function compareFolders(slug: string, liveDir: string, kitDir: string, hook: CompareHook = {}, agreedIn: string[] = []): CompareReport {
+/** A JSON file that says it is final (`state: "final"`). Files without a state (board.json, index.json) are not "final". */
+export function isFinal(raw: string): boolean {
+  try { const j = JSON.parse(raw); return !!j && typeof j === "object" && j.state === "final"; } catch { return false; }
+}
+
+/** Compares the live folder with the kit's folder for one game.
+ *  finalOnly (the shadow job, part 2): only files final on BOTH sides are compared. A file final on one side only, or not
+ *  final anywhere, is listed as not comparable; a file the kit finalised that live never published is still a difference. */
+export function compareFolders(slug: string, liveDir: string, kitDir: string, hook: CompareHook = {}, agreedIn: string[] = [], opts: { finalOnly?: boolean } = {}): CompareReport {
   const want = (f: string) => (hook.files ? hook.files.test(path.posix.basename(f)) || hook.files.test(f) : f.endsWith(".json"));
   const live = listFiles(liveDir).filter(want), kit = listFiles(kitDir).filter(want);
   const kitSet = new Set(kit), liveSet = new Set(live);
   const rules = agreedIn.map(asRule);
-  const rep: CompareReport = { slug, files: 0, diffs: [], agreed: [], onlyLive: live.filter((f) => !kitSet.has(f)), onlyKit: kit.filter((f) => !liveSet.has(f)), same: false };
+  const rep: CompareReport = { slug, files: 0, diffs: [], agreed: [], onlyLive: live.filter((f) => !kitSet.has(f)), onlyKit: kit.filter((f) => !liveSet.has(f)), notComparable: [], same: false };
+  if (opts.finalOnly) {
+    // Published live before the shadow began (or a live week): nothing to compare yet.
+    rep.notComparable.push(...rep.onlyLive); rep.onlyLive = [];
+    // The kit finalised a week the old recorder never published: a real difference. Anything else: not comparable.
+    const kitOnly = rep.onlyKit; rep.onlyKit = [];
+    for (const f of kitOnly) (isFinal(fs.readFileSync(path.join(kitDir, f), "utf8")) ? rep.onlyKit : rep.notComparable).push(f);
+  }
   for (const f of live.filter((x) => kitSet.has(x))) {
+    const a = fs.readFileSync(path.join(liveDir, f), "utf8"), b = fs.readFileSync(path.join(kitDir, f), "utf8");
+    if (opts.finalOnly && !(isFinal(a) && isFinal(b))) { rep.notComparable.push(f); continue; }
     rep.files++;
-    for (const line of compareFile(fs.readFileSync(path.join(liveDir, f), "utf8"), fs.readFileSync(path.join(kitDir, f), "utf8"), f, hook))
+    for (const line of compareFile(a, b, f, hook))
       (matches(line, rules) ? rep.agreed : rep.diffs).push({ file: f, line });
   }
   for (const f of rep.onlyLive) { const line = `${f}: only in live`; if (matches(line, rules)) { rep.agreed.push({ file: f, line }); } }

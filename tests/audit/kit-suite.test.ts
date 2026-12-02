@@ -10,6 +10,7 @@ import "../../kit/tests/sunday.property.test.ts";
 import "../../kit/tests/faults.test.ts";
 import "../../kit/tests/runtime.test.ts";
 import "../../kit/tests/compare.test.ts";
+import "../../kit/tests/shadow.test.ts";
 import "../../kit/tests/publish-check.test.ts";
 import "../../kit/tests/tally.diff.test.ts";
 import "../../kit/tests/render.test.ts";

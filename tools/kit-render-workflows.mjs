@@ -27,7 +27,7 @@ export function kitGames(root = ROOT) {
     const { branch } = dataFolder(m);
     const key = `${m.workflow.file}|${branch}`;
     if (!by.has(key)) by.set(key, { file: m.workflow.file, branch, games: [] });
-    by.get(key).games.push({ slug: m.slug, name: m.name, enabledVar: m.workflow.enabledVar, cfg: publishConfig(m, dep), published: m.published ?? [] });
+    by.get(key).games.push({ slug: m.slug, name: m.name, enabledVar: m.workflow.enabledVar, cfg: publishConfig(m, dep), published: m.published ?? [], ...(m.shadow === true ? { shadow: true } : {}) });
   }
   for (const v of by.values()) {
     v.games.sort((a, b) => (a.slug < b.slug ? -1 : 1));
