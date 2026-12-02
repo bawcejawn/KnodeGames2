@@ -71,3 +71,13 @@ test("the command line: exit 0 when same, 1 with differences, and a JSON report"
   assert.equal(JSON.parse(fs.readFileSync(report, "utf8")).diffs.length, 1);
   assert.equal(spawnSync(process.execPath, ["--import", "tsx", "tools/kit-compare.mjs", "g"], { encoding: "utf8" }).status, 2);
 });
+
+test("RL1 (#274) --final-only: a week final in live that the kit never finalised is a difference; the newest and pre-shadow weeks are not", () => {
+  const live = dir({ "W004.json": { state: "final" }, "W005.json": { state: "final", r: 1 }, "W006.json": { state: "final", r: 2 }, "W007.json": { state: "final", r: 3 }, "W008.json": { state: "final", r: 4 } });
+  const kit = dir({ "W005.json": { state: "final", r: 1 }, "W006.json": { state: "open", r: 2 }, "W008.json": { state: "final", r: 4 } });
+  const r = compareFolders("g", live, kit, {}, [], { finalOnly: true });
+  assert.equal(r.same, false);
+  assert.deepEqual(r.diffs.map((d) => d.line).sort(), ["W006.json: final in live, not final in the kit", "W007.json: final in live, not final in the kit"]);
+  assert.deepEqual(r.notComparable, ["W004.json"], "before the kit's first week: not comparable");
+  assert.equal(r.files, 2, "W005 and W008 compared");
+});

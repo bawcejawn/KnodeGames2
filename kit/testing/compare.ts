@@ -91,8 +91,25 @@ export function compareFolders(slug: string, liveDir: string, kitDir: string, ho
     // The kit finalised a week the old recorder never published: a real difference. Anything else: not comparable.
     const kitOnly = rep.onlyKit; rep.onlyKit = [];
     for (const f of kitOnly) (isFinal(fs.readFileSync(path.join(kitDir, f), "utf8")) ? rep.onlyKit : rep.notComparable).push(f);
+    // RL1 (#274): a week final in live that the kit should have finalised by now is a difference (a kit that stops
+    // finalising can't pass the shadow weeks). "By now" = from the kit's first week up to, not including, its newest final week.
+    const wk = (f: string) => { const m = /W(\d{3,4})/.exec(f); return m ? Number(m[1]) : null; };
+    const kitWeeks = kit.map(wk).filter((w): w is number => w !== null);
+    const kitFinal = kit.filter((f) => isFinal(fs.readFileSync(path.join(kitDir, f), "utf8"))).map(wk).filter((w): w is number => w !== null);
+    if (kitWeeks.length && kitFinal.length) {
+      const first = Math.min(...kitWeeks), newest = Math.max(...kitFinal);
+      for (const f of live) {
+        const w = wk(f);
+        if (w === null || w < first || w >= newest || !isFinal(fs.readFileSync(path.join(liveDir, f), "utf8"))) continue;
+        if (!kitSet.has(f) || !isFinal(fs.readFileSync(path.join(kitDir, f), "utf8"))) {
+          rep.notComparable = rep.notComparable.filter((x) => x !== f);
+          rep.diffs.push({ file: f, line: `${f}: final in live, not final in the kit` });
+        }
+      }
+    }
   }
   for (const f of live.filter((x) => kitSet.has(x))) {
+    if (rep.diffs.some((d) => d.file === f)) continue;
     const a = fs.readFileSync(path.join(liveDir, f), "utf8"), b = fs.readFileSync(path.join(kitDir, f), "utf8");
     if (opts.finalOnly && !(isFinal(a) && isFinal(b))) { rep.notComparable.push(f); continue; }
     rep.files++;
