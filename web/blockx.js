@@ -293,10 +293,10 @@
     if (!picksContract || !rounds.length) { list.replaceChildren(el("div", { class: "bx-empty" }, !picksContract ? "Picks open soon." : ended ? el("span", {}, `Block X is hourly from ${new Date(X.periodOf(X.MAINNET_SCHEDULE[1]).from).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}: `, el("a", { href: `#game-${X.MAINNET_HOURLY.id}`, text: "pick the hourly targets" }), ".") : "No target is open right now.")); return; }
     const cards = rounds.map((r, i) => {
       const h = G.target(r), mine = myPicks.get(r), mineP = mine && mine.producers && mine.producers[0];
-      const choice = drafts.get(r) || mineP || null;
+      const choice = drafts.get(r) || queue.get(r) || mineP || null;
       const noChanges = mine && Number(mine.changes) >= G.MAX_CHANGES;
       const chips = el("div", { class: "bx-chips", role: "radiogroup", "aria-label": `Who signs block ${fmt(h)}` },
-        ...(ps.length ? ps : []).map((p) => el("button", { type: "button", class: "bx-chip" + (p.a === mineP ? " picked" : ""), role: "radio", "aria-checked": String(p.a === choice), "data-chip": `${r}:${p.a}`, disabled: sending || noChanges ? "" : null,
+        ...(ps.length ? ps : []).map((p) => el("button", { type: "button", class: "bx-chip" + (p.a === mineP || p.a === queue.get(r) ? " picked" : ""), role: "radio", "aria-checked": String(p.a === choice), "data-chip": `${r}:${p.a}`, disabled: sending || noChanges ? "" : null,
           onclick: () => choose(r, p.a) },
           dot(p.a), el("span", { class: "bx-name", text: nameOf(p.a) }), el("span", { class: "bx-share", text: shareText(p.share) }), el("span", { class: "bx-mult", text: multText(card ? X.multiplier(card, p.a, about(h)) : p.mult) }))));
       if (!ps.length) chips.append(el("div", { class: "bx-empty", text: "Loading producers…" }));
@@ -314,24 +314,48 @@
             : edgeAt(r) ? el("em", { class: "bx-fun", title: "Due just before Sunday 00:00 UTC: if its block lands on Sunday, it counts on Today and All time, not the week", text: "May fall on Sunday: then a fun round" }) : null),
         chips, foot);
     });
-    // D-1094 card mode (owner): one block at a time. The card shows one open block; "Next block" brings the next one
-    // (the same blocks for everyone, the same picks and scoring: presentation only). "Show all" lists them as before.
+    // D-1094 card mode (owner): one block at a time (the same blocks for everyone, the same picks and scoring:
+    // presentation only). Owner 2 Dec 2:10 PM: tapping a producer saves the pick and the next open block comes up by
+    // itself (see autoNext); Back, a progress strip and "Skip" stay. "Show all" lists them as before.
     if (!showAll && cards.length > 1) {
       const at = Math.max(0, rounds.indexOf(stepRound));
-      const go = (k) => { stepRound = rounds[Math.max(0, Math.min(rounds.length - 1, k))]; renderTargets(true); const c = document.querySelector("#targets .bx-t"); if (c) c.focus({ preventScroll: true }); };
+      const go = (k) => { stepRound = rounds[Math.max(0, Math.min(rounds.length - 1, k))]; slideIn = true; renderTargets(true); const c = document.querySelector("#targets .bx-t"); if (c) c.focus({ preventScroll: true }); };
       const card1 = cards[at];
       card1.setAttribute("tabindex", "-1");
+      if (slideIn) { card1.classList.add("bx-t-in"); slideIn = false; }
+      const done = (r) => queue.has(r) || !!(myPicks.get(r) && myPicks.get(r).producers && myPicks.get(r).producers[0]);
+      const strip = el("div", { class: "bx-strip", "aria-hidden": "true" }, ...rounds.map((r, k) => el("i", { class: (done(r) ? "on" : "") + (k === at ? " now" : "") })));
       const nav = el("div", { class: "bx-step", role: "group", "aria-label": "Open blocks" },
         el("button", { type: "button", class: "btn btn-ghost", disabled: at === 0 ? "" : null, onclick: () => go(at - 1) }, "Back"),
-        el("span", { class: "bx-step-n", text: `Block ${at + 1} of ${rounds.length}` }),
-        el("button", { type: "button", class: "btn btn-ghost", disabled: at === rounds.length - 1 ? "" : null, onclick: () => go(at + 1) }, "Next block"));
+        el("span", { class: "bx-step-n", text: `Block ${at + 1} of ${rounds.length} · ${rounds.filter(done).length} picked` }),
+        el("button", { type: "button", class: "btn btn-ghost", disabled: at === rounds.length - 1 ? "" : null, onclick: () => go(at + 1) }, "Skip"));
       const all = el("button", { type: "button", class: "btn ghost bx-more", onclick: () => { showAll = true; renderTargets(true); } }, `Show all ${rounds.length} open blocks`);
-      cards.length = 0; cards.push(card1, nav, all);
+      cards.length = 0; cards.push(strip, card1, nav, all);
     }
     list.replaceChildren(...cards);
     renderQueue();
   }
-  let showAll = false, stepRound = null;   // D-1094: the block shown in card mode (null = the next one up)
+  let showAll = false, stepRound = null, slideIn = false;   // D-1094: the block shown in card mode (null = the next one up)
+  /** Owner 2 Dec 2:10 PM (auto-advance): in card mode a first pick on a wallet that can batch goes straight into "Send my
+   *  picks" and the next open block without a pick comes up by itself. Nothing is sent until Send. A change, a guest or a
+   *  page without batching keeps the confirm box, as before. Returns true when it handled the tap. */
+  function autoNext(r, a) {
+    if (showAll || !batchOn() || !me()) return false;
+    const mine = myPicks.get(r);
+    if (mine && mine.producers && mine.producers.length) return false;   // D-743: a change is never in a batch
+    const max = usage ? Number(usage.max_picks_per_day) || G.PICKS_PER_DAY : G.PICKS_PER_DAY, used = usage ? Number(usage.picks_today) || 0 : 0;
+    if (!queue.has(r) && (queue.size >= SEND_MAX || used + queue.size >= max)) {
+      pickModal("info", queue.size >= SEND_MAX ? `Your ${SEND_MAX} picks are ready` : "Today's picks are used up", [queue.size >= SEND_MAX ? "Send them before you pick more. They are in \"Send my picks\" above the blocks." : `Today's ${max} picks are used up once these are sent (changes count). More after 00:00 UTC.`], [okBtn("OK")]);
+      return true;
+    }
+    queue.set(r, a); drafts.delete(r);
+    const rs = offer(), i = rs.indexOf(r), free = (x) => !queue.has(x) && !(myPicks.get(x) && myPicks.get(x).producers && myPicks.get(x).producers[0]);
+    const nx = rs.slice(i + 1).find(free) ?? rs.slice(0, Math.max(0, i)).find(free);
+    if (nx != null) { stepRound = nx; slideIn = true; }
+    renderTargets(true);
+    const c = document.querySelector("#targets .bx-t"); if (c) c.focus({ preventScroll: true });
+    return true;
+  }
   const etaText = (r) => `about ${clock(about(G.target(r)))} · locks in ${dur(secsTo(G.lockHeight(r)) * 1000)}`;
   // Owner, 5 Nov: "after they select the producer it gives a pop up to pick them or x out and select another".
   // Tapping a producer opens one small box: the pick, what it scores, and two buttons (Pick / Choose another).
@@ -348,6 +372,7 @@
   function choose(r, a) {
     if (!me() && oneTap()) { drafts.set(r, a); renderTargets(true); const c = document.querySelector(`[data-chip="${r}:${a}"]`); if (c) c.focus(); return; }
     if (!me()) { drafts.set(r, a); startPlaying(); return; }
+    if (autoNext(r, a)) return;
     drafts.set(r, a); renderTargets(true);
     const chip = document.querySelector(`[data-chip="${r}:${a}"]`); if (chip) chip.focus();   // the box returns focus here
     const mine = myPicks.get(r), mineP = mine && mine.producers && mine.producers[0];
@@ -672,7 +697,7 @@
       }
       drafts.delete(r);
       // D-1094: the answered card leaves; the next open block is the one shown when the box closes.
-      if (onChain) { const rs = offer(), i = rs.indexOf(r); if (i >= 0 && i + 1 < rs.length) stepRound = rs[i + 1]; }
+      if (onChain) { const rs = offer(), i = rs.indexOf(r); if (i >= 0 && i + 1 < rs.length) { stepRound = rs[i + 1]; slideIn = true; } }
       if (onChain) pickModal("ok", "Pick confirmed", [el("p", {}, "Your pick: ", el("b", { text: nameOf(producer) }), ` for block ${fmt(h)}.`),
         el("p", { class: "bx-result-at" }, "Result about ", el("b", { text: clock(about(h)) })),
         el("div", { class: "bx-after" }, remindButtons(h), shareButton(h)),
