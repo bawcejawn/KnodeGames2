@@ -75,7 +75,10 @@
     var max = Number.isInteger(o.max) && o.max > 0 && o.max <= MAX ? o.max : MAX;
     var key = function () { var w = typeof o.wallet === "function" ? String(o.wallet() || "") : ""; return w ? "kg-basket:" + (o.game || "game") + ":" + w : ""; };
     var basket = [], note = "", busy = false;
-    var load = function () { var k = key(); basket = k ? readBasket(store.get(k), max) : basket; };
+    // RL3 #278 CHANGE: answers made before a wallet connects carry into the first wallet that connects (never lost);
+    // a switch from wallet A to wallet B still shows B's own basket.
+    var lastKey = null;
+    var load = function () { var k = key(); if (k === lastKey) return; var carry = lastKey === "" ? basket : []; lastKey = k; if (!k) { basket = carry; return; } var stored = readBasket(store.get(k), max), seen = {}; stored.forEach(function (p) { seen[p.id] = true; }); basket = stored.concat(carry.filter(function (p) { return !seen[p.id]; })).slice(0, max); save(); };
     var save = function () { var k = key(); if (k) store.set(k, basket.length ? JSON.stringify(basket) : null); };
 
     var strip = el("div", { class: "kg-flow-strip", "aria-hidden": "true" });

@@ -14,14 +14,15 @@ const APP = process.env.APP || fileURLToPath(new URL("../..", import.meta.url));
 const read = (f) => fs.readFileSync(path.join(APP, f), "utf8");
 const js = read("web/card-flow.js"), css = read("web/hub-ui.css");
 
-function page({ blockStorage = false, sendImpl } = {}) {
+function page({ blockStorage = false, sendImpl, wallet = "1Wallet" } = {}) {
   const w = new JSDOM('<!doctype html><html><body><div id="cards"></div></body></html>', { runScripts: "outside-only", url: "https://knodegames.com/overunder.html" }).window;
   if (blockStorage) Object.defineProperty(w, "localStorage", { get() { throw new Error("blocked"); } });
   w.eval(js);
   const cards = Array.from({ length: 14 }, (_, i) => ({ id: "c" + i, who: "P" + i }));
   const done = new Set(), locked = new Set(), sends = [];
   const opts = {
-    game: "t", wallet: () => "1Wallet", max: 10,
+    who: wallet,
+    game: "t", wallet: () => opts.who, max: 10,
     next: (inBasket) => cards.find((c) => !done.has(c.id) && !locked.has(c.id) && !inBasket[c.id]) || null,
     render: (c, answer) => { const b = w.document.createElement("button"); b.className = "pick"; b.textContent = c.who; b.onclick = () => answer("more", c.who + ": More"); return b; },
     stillOpen: (p) => { if (p.id === "c1") { locked.add("c1"); return false; } return true; },
@@ -78,8 +79,8 @@ test("card flow: the basket survives a reload for the same wallet; the same card
   assert.ok(saved && JSON.parse(saved).length === 2);
   const b = page();
   b.w.localStorage.setItem("kg-basket:t:1Wallet", saved);
-  b.flow.refresh();
-  assert.equal(b.flow.basket().length, 2);
+  const again = b.w.KCardFlow.mount(b.w.document.getElementById("cards"), b.opts);   // a page reload
+  assert.equal(again.basket().length, 2);
   assert.match(b.$(".kg-flow-note").textContent, /2 picks are waiting to send\./);
   assert.equal(b.$(".kg-flow-stage .kg-flow-card:last-child .pick").textContent, "P2", "the next unanswered card, not a new one");
   assert.equal(b.w.KCardFlow.readBasket("not json", 10).length, 0);
@@ -116,4 +117,16 @@ test("card flow: safe by construction (no HTML strings, no network, no wallet ca
   assert.doesNotMatch(js, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|fetch\(|XMLHttpRequest|sendBatch\(|signTransaction|\.send\(\w*\)\s*;?\s*\/\/ wallet/);
   assert.match(css, /@media \(max-width: 760px\) \{\s*\.kg-flow \{ padding-bottom: 96px; \}\s*\.kg-flow-bar \{ position: fixed; left: 0; right: 0; bottom: calc\(66px \+ env\(safe-area-inset-bottom, 0px\)\);/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.kg-flow-card \{ transition: none; \} \}/);
+});
+
+test("card flow: answers made before connecting carry into the wallet that connects (RL3 #278)", () => {
+  const p = page({ wallet: "" });
+  p.tap(); p.tap();
+  assert.equal(p.flow.basket().length, 2);
+  assert.equal(p.$(".kg-flow-bar .btn").textContent, "Connect a wallet to send 2 picks");
+  p.opts.who = "1New"; p.flow.refresh();
+  assert.equal(p.flow.basket().length, 2, "the 2 answers are still there after connecting");
+  assert.equal(JSON.parse(p.w.localStorage.getItem("kg-basket:t:1New")).length, 2, "and saved for that wallet");
+  p.opts.who = "1Other"; p.flow.refresh();
+  assert.equal(p.flow.basket().length, 0, "another wallet shows its own basket");
 });
