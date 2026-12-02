@@ -111,6 +111,29 @@ test("nextTeam: Monday any valid team; then one change a day; an invalid pick ke
   assert.equal(F.nextTeam(t, [...t], pl, false).team, t, "the same team: unchanged");
 });
 
+test("weekTeams / teamFor (Daily Card helper): the week's teams day by day, the same rule as nextTeam; read-only", () => {
+  const H = "1HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH";
+  const pl = { budget: 100, pool: [A, B, C, D, E, G, H].map((a) => ({ a, price: 20 })) };
+  const t = [A, B, C, D, E];
+  // Mon: a team; Tue: no pick (carries); Wed: two changes (ignored); Thu: one change; Fri, Sat: nothing.
+  const picks = [t, null, [G, H, C, D, E], [G, B, C, D, E], null, null];
+  const w = F.weekTeams(picks, pl);
+  assert.deepEqual(w.teams, [t, t, t, [G, B, C, D, E], [G, B, C, D, E], [G, B, C, D, E]]);
+  assert.deepEqual(w.notes, [null, null, "ignored: more than one change from yesterday", null, null, null]);
+  // Each day agrees with nextTeam applied in order (the recorder's nextState and the page's teamsOf).
+  let cur = null;
+  for (let i = 0; i < F.PLAY_DAYS; i++) { cur = F.nextTeam(cur, picks[i], pl, i === 0).team ?? null; assert.deepEqual(F.teamFor(i, picks, pl), cur); }
+  // A carried team plays Monday when Monday has no pick; Monday allows any number of changes.
+  assert.deepEqual(F.teamFor(0, [], pl, t), t);
+  assert.deepEqual(F.teamFor(0, [[G, H, C, D, E]], pl, t), [G, H, C, D, E]);
+  // No team, no picks: null all week. Sunday (6) and junk: null.
+  assert.deepEqual(F.weekTeams([], pl).teams, [null, null, null, null, null, null]);
+  assert.equal(F.teamFor(6, picks, pl), null);
+  assert.equal(F.teamFor("1", picks, pl), null);
+  // Returned teams are copies (the card can't change the inputs).
+  F.teamFor(0, picks, pl).push("x"); assert.equal(picks[0].length, 5);
+});
+
 test("Weekly Rival: both staked and both scored; mutual challenges are one match; records only", () => {
   const pts = new Map([[A, 50000], [B, 40000], [C, 40000], [D, 0]]), staked = new Set([A, B, C, D]);
   assert.deepEqual(F.matches([[A, B], [B, A], [C, B], [A, D], [A, E], [A, A]], pts, staked), [[A, B, 1, "a"], [C, B, 0, "d"]]);
