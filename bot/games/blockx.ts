@@ -40,6 +40,7 @@ await import("../../web/race-math.js");
 await import("../../web/blockx-math.js");
 import * as RR from "../blockx-ruler.ts";
 import { writeBoardV2 } from "./blockx-parts.ts";
+import * as W from "./blockx-within.ts";
 const M: any = (globalThis as any).KRaceMath;
 const X: any = (globalThis as any).KBlockX;
 
@@ -86,6 +87,9 @@ type Target = {
 type WPick = [string, string, number, number];
 /** Picks games for within 5 and within 10 (bot/picks.ts WITHIN5_GAME / WITHIN10_GAME). */
 export const WITHIN_GAMES = Object.freeze({ 5: 18, 10: 19 } as const);
+/** X's credit (millionths) for within picks on a target, from its ruler entry. Pending the Ruler's answer on storing it
+ *  (claude/blockx/TO-RULER-WITHIN-CREDIT-2026-12-01.md): an entry's `credit`, else full credit. */
+export const withinCredit = (e: any): bigint => (typeof e?.credit === "number" && Number.isSafeInteger(e.credit) && e.credit >= 0 && e.credit <= 1000000 ? BigInt(e.credit) : 1000000n);
 type WeekFile = { v: 1; week: number; start: number; end: number; game?: number; targets: Target[] };
 type Card = { at: number; field: { a: string; vhp: number }[]; paddock: { a: string; vhp: number }[]; [k: string]: any };
 export type RawPick = { player: string; producer: string; time: number };
@@ -1093,9 +1097,23 @@ export async function run(o: Opts) {
   for (const h of holds) if (!problems.includes(h)) problems.push(h);
   /** In an ON week, a pick's points are the ruler's (undefined: the target isn't scored by the ruler yet). */
   const ruled = (w: number, t: any, producer: string, pts: number): number | undefined => (rulerMode(w) === "on" ? RR.ruledPoints(rulerAt.get(`${w}:${t.height}`), producer, pts) : pts);
+  /** Within-N scoring inputs for a target: its ON-week ruler entry's card (parsed once), void, and X's credit. null: no
+   *  scored entry (not an ON week, not scored yet, or the 48-hour fallback, where within picks count nothing). */
+  const withinCards = new Map<string, any>();
+  const withinScore = (w: number, t: any): { card: any; void: boolean; credit: bigint } | null => {
+    if (rulerMode(w) !== "on") return null;
+    const e = rulerAt.get(`${w}:${t.height}`);
+    if (!e || RR.isFallback(e)) return null;
+    if (e.void) return { card: null, void: true, credit: 0n };
+    if (!e.card) return null;
+    let card = withinCards.get(`${w}:${t.height}`);
+    if (!card) { card = JSON.parse(e.card); withinCards.set(`${w}:${t.height}`, card); }
+    return { card, void: false, credit: withinCredit(e) };
+  };
   const rulerScored = (w: number, from: number, to: number) => rulerMode(w) !== "on" || (all.get(w)?.targets || []).every((t: any) => t.time < from || t.time >= to || t.void || ruled(w, t, "", 0) !== undefined);
   const rowsOf = (from: number, to: number) => {
     const rows: any[] = [];
+    let within = false;
     for (const wf of all.values()) for (const t of wf.targets) {
       if (t.time < from || t.time >= to || t.void) continue;
       // Audit BX-33: only pick days inside the period count toward the 3-day prize rule.
@@ -1105,7 +1123,21 @@ export async function run(o: Opts) {
         if (pts === undefined) continue;
         rows.push({ player, height: t.height, time: t.time, pickTime: pickTime >= from && pickTime < to ? pickTime : NaN, correct: pts > 0 && producer === t.signer, pts, ranked: !!ranked });
       }
+      // Within 5 / within 10 (games 18, 19; one board, D-298): scored on the ruler entry's card, X's void and credit.
+      for (const [n, list] of [[5, t.w5], [10, t.w10]] as [5 | 10, WPick[] | undefined][]) {
+        if (!list || !t.next) continue;
+        const sc = withinScore(wf.week, t);
+        if (!sc) continue;   // not scored by the ruler yet (an ON week waits), or not an ON week: nothing counts yet
+        for (const [player, producer, pickTime, ranked] of list) {
+          const r = W.scoreWithin(sc.card, producer, [t.signer ?? "", ...t.next], n, Number(RR.CAP), sc.void, sc.credit);
+          within = true;
+          rows.push({ player, height: t.height, time: t.time, pickTime: pickTime >= from && pickTime < to ? pickTime : NaN, correct: r.pts10 > 0, pts: Math.floor((r.pts10 + 5) / 10), pts10: r.pts10, ranked: !!ranked });
+        }
+      }
     }
+    // A period with any within row is counted in tenths: every exact row gains pts10 = pts × 10 (V318-1). Otherwise the
+    // rows are exactly today's (no pts10 anywhere).
+    if (within) for (const x of rows) if (x.pts10 === undefined) x.pts10 = x.pts * 10;
     return rows;
   };
   // Audit BX-15: a wallet's board for a period is the one its FIRST recorded pick of that period had, so nobody can push
@@ -1120,7 +1152,7 @@ export async function run(o: Opts) {
   const view = (rows: any[]) => {
     const rk = rankedSet(rows), own = new Map<string, number>();
     for (const side of [true, false]) for (const x of X.places(X.board(rows.filter((r: any) => rk.has(r.player) === side)))) own.set(x.player, x.place);
-    return X.places(X.board(rows)).map((x: any) => ({ a: x.player, place: x.place, boardPlace: own.get(x.player) || x.place, pts: x.pts, correct: x.correct, picks: x.picks, days: x.days, lastCorrect: x.lastCorrect, ranked: rk.has(x.player) }));
+    return X.places(X.board(rows)).map((x: any) => ({ a: x.player, place: x.place, boardPlace: own.get(x.player) || x.place, pts: x.pts, ...(x.pts10 !== undefined ? { pts10: x.pts10 } : {}), correct: x.correct, picks: x.picks, days: x.days, lastCorrect: x.lastCorrect, ranked: rk.has(x.player) }));
   };
   /** A week's counted play (WEEK_CYCLE.md §2): Monday 00:00 → Saturday 24:00 UTC from Week 1; Sunday's fun rounds are left out. */
   const weekEnd = (w: number) => X.playEnd(w, REST_FROM);

@@ -208,3 +208,32 @@ test("G35-4: in an ON week the page shows the ruler's points, not the week file'
   assert.match(js, /for \(const j of files\) if \(modeAt\(j\.week, j\.mode\) === "on" && j\.mode === "on"\) for \(const e of j\.targets\) rulerOn\.set\(e\.height, e\);/, "only ON files, never shadow");
   assert.match(js, /\$\("mult-sub"\)\.textContent = rulerOn\.size\n/, "the old multiplier table is marked reference-only in an ON week");
 });
+
+// ── Within 5 / within 10: an ON week's board in tenths, recounted in Python (the twin of withinScore + scoreWithin) ──
+test("within-N: an ON week with games 18/19 picks is recounted in tenths (JS = Python); a wrong pts10 holds the board", async () => {
+  const W = await import(path.resolve(APP, "bot/games/blockx-within.ts"));
+  const e = entry(); if (e.void || !e.card) return assert.fail("the fixture's entry should be scored");
+  const next = Array.from({ length: 9 }, (_, k) => L0.signer(X + 1 + k));
+  const card = JSON.parse(e.card), entryOf = (a) => card.producers.find((p) => p.a === a && p.entry === true);
+  const hitter = [signer, ...next].slice(0, 5).find((a) => entryOf(a)) ?? signer;
+  const miss = card.producers.find((p) => p.entry === true && ![signer, ...next].includes(p.a))?.a;
+  const A = "1W1111111111111111111111111111111", B = "1W3333333333333333333333333333333", C = "1W4444444444444444444444444444444", D = "1W5555555555555555555555555555555";
+  // D picks, for within 5, a producer that first signs at X+5 (just outside the window): it must count nothing.
+  const edge = [...new Set(next.slice(4))].find((a) => entryOf(a) && ![signer, ...next.slice(0, 4)].includes(a));
+  assert.ok(edge, "the fixture has a producer that first signs after the within-5 window");
+  const t = { ...target, next, w5: [[B, hitter, T_X - 3600000, 0], [D, edge, T_X - 3600000, 0]], w10: [[C, hitter, T_X - 3600000, 0], ...(miss ? [[B, miss, T_X - 3600000, 0]] : [])] };
+  const pub = (() => { const p = tmp(); write(p, "W004.json", { ...weekFile, targets: [t] }); write(p, "X004-1.json", dayFile(4, "on", e)); return p; })();
+  const NOW5 = GENESIS + 5 * WEEK + 3600000, env = { BLOCKX_RULER_FROM_WEEK: "4", WITHIN_PY: path.resolve(APP, "bot/within_worth.py") };
+  const w5 = W.scoreWithin(card, hitter, [signer, ...next], 5, 120).pts10, w10 = W.scoreWithin(card, hitter, [signer, ...next], 10, 120).pts10;
+  assert.ok(w5 > 0 && w10 > 0, "the hitter signs in the window and has an entry");
+  const exact = e.points * 10;
+  const want = { [A]: exact, [target.picks[1][0]]: 0, [B]: w5, [C]: w10, [D]: 0 };
+  const row = (a, p10) => ({ a, place: 1, boardPlace: 1, pts: Math.floor((p10 + 5) / 10), pts10: p10, correct: p10 > 0 ? 1 : 0, picks: 1, days: 1, lastCorrect: 0, ranked: false });
+  const board = (rows) => ({ v: 1, updated: new Date(NOW5).toISOString(), today: { day: "", rows: [] }, week: { week: 5, start: GENESIS + 5 * WEEK, rows: [] }, lastWeek: { week: 4, start: W4, final: true, rows, prizes: [] }, allTime: { rows: [] } });
+  const ok = tmp(); write(ok, "board.json", board(Object.entries(want).map(([a, p]) => row(a, p))));
+  const r = check(ok, pub, { now: NOW5, env });
+  assert.ok(!r.held.includes("blockx/board.json"), r.out);
+  const bad = tmp(); write(bad, "board.json", board(Object.entries({ ...want, [B]: w5 + 1 }).map(([a, p]) => row(a, p))));
+  const rb = check(bad, pub, { now: NOW5, env });
+  assert.ok(rb.held.includes("blockx/board.json"), rb.out); assert.match(rb.out, /points aren't the ruler's/);
+});
