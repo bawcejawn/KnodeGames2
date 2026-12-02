@@ -458,9 +458,10 @@ import * as SP from "./js/lib/send-picks.js";
   function renderField(df) {
     if (RULER) {
       const rel = reliability(df);
-      $("field-sub").textContent = !df || !df.field ? "The field is published before picks open." : `${df.field.nodes.length} nodes, from the VHP ruler's field card (VHP measured in the hour before ${clock(df.field.at)} the day before). Every node has the same chance: each hour's cut is by luck against the whole network, not by size.`;
+      $("field-sub").textContent = !df || !df.field ? "The field is published before picks open." : `${df.field.nodes.length} nodes, from the VHP ruler's field card (VHP as of ${clock(df.field.at)} the day before the race). Every node has the same chance: each hour's cut is by luck against the whole network, not by size.`;
       // Owner, 1 Dec (D-1081): one line per node; Expected and Luck stay hidden until the race has a recorded hour.
       $("field-box").classList.toggle("ln-no-hour", !(df && df.hours && df.hours.length));
+      $("field-box").classList.toggle("ln-no-rel", !(df && df.field && df.field.nodes.some((nd) => Number.isFinite(rel.get(nd.a)))));
       $("field-rows").replaceChildren(...(df && df.field ? df.field.nodes : []).map((nd) => {
         const r = rel.get(nd.a), pct = Number.isFinite(r) ? r * 100 : null, last = df.hours && df.hours.length ? df.hours[df.hours.length - 1].rows[nd.a] : null;
         return el("tr", {},

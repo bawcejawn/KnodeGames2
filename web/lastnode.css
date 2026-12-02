@@ -220,6 +220,7 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
 .ln .hist .col-luck { width: 5.5rem; }
 .ln .hist .col-rel { width: 8.5rem; }
 .ln-no-hour .hist .col-exp, .ln-no-hour .hist .col-luck { display: none; }
+.ln-no-rel .hist .col-rel { display: none; }
 @media (max-width: 640px) {
   .ln .hist .col-exp, .ln .hist .col-luck { display: none; }
   .ln .hist .col-vhp { width: 3.6rem; }
@@ -227,3 +228,6 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
   .ln .hist td.col-rel .relbar { width: 28px; margin-right: 4px; }
   .ln .hist td.who > span.ln-whobox { gap: 8px; }
 }
+/* RL3 + RL6 CHANGE on ef549988 (owner's complaint, D-1081): the Leaderboard's wallet names stay on one line too. */
+.ln #board-box td.mono { white-space: nowrap; }
+.ln #board-box .champ .mono { display: block; word-break: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
