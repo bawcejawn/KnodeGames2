@@ -26,7 +26,7 @@ Every PowerShell block starts in the owner's folder and checks the branch, becau
 6. **The page:** the Hub chat sets Survivor live in `games.json`, the menus and the sitemap.
 
 ## Season 2 (the first paid season): the vault
-Vault's slots (Vault chat, 18 Nov). From Tue 24 Nov the vault owner is the cold key; Vault gives the signing steps. On the owner's PC:
+Vault's slots (Vault chat, 18 Nov). From Tue 24 Nov the vault owner is the cold key; Vault gives the signing steps. **First check:** Architecture's kit PR B3 (K1b `firstStaked` and K9 `ctx.decided`) is merged. Survivor stays out of the vault until it is (owner D-750 D8, audit AB-079); if it isn't, don't add. On the owner's PC:
 1. **Add: Fri 4 Dec, from about 7:15 PM ET, not earlier.** An earlier add opens its apply window in week 6, and an apply there would earn from week 7, a Season 1 week.
    ```powershell
    cd C:\knodegames2
@@ -35,7 +35,7 @@ Vault's slots (Vault chat, 18 Nov). From Tue 24 Nov the vault owner is the cold 
    npm run bot -- game-add 3 "Survivor" --staked --free --season 2
    ```
    Dry run first and show it to Vault; then `--send`. The dry run **must say it earns from vault week 8**. `game-add` has no week flag: the week comes from when the apply lands.
-2. **Apply: Mon 7 Dec, about 11 AM ET** (`npm run bot -- game-apply 3`). Any time from Sun 6 Dec 7:15 PM to Sun 13 Dec 6:44 PM ET works (inside week 7), never in the 15 minutes before the week change. A game applied in week W earns from W + 1.
+2. **Apply inside week 7, outside the payout close** (`npm run bot -- game-apply 3`). Week 7 runs Sun 6 Dec 7 PM to Sun 13 Dec 7 PM ET; the payout close (Mon 7 AM to Wed 7 PM ET) and Sun 6:30 to 7:30 PM are out, so the window is **Wed 9 Dec after 7:30 PM to Sun 13 Dec 6:30 PM ET**. Vault sets the exact time. A game applied in week W earns from W + 1.
 3. Check with `npm run bot -- games` that game 3 shows from week 8.
 4. GitHub variable `SURVIVOR_PRIZES_FROM_WEEK` = `8`.
 
