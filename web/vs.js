@@ -15,6 +15,17 @@ function start() {
   const lib = window.koilib || window.koinos || window;
   const ROOT = new URL("./", location.href);
   const DATA = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/vs/";
+  /** RL3 #292 (D-1094 "recent production before lock"): the Ruler's public producers file (#281, vhp-data p/producers.json).
+   *  Only each producer's block count for the vault week is read: never a line, share or multiplier before lock. */
+  const PRODUCERS = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/vhp-data/p/producers.json";
+  let STATS = null;   // Map address -> blocks this week, or null while the file isn't there (the card then says "this producer")
+  const statsOf = (f) => {
+    if (!f || typeof f !== "object" || !Array.isArray(f.producers)) return null;
+    const m = new Map();
+    for (const r of f.producers) if (r && isAddr(r.a) && Number.isSafeInteger(r.blocksWeek) && r.blocksWeek >= 0) m.set(r.a, r.blocksWeek);
+    return m;
+  };
+  const statLine = (a) => (!STATS ? "this producer" : STATS.has(a) ? `${STATS.get(a)} block${STATS.get(a) === 1 ? "" : "s"} this week` : "No blocks in the last day");
   const RPC = ["https://koinos.armana.io", "https://api.koinosblocks.com"];
   const DAY = V.DAY, GAME = V.GAME;
   const GENESIS = window.KWeeks ? window.KWeeks.GENESIS_MS : 1792368000000, WEEK = 7 * DAY;
@@ -70,13 +81,13 @@ function start() {
   async function loadFiles() {
     const w0 = weekOf(Date.now());
     let readErr = null;
-    await Promise.all([w0 - 1, w0, w0 + 1].filter((w) => w >= 0).map(async (w) => {
+    await Promise.all([...[w0 - 1, w0, w0 + 1].filter((w) => w >= 0).map(async (w) => {
       const get = async (n) => { try { return await fetchJson(DATA + n); } catch (e) { readErr = readErr || e; return null; } };
       const [inp, wf] = await Promise.all([get(`inputs/W${w}.json`), get(`W${pad(w)}.json`)]);
       const rosters = inp && inp.week === w ? ((inp.data && inp.data.rosters) || inp.rosters) : null;
       if (rosters) for (const [d, r] of Object.entries(rosters)) if (V.checkRoster(r).ok) files.rosters.set(Number(d), r);
       if (wf && wf.week === w) files.weeks.set(w, wf);
-    }));
+    }), (async () => { try { STATS = statsOf(await fetchJson(PRODUCERS)); } catch { STATS = null; } })()]);
     // UI Hub: "Couldn't load" line when no week file could be read (a week not out yet is a 404, not a failure)
     if (window.KDataNote) window.KDataNote.set($("results-box"), !(files.weeks.size === 0 && window.KDataNote.failed(readErr)), () => loadFiles().then(render));
   }
@@ -123,7 +134,7 @@ function start() {
           el("div", { class: "vs-match vs-enter" },
             el("p", { class: "vs-q", text: "Who will win?" }),
             el("div", { class: "vs-sides" },
-              el("button", { type: "button", class: "vs-side", title: nameOf(a), "aria-pressed": String(ticked.has(a)), onclick: () => answer(a, true) }, el("span", { class: "vs-who", text: cardName(a) }), el("small", { text: "this producer" })),
+              el("button", { type: "button", class: "vs-side", title: nameOf(a), "aria-pressed": String(ticked.has(a)), onclick: () => answer(a, true) }, el("span", { class: "vs-who", text: cardName(a) }), el("small", { class: "vs-stat", text: statLine(a) })),
               el("span", { class: "vs-v", "aria-hidden": "true", text: "vs" }),
               el("button", { type: "button", class: "vs-side vs-pool", onclick: () => answer(a, false) }, el("span", { class: "vs-who", text: "Knode Games" }), el("small", { text: "our pool node" }))),
             el("p", { class: "note vs-hidden", text: "Each matchup's line stays hidden until picks lock. You see names only." })),

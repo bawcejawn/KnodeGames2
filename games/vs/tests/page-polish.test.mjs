@@ -22,7 +22,7 @@ test("Select all / None with a count; one primary button; vs All is a secondary 
   assert.doesNotMatch(js, /class: "btn", onclick/);
 });
 test("short words: one-line lede, one kg-banner line, How it works folded", () => {
-  assert.match(html, /<p class="vs-lede">Each day Knode Games plays every producer on the list\. Tick the producers you think beat it, then send\.<\/p>/);
+  assert.match(html, /<p class="vs-lede">Each day Knode Games plays every producer on the list\. Call each matchup: who will win\? Then send\.<\/p>/);
   assert.match(html, /<p class="kg-banner">Free test: practice only, no stake and no prizes\.<\/p>/);
   assert.match(html, /<details class="kg-more vs-card" id="how"><summary>How it works<\/summary>/, "How it works is a closed fold (RL6)");
   assert.doesNotMatch(html, /<details class="kg-more[^"]*" id="how" open/);
@@ -56,4 +56,14 @@ test("RL6 #292: one name for our side (\"Knode Games\") and rule 16: who pays + 
   assert.match(js, /el\("small", \{ class: "vs-pays", id: "vs-pays", text: whoPays\(Math\.min\(draft\.size, 10\)\) \}\)/);
   assert.match(js, /\[whoPays\(batch\.length\)\]/);
   assert.doesNotMatch(js, /A first pick is free: Knode's Mana sponsor pays/);
+});
+
+test("RL3 #292: lede says call each matchup; producer side shows its blocks this week (Ruler file), never a line before lock", () => {
+  assert.match(html, /<p class="vs-lede">Each day Knode Games plays every producer on the list\. Call each matchup: who will win\? Then send\.<\/p>/);
+  assert.match(js, /const PRODUCERS = "https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/vhp-data\/p\/producers\.json";/);
+  assert.match(js, /el\("small", \{ class: "vs-stat", text: statLine\(a\) \}\)/);
+  assert.match(js, /`\$\{STATS\.get\(a\)\} block\$\{STATS\.get\(a\) === 1 \? "" : "s"\} this week`/);
+  // statsOf reads only blocksWeek (never share, form, line or multiplier)
+  const body = js.slice(js.indexOf("const statsOf"), js.indexOf("const statLine"));
+  assert.match(body, /r\.blocksWeek/); assert.doesNotMatch(body, /share|form|line|mult/i);
 });
