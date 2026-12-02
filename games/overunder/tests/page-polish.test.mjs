@@ -49,3 +49,10 @@ test("hotfix (RL6 audit 2 Dec): the page script parses (no name declared twice),
   assert.match(js, /const GAME = F\.GAME, BATCH = 10,/);
   assert.match(js, /p\.fresh\.slice\(0, BATCH\)/);
 });
+
+test("owner 3:45 PM: the page says why it shows only a few games; RL6: the next-game time is in ET", () => {
+  const html = fs.readFileSync(new URL("../../../web/overunder.html", import.meta.url), "utf8");
+  assert.match(html, /<p class="note ou-shared">Today's shared games: everyone sees the same few\. Your own cards, a new one for every player, are coming\.<\/p>/);
+  assert.match(js, /`Next game starts \$\{hmET\(next\)\} · picks lock/);
+  assert.match(js, /timeZone: "America\/New_York"/);
+});
