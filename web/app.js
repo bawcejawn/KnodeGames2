@@ -900,7 +900,14 @@
     const text = m ? m[1] : msg;
     // KOIN Vault's own refusal says what it needs and why (it is KOIN Vault's text, not ours): show it, never our guess about
     // free Mana, which a KOIN Vault send does not use (the Knode sponsor is not part of that path).
+    // Our own plain line (thrown by KWallet for a nonce refusal) is not KOIN Vault's text: no "KOIN Vault says" in front (R4 L-1).
+    if (/^Your last action is still being added\./.test(text)) return text;
     if (window.KWallet && window.KWallet.kind === "vault") return `KOIN Vault says: ${text.slice(0, 240)}`;
+    // Plain words for the failures players meet most (FAILURES-HUB causes 1-3, 9, 10). KOIN Vault's own text is kept above.
+    if (/\bnonce\b/i.test(text)) return "Your last action is still being added. Wait a few seconds, then try again.";
+    if (/failed to fetch|networkerror|network request failed|load failed|timed? ?out|ECONN|ENOTFOUND/i.test(text)) return "We couldn't reach the network just now. Check My activity before you try again.";
+    if (/answers for this question are closed/i.test(text)) return "This question has closed, so your answer didn't go in.";
+    if (/not closed (that|that game's last)? ?week yet|week not closed yet/i.test(text)) return "This week's rewards aren't ready to collect yet. They can be collected once the week's results are final (by Thursday).";
     if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(text)) return `not enough Mana. Today's free Mana may be used up, so this one needs your own: hold a little KOIN in your wallet (its Mana refills by itself), or try again after 00:00 UTC. (${text.slice(0, 90)})`;
     return text.slice(0, 160);
   }
@@ -1479,7 +1486,7 @@
     const posting = !!round && !skippedRound && !S.questions.some((q) => num(q.lockTime) === round.lockTime);
     const late = posting && now >= round.releaseAt + 2 * 3600000; // still not out two hours after the release
     const emptyText = late
-      ? "The new questions are running late. They'll show up here as soon as they're posted; this page checks every minute."
+      ? "Updating. The new questions show up here as soon as they're posted; this page checks every minute."
       : posting
         ? `New questions are on their way. They're posted on the Koinos chain at ${localTime(round.releaseAt)} your time and show up here within a few minutes. This page checks every minute, so there's no need to refresh.`
         : `No open questions right now. ${nextRound ? `The next ones come out ${dayTime(nextRound.releaseAt)}.` : `New questions arrive Monday to Saturday at ${localHour(12)} your time.`}`;
