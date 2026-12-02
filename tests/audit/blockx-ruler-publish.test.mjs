@@ -267,3 +267,30 @@ test("within-N credits (Ruler CHANGE on #265): a producer whose VHP at X is outs
   // The publish job's twin: the same band rule (games.yml), word for word on the two bounds.
   assert.match(yml, /want_c\[a\] = None if eff_a < own_a \* \(RM - down\) \/\/ RM or eff_a > own_a \* \(RM \+ up\) \/\/ RM else VR\(\)\.credit_of\(own_a, eff_a\)/);
 });
+
+// Repo Lens 1 (CHANGE on #265 72af56a): the publish job's own recount must use the picked producer's credit. A published
+// entry whose `credits` gives the hit producer half credit: the board's half-credit pts10 passes; the full-credit value holds.
+test("within-N recount uses the picked producer's partial credit (half credit passes, full credit holds the board)", async () => {
+  const W = await import(path.resolve(APP, "bot/games/blockx-within.ts"));
+  const next = Array.from({ length: 9 }, (_, k) => L0.signer(X + 1 + k));
+  const e0 = BR.entryFor(L0, { ...target, next }, 100, T_X + 7200000, null);
+  const card = JSON.parse(e0.card);
+  const hitter = [signer, ...next].slice(0, 5).find((a) => card.producers.some((p) => p.a === a && p.entry === true));
+  const e = { ...e0, credits: { ...e0.credits, [hitter]: 500000 } };
+  const B = "1W3333333333333333333333333333333";
+  const t = { ...target, next, w5: [[B, hitter, T_X - 3600000, 0]], w10: [] };
+  const pub = (() => { const p = tmp(); write(p, "W004.json", { ...weekFile, targets: [t] }); write(p, "X004-1.json", dayFile(4, "on", e)); return p; })();
+  const NOW5 = GENESIS + 5 * WEEK + 3600000, env = { BLOCKX_RULER_FROM_WEEK: "4", WITHIN_PY: path.resolve(APP, "bot/within_worth.py") };
+  const half = W.scoreWithin(card, hitter, [signer, ...next], 5, 120, false, 500000n).pts10, full = W.scoreWithin(card, hitter, [signer, ...next], 5, 120, false, 1000000n).pts10;
+  assert.ok(half > 0 && full > half, `half ${half}, full ${full}`);
+  const exact = e.void ? 0 : e.points * 10;
+  const row = (a, p10) => ({ a, place: 1, boardPlace: 1, pts: Math.floor((p10 + 5) / 10), pts10: p10, correct: p10 > 0 ? 1 : 0, picks: 1, days: 1, lastCorrect: 0, ranked: false });
+  const board = (rows) => ({ v: 1, updated: new Date(NOW5).toISOString(), today: { day: "", rows: [] }, week: { week: 5, start: GENESIS + 5 * WEEK, rows: [] }, lastWeek: { week: 4, start: W4, final: true, rows, prizes: [] }, allTime: { rows: [] } });
+  const others = [row(target.picks[0][0], exact), row(target.picks[1][0], 0)];
+  const ok = tmp(); write(ok, "board.json", board([...others, row(B, half)]));
+  const r = check(ok, pub, { now: NOW5, env });
+  assert.ok(!r.held.includes("blockx/board.json"), r.out);
+  const bad = tmp(); write(bad, "board.json", board([...others, row(B, full)]));
+  const rb = check(bad, pub, { now: NOW5, env });
+  assert.ok(rb.held.includes("blockx/board.json"), rb.out); assert.match(rb.out, /points aren't the ruler's/);
+});
