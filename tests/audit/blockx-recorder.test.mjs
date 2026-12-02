@@ -1217,7 +1217,10 @@ test("within-N board: games 18/19 picks score on the ruler entry's card in tenth
   const card = { producers: [{ a: BIG, entry: true, k: "600", form: "1000000" }, { a: MID, entry: true, k: "300", form: "1000000" }, { a: SMALL, entry: true, k: "3", form: "1000000" }] };
   const json = JSON.stringify(card) + "\n", start = (H0 / X.ROUND + 6) * X.ROUND;
   const picks = async (node, r, g) => (g === 18 ? [{ player: ALICE, producer: BIG, time: T(r * X.ROUND) - 60000 }] : g === 19 ? [{ player: ALICE, producer: MID, time: T(r * X.ROUND) - 60000 }] : picksGuest(node, r));
-  const on = await weekThenLookOut(picks, 13, { rulerFrom: 3, withinFrom: start, rulerEntryOf: stubEntry(1234, { card: json }) });
+  // The stub entry carries `credits` as the real one does: BIG full, MID half (the picked producer's own credit, Ruler).
+  const CR = { [BIG]: 1000000, [MID]: 500000, [SMALL]: 1000000 };
+  const withCredits = (f) => (t, lead, now, old) => { const e = f(t, lead, now, old); return t.next && !e.void ? { ...e, credits: Object.fromEntries([...new Set([t.signer, ...t.next])].sort().map((a) => [a, CR[a] ?? null])) } : e; };
+  const on = await weekThenLookOut(picks, 13, { rulerFrom: 3, withinFrom: start, rulerEntryOf: withCredits(stubEntry(1234, { card: json })) });
   const lw = on.r.board.lastWeek;
   assert.ok(lw.rows.every((x) => Number.isSafeInteger(x.pts10) && x.pts === Math.floor((x.pts10 + 5) / 10)), JSON.stringify(lw.rows));
   const g = lw.rows.find((x) => x.a === GUEST);
@@ -1227,7 +1230,8 @@ test("within-N board: games 18/19 picks score on the ruler entry's card in tenth
   let want = 0, hits = 0;
   for (const t of wf.targets) {
     if (t.void || t.time >= end || !t.next) continue;
-    for (const [n, list] of [[5, t.w5], [10, t.w10]]) for (const p of list) { const r = W.scoreWithin(card, p[1], [t.signer, ...t.next], n, 120); want += r.pts10; if (r.pts10 > 0) hits++; }
+    const seen = new Set([t.signer, ...t.next]);
+    for (const [n, list] of [[5, t.w5], [10, t.w10]]) for (const p of list) { const r = W.scoreWithin(card, p[1], [t.signer, ...t.next], n, 120, false, seen.has(p[1]) ? BigInt(CR[p[1]]) : 0n); want += r.pts10; if (r.pts10 > 0) hits++; }
   }
   const a = lw.rows.find((x) => x.a === ALICE);
   assert.ok(want > 0 && a, "Alice's within 5 picks on BIG hit (BIG signs the blocks after X)");

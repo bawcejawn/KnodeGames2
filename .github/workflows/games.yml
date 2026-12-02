@@ -2533,7 +2533,8 @@ jobs:
               me = next((p for p in field if p.get("a") == producer), None)
               if me is None or allk <= 0 or int(me["k"]) <= 0: return 0
               s_ppm = int(me["k"]) * RM // allk; top = max(ktop * RM // allk, s_ppm)
-              c = e.get("credit"); credit = c if type(c) is int and 0 <= c <= RM else RM
+              cs = e.get("credits"); c = cs.get(producer) if type(cs) is dict else None
+              credit = c if type(c) is int and 0 <= c <= RM else 0   # the PICKED producer's own credit at X (Ruler); none: scores 0
               return WW().worth_thousandths(s_ppm, top, n, RULER_CAP) * credit // RM
           def week_file(w):
               path = os.path.join(d, "W%03d.json" % w)
@@ -2570,7 +2571,7 @@ jobs:
               ws, seen = GENESIS + w * WEEK, set()
               assert type(j["targets"]) is list and len(j["targets"]) <= 48, f + ": targets"
               for e in j["targets"]:
-                  assert type(e) is dict and set(e) == XKEYS and nat(e.get("height")) and e["height"] not in seen, f + ": an entry"
+                  assert type(e) is dict and set(e) in (XKEYS, XKEYS | {"credits"}) and nat(e.get("height")) and e["height"] not in seen, f + ": an entry"
                   seen.add(e["height"]); h = e["height"]; t = tg.get(h); tag = f + " block " + str(h)
                   assert type(t) is dict, tag + ": not a target of the week file"
                   assert e["round"] == t["round"] and e["signer"] == t["signer"] and (t["time"] - ws) // DAY == j["day"], tag + ": its round, signer or day isn't the target's"
@@ -2581,6 +2582,7 @@ jobs:
                   po = old.get(h)
                   if type(po) is dict and (type(po.get("card")) is str or po.get("void") is True or is_fallback(po)): assert same(e, po), tag + ": a published ruler entry would change"
                   if t.get("void") is not None: assert e["void"] is True and e["card"] is None and e["points"] == 0, tag + ": the target is void, so its entry must be"
+                  assert "credits" not in e or (type(e["card"]) is str and type(t.get("next")) is list), tag + ": within-N credits without a card or a within-N target"
                   if e["card"] is None:
                       assert e["points"] == 0, tag + ": points without a card"
                       if e["void"] and t.get("void") is None: assert now - t["time"] >= RULER_WAIT, tag + ": voided before the ruler's 3-day wait"
@@ -2593,6 +2595,15 @@ jobs:
                   assert ok, tag + ": the ruler's data doesn't give this card: " + str(diff)[:200]
                   pts, vd = ruler_score(json.loads(e["card"]), ruler_ledger(), h, t["signer"])
                   assert e["points"] == pts and e["void"] is vd, tag + ": its points aren't the card's (" + str(pts) + (", void" if vd else "") + ")"
+                  # Within 5 / within 10: a target with `next` carries `credits` (each distinct signer of X ... X+9 -> its own
+                  # credit at X, millionths; null with no row on the card), recomputed here; none without `next` or when void.
+                  want_c = None
+                  if type(t.get("next")) is list and not vd:
+                      cj, L = json.loads(e["card"]), ruler_ledger(); want_c = {}
+                      for a in sorted(set([t["signer"]] + t["next"])):
+                          row = next((p for p in cj.get("producers") or [] if p.get("a") == a), None)
+                          want_c[a] = None if row is None else VR().credit_of(int(row["own"]), L.eff(a, h))
+                  assert (want_c is None and "credits" not in e) or (want_c is not None and e.get("credits") == want_c and list(e["credits"]) == list(want_c)), tag + ": its within-N credits aren't the card's"
           # Repo Lens #G-49 G49-2: an index.json made with another switch value (the variable changed while the record job
           # ran) is held with an alert, never a stop: the Bracket and Questions publish in this same step.
           _nif = os.path.join(d, "index.json")

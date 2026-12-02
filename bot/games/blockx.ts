@@ -87,9 +87,12 @@ type Target = {
 type WPick = [string, string, number, number];
 /** Picks games for within 5 and within 10 (bot/picks.ts WITHIN5_GAME / WITHIN10_GAME). */
 export const WITHIN_GAMES = Object.freeze({ 5: 18, 10: 19 } as const);
-/** X's credit (millionths) for within picks on a target, from its ruler entry. Pending the Ruler's answer on storing it
- *  (claude/blockx/TO-RULER-WITHIN-CREDIT-2026-12-01.md): an entry's `credit`, else full credit. */
-export const withinCredit = (e: any): bigint => (typeof e?.credit === "number" && Number.isSafeInteger(e.credit) && e.credit >= 0 && e.credit <= 1000000 ? BigInt(e.credit) : 1000000n);
+/** A within-N pick's credit (millionths): the PICKED producer's own credit at block X, from the ruler entry's `credits`
+ *  (Ruler, TO-BLOCKX-WITHIN-CREDIT-ANSWER-2026-12-01). Missing or null (no row on the card): 0, so the pick scores 0. */
+export const withinCredit = (e: any, producer: string): bigint => {
+  const c = e && e.credits && Object.prototype.hasOwnProperty.call(e.credits, producer) ? e.credits[producer] : null;
+  return typeof c === "number" && Number.isSafeInteger(c) && c >= 0 && c <= 1000000 ? BigInt(c) : 0n;
+};
 type WeekFile = { v: 1; week: number; start: number; end: number; game?: number; targets: Target[] };
 type Card = { at: number; field: { a: string; vhp: number }[]; paddock: { a: string; vhp: number }[]; [k: string]: any };
 export type RawPick = { player: string; producer: string; time: number };
@@ -1097,18 +1100,18 @@ export async function run(o: Opts) {
   for (const h of holds) if (!problems.includes(h)) problems.push(h);
   /** In an ON week, a pick's points are the ruler's (undefined: the target isn't scored by the ruler yet). */
   const ruled = (w: number, t: any, producer: string, pts: number): number | undefined => (rulerMode(w) === "on" ? RR.ruledPoints(rulerAt.get(`${w}:${t.height}`), producer, pts) : pts);
-  /** Within-N scoring inputs for a target: its ON-week ruler entry's card (parsed once), void, and X's credit. null: no
+  /** Within-N scoring inputs for a target: its ON-week ruler entry (credits), its card (parsed once) and void. null: no
    *  scored entry (not an ON week, not scored yet, or the 48-hour fallback, where within picks count nothing). */
   const withinCards = new Map<string, any>();
-  const withinScore = (w: number, t: any): { card: any; void: boolean; credit: bigint } | null => {
+  const withinScore = (w: number, t: any): { card: any; void: boolean; e: any } | null => {
     if (rulerMode(w) !== "on") return null;
     const e = rulerAt.get(`${w}:${t.height}`);
     if (!e || RR.isFallback(e)) return null;
-    if (e.void) return { card: null, void: true, credit: 0n };
+    if (e.void) return { card: null, void: true, e };
     if (!e.card) return null;
     let card = withinCards.get(`${w}:${t.height}`);
     if (!card) { card = JSON.parse(e.card); withinCards.set(`${w}:${t.height}`, card); }
-    return { card, void: false, credit: withinCredit(e) };
+    return { card, void: false, e };
   };
   const rulerScored = (w: number, from: number, to: number) => rulerMode(w) !== "on" || (all.get(w)?.targets || []).every((t: any) => t.time < from || t.time >= to || t.void || ruled(w, t, "", 0) !== undefined);
   const rowsOf = (from: number, to: number) => {
@@ -1129,7 +1132,7 @@ export async function run(o: Opts) {
         const sc = withinScore(wf.week, t);
         if (!sc) continue;   // not scored by the ruler yet (an ON week waits), or not an ON week: nothing counts yet
         for (const [player, producer, pickTime, ranked] of list) {
-          const r = W.scoreWithin(sc.card, producer, [t.signer ?? "", ...t.next], n, Number(RR.CAP), sc.void, sc.credit);
+          const r = W.scoreWithin(sc.card, producer, [t.signer ?? "", ...t.next], n, Number(RR.CAP), sc.void, sc.void ? 0n : withinCredit(sc.e, producer));
           within = true;
           rows.push({ player, height: t.height, time: t.time, pickTime: pickTime >= from && pickTime < to ? pickTime : NaN, correct: r.pts10 > 0, pts: Math.floor((r.pts10 + 5) / 10), pts10: r.pts10, ranked: !!ranked });
         }

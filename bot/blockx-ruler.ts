@@ -123,7 +123,19 @@ export function loadLedger(dir: string): any {
 /** A target's ruler entry. card: the canonical card JSON text (never re-made once published) | null with a note.
  *  points: what a right pick on the signer scores (hundredths); 0 when void or no entry. A wrong pick always scores 0. */
 export type RulerTarget = { round: number; height: number; lock: number; cardRound: string; window: Window; card: string | null; note: string | null;
-  signer: string | null; points: number; void: boolean; why: string | null };
+  signer: string | null; points: number; void: boolean; why: string | null;
+  /** Within 5 / within 10 (Block X, only on a target that carries `next`; Ruler, TO-BLOCKX-WITHIN-CREDIT-ANSWER): each
+   *  distinct signer of X … X+9 → its own credit at block X in millionths (null: no row on the card). Keys sorted. */
+  credits?: Record<string, number | null> };
+/** The `credits` of a within-N target: creditOf(own, eff(a, X)) for each distinct signer of X … X+9, keys sorted. */
+export function creditsOf(card: any, L: any, X: number, signers: string[]): Record<string, number | null> {
+  const out: Record<string, number | null> = {};
+  for (const a of [...new Set(signers)].sort()) {
+    const p = (card.producers || []).find((x: any) => x.a === a);
+    out[a] = p ? Number(R.creditOf(big(p.own), big(L.eff(a, X)))) : null;
+  }
+  return out;
+}
 /** X<week>-<d>.json, d = 0 (Monday) … 6 (Sunday) by the target's UTC day: at most 24 cards, so no file nears 2 MB. */
 export type RulerDay = { v: 1; week: number; day: number; rulerFrom: number | null; mode: "off" | "shadow" | "on"; shadow: boolean; targets: RulerTarget[] };
 export const xName = (week: number, day: number) => `X${String(week).padStart(3, "0")}-${day}.json`;
@@ -149,7 +161,7 @@ export const isFallback = (e: { card?: unknown; void?: unknown; why?: unknown } 
 /** A final, recorded target's ruler entry. L: the ruler's ledger (null: unavailable this run). old: last run's entry
  *  (kept as published once it has a card). now: the run's head time (for the wait). A target the recorder voided is
  *  void here too (no points). */
-export function entryFor(L: any, t: { round: number; height: number; time: number; signer: string | null; void?: boolean }, lead: number, now: number, old?: RulerTarget | null, fallback = false): RulerTarget {
+export function entryFor(L: any, t: { round: number; height: number; time: number; signer: string | null; void?: boolean; next?: string[] }, lead: number, now: number, old?: RulerTarget | null, fallback = false): RulerTarget {
   const lock = t.height - lead, cardRound = roundOf(t.time), window = windowOf(lock);
   // Repo Lens #G-35 G35-1: an entry that has a card, or is void, is final as published: never made again.
   if (old && (old.card || old.void === true || isFallback(old)) && old.height === t.height && old.cardRound === cardRound && JSON.stringify(old.window) === JSON.stringify(window)) return old;
@@ -163,8 +175,10 @@ export function entryFor(L: any, t: { round: number; height: number; time: numbe
   if (!L) return wait("not yet: the ruler's data isn't available this run");
   if (t.height + R.DELAY > L.to || lock + 20 > L.to) return wait(`not yet: the ruler's data reaches block ${L.to}, the target is block ${t.height}`);
   try {
-    const card = cardFor(L, lock, t.time), text = R.cardJson(card), sc = scoreTarget(JSON.parse(text), L, t.height, t.signer);
-    return { ...base, card: text, points: sc.points, void: sc.void, why: sc.why };
+    const card = cardFor(L, lock, t.time), text = R.cardJson(card), parsed = JSON.parse(text), sc = scoreTarget(parsed, L, t.height, t.signer);
+    const e: RulerTarget = { ...base, card: text, points: sc.points, void: sc.void, why: sc.why };
+    if (Array.isArray(t.next) && !sc.void) e.credits = creditsOf(parsed, L, t.height, [t.signer, ...t.next]);
+    return e;
   } catch (e) {
     const m = (e as Error).message;
     return wait(/not yet/.test(m) ? m : `the ruler couldn't make this card: ${m}`);

@@ -7,7 +7,8 @@
  *  5. the card is the target's own card (the exact pick's).
  *  Ruler: all five YES (claude/ruler/TO-BLOCKX-WITHIN-N-INPUTS-ANSWER-2026-12-01.md).
  *  Units: an exact right pick is 100 × multiplier points (pts10 = 1000 × multiplier × credit); the worth is thousandths of
- *  that base, so pts10 = floor(worth × credit ÷ 1,000,000) with X's credit (millionths). */
+ *  that base, so pts10 = floor(worth × credit ÷ 1,000,000) with the PICKED producer's own credit at block X (millionths; Ruler,
+ *  TO-BLOCKX-WITHIN-CREDIT-ANSWER-2026-12-01: the entry's `credits`). */
 import * as RR from "../blockx-ruler.ts";
 import { createRequire } from "node:module";
 const W = createRequire(import.meta.url)("../../web/within-worth.js");

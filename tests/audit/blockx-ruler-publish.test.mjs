@@ -212,8 +212,10 @@ test("G35-4: in an ON week the page shows the ruler's points, not the week file'
 // ── Within 5 / within 10: an ON week's board in tenths, recounted in Python (the twin of withinScore + scoreWithin) ──
 test("within-N: an ON week with games 18/19 picks is recounted in tenths (JS = Python); a wrong pts10 holds the board", async () => {
   const W = await import(path.resolve(APP, "bot/games/blockx-within.ts"));
-  const e = entry(); if (e.void || !e.card) return assert.fail("the fixture's entry should be scored");
   const next = Array.from({ length: 9 }, (_, k) => L0.signer(X + 1 + k));
+  // The entry of a within-N target carries `credits` (each distinct signer's own credit at X; Ruler's answer).
+  const e = BR.entryFor(L0, { ...target, next }, 100, T_X + 7200000, null); if (e.void || !e.card) return assert.fail("the fixture's entry should be scored");
+  assert.deepEqual(Object.keys(e.credits), [...new Set([signer, ...next])].sort(), "one credit per distinct signer of X … X+9, keys sorted");
   const card = JSON.parse(e.card), entryOf = (a) => card.producers.find((p) => p.a === a && p.entry === true);
   const hitter = [signer, ...next].slice(0, 5).find((a) => entryOf(a)) ?? signer;
   const miss = card.producers.find((p) => p.entry === true && ![signer, ...next].includes(p.a))?.a;
@@ -224,7 +226,8 @@ test("within-N: an ON week with games 18/19 picks is recounted in tenths (JS = P
   const t = { ...target, next, w5: [[B, hitter, T_X - 3600000, 0], [D, edge, T_X - 3600000, 0]], w10: [[C, hitter, T_X - 3600000, 0], ...(miss ? [[B, miss, T_X - 3600000, 0]] : [])] };
   const pub = (() => { const p = tmp(); write(p, "W004.json", { ...weekFile, targets: [t] }); write(p, "X004-1.json", dayFile(4, "on", e)); return p; })();
   const NOW5 = GENESIS + 5 * WEEK + 3600000, env = { BLOCKX_RULER_FROM_WEEK: "4", WITHIN_PY: path.resolve(APP, "bot/within_worth.py") };
-  const w5 = W.scoreWithin(card, hitter, [signer, ...next], 5, 120).pts10, w10 = W.scoreWithin(card, hitter, [signer, ...next], 10, 120).pts10;
+  const cr = BigInt(e.credits[hitter] ?? 0);
+  const w5 = W.scoreWithin(card, hitter, [signer, ...next], 5, 120, false, cr).pts10, w10 = W.scoreWithin(card, hitter, [signer, ...next], 10, 120, false, cr).pts10;
   assert.ok(w5 > 0 && w10 > 0, "the hitter signs in the window and has an entry");
   const exact = e.points * 10;
   const want = { [A]: exact, [target.picks[1][0]]: 0, [B]: w5, [C]: w10, [D]: 0 };
@@ -236,4 +239,12 @@ test("within-N: an ON week with games 18/19 picks is recounted in tenths (JS = P
   const bad = tmp(); write(bad, "board.json", board(Object.entries({ ...want, [B]: w5 + 1 }).map(([a, p]) => row(a, p))));
   const rb = check(bad, pub, { now: NOW5, env });
   assert.ok(rb.held.includes("blockx/board.json"), rb.out); assert.match(rb.out, /points aren't the ruler's/);
+  // The day file's credits are recomputed in Python: a changed credit holds that day file.
+  const pubBad = (() => { const p = tmp(); write(p, "W004.json", { ...weekFile, targets: [t] }); write(p, "X004-0.json", { ...dayFile(4, "on"), day: 0, targets: [] }); return p; })();
+  const inc = tmp(); write(inc, "X004-1.json", dayFile(4, "on", { ...e, credits: { ...e.credits, [hitter]: (e.credits[hitter] ?? 0) === 0 ? 1 : 0 } }));
+  const rc = check(inc, pubBad, { now: NOW5, env });
+  assert.ok(rc.held.includes("blockx/X004-1.json"), rc.out); assert.match(rc.out, /within-N credits aren't the card's/);
+  const good = tmp(); write(good, "X004-1.json", dayFile(4, "on", e));
+  const rg = check(good, pubBad, { now: NOW5, env });
+  assert.ok(!rg.held.includes("blockx/X004-1.json"), rg.out);
 });
