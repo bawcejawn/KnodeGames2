@@ -444,7 +444,7 @@ test("page (option A): the ruler box lists the race types' results and their voi
 });
 
 // Repo Lens #G-29 probes (append to tests/audit/race-ruler.test.mjs; uses its go / publish / read / copy / bareRepo / tmp / published).
-test("Repo Lens #G-29: a typed ruler file with a wrong window, or another type's cards, is held alone; R002-5.json is refused", async () => {
+test("Repo Lens #G-29: a typed ruler file with a wrong window, or another type's cards, is held alone; R002-5.json is held while the split is off", async () => {
   let d = "";
   for (const t of ["00", "01", "02"]) d = await go(U(`2026-11-02T${t}:37Z`), d, { rulerFrom: 2, typesFrom: 2 });
   const env = { RACE_RULER_FROM_WEEK: "2", RACE_TYPES_FROM: "2" }, at = U("2026-11-02T02:45Z");
@@ -461,10 +461,46 @@ test("Repo Lens #G-29: a typed ruler file with a wrong window, or another type's
   const b2 = base(), r2 = publish(t3, b2, at, env);
   assert.ok(r2.ok, r2.out); assert.match(r2.out, /R002-3\.json \(VHP ruler\) held/);
   assert.equal(published(b2, "R002-3.json"), null); assert.ok(published(b2, "R002-1.json"));
-  // 3. a type that doesn't exist
+  // 3. D-1065: R###-5.json (the 1-hour races' Thursday-Sunday half) is held alone while the half-week split is off
   const t5 = copy(d); fs.copyFileSync(path.join(t5, "R002-1.json"), path.join(t5, "R002-5.json"));
-  const r3 = publish(t5, base(), at, env);
-  assert.match(r3.out, /Refusing to publish unexpected files.*R002-5\.json/);
+  const b3 = base(), r3 = publish(t5, b3, at, env);
+  assert.ok(r3.ok, r3.out); assert.match(r3.out, /R002-5\.json \(VHP ruler\) held.*only in a week the half-week split is on/);
+  assert.equal(published(b3, "R002-5.json"), null); assert.ok(published(b3, "R002-1.json"));
+  // 4. a part that doesn't exist is refused (the whole run)
+  const t6 = copy(d); fs.copyFileSync(path.join(t6, "R002-1.json"), path.join(t6, "R002-6.json"));
+  const r4 = publish(t6, base(), at, env);
+  assert.match(r4.out, /Refusing to publish unexpected files.*R002-6\.json/);
+});
+
+// D-1065 (Race's half-week split, TO-ARCHITECTURE-R1-SPLIT-RACEYML-2026-12-02): in a split week the publish check takes
+// R<week>-1.json (Monday-Wednesday 1-hour races) and R<week>-5.json (Thursday-Sunday) and holds an entry in the wrong half.
+test("D-1065: in a split week R###-1 and R###-5 both publish; an entry in the wrong half is held alone", async () => {
+  let d = "";
+  for (const t of ["00", "01", "02"]) d = await go(U(`2026-11-02T${t}:37Z`), d, { rulerFrom: 2, typesFrom: 2 });
+  const env = { RACE_RULER_FROM_WEEK: "2", RACE_TYPES_FROM: "2", RACE_R1_SPLIT_FROM: "2" }, at = U("2026-11-02T02:45Z");
+  const base = () => { const b = bareRepo(), w1 = tmp(); fs.writeFileSync(path.join(w1, "R001.json"), JSON.stringify({ v: 1, week: 1, rulerFrom: 2, mode: "shadow", shadow: true, races: [] }) + "\n"); assert.ok(publish(w1, b, U("2026-10-31T12:00Z"), env).ok); return b; };
+  const p1 = read(d, "R002-1.json");
+  assert.ok(p1.races.some((e) => e.card), "the fixture has Monday 1-hour cards");
+  // 1. part 1 (Monday's races) + an empty part 5 (before Thursday): both published
+  const w = copy(d); fs.writeFileSync(path.join(w, "R002-5.json"), JSON.stringify({ ...p1, races: [] }) + "\n");
+  const b1 = base(), r1 = publish(w, b1, at, env);
+  assert.ok(r1.ok, r1.out); assert.ok(published(b1, "R002-1.json")); assert.ok(published(b1, "R002-5.json"));
+  // 2. Monday's races under part 5's name: part 5 is held alone (part 1 still published)
+  const w2 = copy(d); fs.writeFileSync(path.join(w2, "R002-5.json"), JSON.stringify(p1) + "\n");
+  const b2 = base(), r2 = publish(w2, b2, at, env);
+  assert.ok(r2.ok, r2.out); assert.match(r2.out, /R002-5\.json \(VHP ruler\) held.*part 5 holds only Thursday-Sunday 1-hour races/);
+  assert.equal(published(b2, "R002-5.json"), null); assert.ok(published(b2, "R002-1.json"));
+  // 3. the workflow keeps the split's week equal to web/race-math.js (null = off), and never sets the tests' override
+  const yml = fs.readFileSync(path.join(APP, ".github/workflows/race.yml"), "utf8");
+  const ymlWeek = /^\s*R1_SPLIT_FROM_WEEK = (None|\d+)$/m.exec(yml)[1];
+  await import(path.resolve(APP, "web/race-math.js")); const M = globalThis.KRaceMath;
+  const pageWeek = M.R1_SPLIT_FROM_WEEK === undefined ? null : M.R1_SPLIT_FROM_WEEK;
+  assert.equal(ymlWeek === "None" ? null : Number(ymlWeek), pageWeek, "race.yml's R1_SPLIT_FROM_WEEK = web/race-math.js's (null until Race's PR sets it)");
+  assert.doesNotMatch(yml, /RACE_R1_SPLIT_FROM:/, "the workflow never sets the tests' override");
+  // 4. every place race.yml reads or writes a ruler part allows part 5
+  // 5. the vault recount (typed_ruled) reads a split week's 1-hour races from both parts
+  assert.match(yml, /if ty == 1:   # D-1065: the 1-hour races' Thu-Sun half is in R<week>-5\.json\n\s*r5 = week_json\(w, "R%03d-5\.json"\)\n\s*if type\(r5\) is dict and r5\.get\("week"\) == w and r5\.get\("mode"\) == "on" and type\(r5\.get\("races"\)\) is list: rf = \{"races": list\(rf\["races"\]\) \+ list\(r5\["races"\]\)\}/);
+  for (const re of [/R\[0-9\]\{3\}-\[1-5\]\)\\\.json\$ \]\]; then git show "FETCH_HEAD/, /R\[0-9\]\[0-9\]\[0-9\]-\[1-5\]\\\)\\\.json/, /R\[0-9\]\{3\}-\[1-5\]\|index\)/, /R\[0-9\]\{3\}\(-\[1-5\]\)\?/]) assert.match(yml, re);
 });
 
 // ── Repo Lens #G-29 G29-1 (Low): a typed race the ruler never scored is waited for like a 6-hour race, then listed in skipped ──

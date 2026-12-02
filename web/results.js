@@ -82,6 +82,12 @@
       }
       if (!this.weeks.length) { box.replaceChildren(el("div", { class: "empty", text: "No races recorded yet." })); return; }
       if (this.week == null || !this.weeks.includes(this.week)) this.week = this.weeks[0];
+      // First open: the race length the player last used on the Race page (Race's "pr-type": "0" 6-hour, "1" 1-hour,
+      // "2" 2-hour, "3" daily, "4" weekly; missing or anything else = 6-hour). Read only: this page never writes it.
+      if (!this.typeRead) {
+        this.typeRead = true;
+        try { const v = Number(localStorage.getItem("pr-type")); if ([0, 1, 2, 3, 4].includes(v)) this.type = v; } catch { /* per-viewer convenience only */ }
+      }
       await this.load(this.week);
       this.need(this.week, this.type);   // the shown length's files, if it isn't the 6-hour races; then the first draw
       this.draw();
