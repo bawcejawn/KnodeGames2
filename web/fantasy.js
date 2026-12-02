@@ -278,7 +278,9 @@ function start() {
     if (!l || !me()) { r.hidden = true; return; }
     r.hidden = false;
     if (mine.monday || !mine.inForce) { r.replaceChildren(el("b", { text: mine.monday ? "New week: free changes." : "First team: free changes." }), " Pick any five that fit the budget. After this, it's one change a day."); return; }
-    const n = draft.length === F.TEAM ? F.changes(mine.inForce, draft) : Math.min(2, F.TEAM - draft.filter((a) => mine.inForce.includes(a)).length);
+    // Bot review bug 4: an empty or part-filled team is not "2 changes". Until all five are in, count only the
+    // producers brought in that weren't in yesterday's team (empty slots may still be filled with the same ones).
+    const n = draft.length === F.TEAM ? F.changes(mine.inForce, draft) : Math.min(2, draft.filter((a) => !mine.inForce.includes(a)).length);
     if (n > 1) r.classList.add("bad");
     r.replaceChildren(el("span", { class: "fx-pips", "aria-hidden": "true" }, el("i", { class: n >= 1 ? "on" : "" })),
       el("b", { text: n === 0 ? "1 change left" : n === 1 ? "Change used" : `${n} changes: 1 too many` }), " for this day. A change is swapping one producer, or moving the C (a producer you bring in may take the C as part of its swap).");

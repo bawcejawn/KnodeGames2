@@ -17,3 +17,16 @@ test("a failed read hides the 'Teams open…' wording and the Your move box; onl
   assert.match(js, /if \(!depFailed && !filesFailed\) say\(!PICKS \? "Teams open when the Knode Games Picks games are live\./);
   assert.match(css, /\.fx-next\[hidden\] \{ display: none; \}/);
 });
+
+// Bot review (owner, Wed 2 Dec 4:05 PM) bug 4: an empty team said "2 changes: 1 too many".
+test("an empty or part-filled team counts only producers brought in, never '2 changes' for empty slots", () => {
+  assert.match(js, /: Math\.min\(2, draft\.filter\(\(a\) => !mine\.inForce\.includes\(a\)\)\.length\);/);
+  assert.doesNotMatch(js, /Math\.min\(2, F\.TEAM - draft\.filter\(\(a\) => mine\.inForce\.includes\(a\)\)\.length\)/);
+  // The same count, run on examples: empty, two kept, one new in four, two new in four.
+  const inForce = ["A", "B", "C", "D", "E"];
+  const n = (draft) => Math.min(2, draft.filter((a) => !inForce.includes(a)).length);
+  assert.equal(n([]), 0);
+  assert.equal(n(["A", "B"]), 0);
+  assert.equal(n(["A", "B", "C", "X"]), 1);
+  assert.equal(n(["A", "B", "X", "Y"]), 2);
+});
