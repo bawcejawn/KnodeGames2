@@ -950,7 +950,11 @@
     const shown = sortBy === "place" ? [...order].sort((p, q) => placeOf(p) - placeOf(q) || order.indexOf(p) - order.indexOf(q))
       : sortBy === "name" ? [...order].sort((p, q) => nameOf(p).localeCompare(nameOf(q), undefined, { sensitivity: "base" }) || (p < q ? -1 : 1))
       : order;
-    const upc = upcoming(rtype).slice(0, 3);
+    // Owner 2 Dec ("only 2 picks could be submitted on 1 card"): the 1-hour and 2-hour cards page through more upcoming
+    // races, 3 at a time, so one card can fill the 10-pick basket. Daily and weekly still show their one next race.
+    const allUp = upcoming(rtype), pages = Math.max(1, Math.ceil(allUp.length / RT_PER_PAGE));
+    if (rtPage >= pages) rtPage = pages - 1;
+    const upc = allUp.slice(rtPage * RT_PER_PAGE, rtPage * RT_PER_PAGE + RT_PER_PAGE);
     const grid = `grid-template-columns:minmax(0,230px) minmax(120px,1fr) 104px repeat(${upc.length},62px)`;
     const head = el("div", { class: "pr-lane rt-lane rt-head", style: grid }, el("div", { text: "Producer" }), packView ? el("div", { class: "pr-packlbl", text: "← further back · leading →" }) : rulerEl(cur.end - cur.start, { 1: 15 * 60000, 2: 30 * 60000, 3: 6 * HOURMS, 4: DAYMS }[rtype] || HOURMS), el("div", { class: "pr-gap", text: "Standing" }),
       ...upc.map((r) => el("div", { class: "rt-pc", title: `Race starting ${dayTime(r.start)}` }, el("b", { text: rtype >= 3 ? dayTime(r.start).replace(/ UTC$/, "") : clock(r.start) }), el("span", { text: `locks ${dur(r.start - now)}` }))));
@@ -983,10 +987,17 @@
         el("div", { class: "pr-gap" }, r ? ((() => { const L = ended ? endLabel(ROt, a, rk - 1) : { text: rk === 1 ? "Leading" : null }; return L.text ? el("b", { text: L.text }) : `${fmt(r.behind, 1)} behind`; })()) : "–", el("br"), el("span", { class: "ago", text: `${fmt(r ? r.steps : 0, 1)} steps` })),
         ...cells);
       // R4-60 L-1: a lane holding your pick or draft for any upcoming race stays visible under the "Show all" cap.
-      if (upc.some((u) => { const k = `${rtype}:${u.index}`; return (rtDrafts.get(k) || rtPicks.get(k)) === a; })) lane.classList.add("mine");
+      if (allUp.some((u) => { const k = `${rtype}:${u.index}`; return (rtDrafts.get(k) || rtPicks.get(k)) === a; })) lane.classList.add("mine");
       return lane;
     });
-    $("rt-track").replaceChildren(head, ...capLanes(lanes, String(rtype), () => rtRender(true)));
+    // The pager: shown only when the card has more upcoming races than fit (1-hour: 9, 2-hour: 6).
+    const first = rtPage * RT_PER_PAGE + 1, last = Math.min(allUp.length, first + RT_PER_PAGE - 1);
+    const chosenLater = allUp.filter((u, i) => (i < first - 1 || i >= last) && rtDrafts.has(`${rtype}:${u.index}`)).length;
+    const pager = pages < 2 ? null : el("div", { class: "rt-win rt-pager", id: "rt-pager" },
+      el("span", { class: "rt-wl", text: `Races ${first}–${last} of the next ${allUp.length}${chosenLater ? ` · ${chosenLater} more chosen on other pages` : ""}` }),
+      el("button", { type: "button", disabled: rtPage === 0 || undefined, onclick: () => { rtPage = Math.max(0, rtPage - 1); rtRender(true); } }, "← Earlier"),
+      el("button", { type: "button", disabled: rtPage >= pages - 1 || undefined, onclick: () => { rtPage = Math.min(pages - 1, rtPage + 1); rtRender(true); } }, "Later races →"));
+    $("rt-track").replaceChildren(...(pager ? [pager] : []), head, ...capLanes(lanes, String(rtype), () => rtRender(true)));
     // M-768: the Ruler's words (M-739) for "No handicap this hour", once under the board when a lane shows it.
     { const n = $("rt-sitsout"); if (n) { const any = !!card && order.some((a) => !hm.has(a)); n.hidden = !any; n.textContent = any ? SITS_OUT : ""; } }
   }
@@ -1079,6 +1090,7 @@
     if (pts) pts.textContent = chipText(t);
   }
   function rtSelect(t) {
+    if (t !== rtype) rtPage = 0;   // a new card starts on its next 3 races
     rtype = t;
     heroSteps(t);
     for (const id of ["rt-track", "rt-picks"]) { const z = $(id); if (z) z.replaceChildren(); }   // L-9: no row of the old type stays on screen
@@ -1090,8 +1102,11 @@
     rtTabs();
     if (t) { rtLoadMine().then(() => rtRender(true)); }
   }
+  /** The upcoming races a card offers for picks: 9 one-hour, 6 two-hour (3 a page, RT_PER_PAGE), the next daily and weekly. */
+  const RT_PER_PAGE = 3;
+  let rtPage = 0;
   const upcoming = (type) => {
-    const i = M.typedIndex(type, Date.now()), n = type === 1 ? 6 : type === 2 ? 6 : 1;
+    const i = M.typedIndex(type, Date.now()), n = type === 1 ? 9 : type === 2 ? 6 : 1;
     return Array.from({ length: n }, (_, k) => M.typedRace(type, i + 1 + k));
   };
   async function rtLoadMine() {
