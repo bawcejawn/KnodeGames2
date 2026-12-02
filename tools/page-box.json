@@ -21,6 +21,7 @@
   "names.html": ["tool", "Get an @name for your Koinos account and see who owns one."],
   "burn.html": ["tool", "Burn KOIN into VHP for your own wallet. Keep some KOIN for Mana."],
   "me.html": ["tool", "Your points, your level and your place in every game, on one screen."],
+  "daily-card.html": ["site", "Tonight's picks from every open game, on one screen. Make the calls you want and send them together."],
   "mana.html": ["tool", "See what Mana is and how much your account has."],
   "node.html": ["tool", "Paste any Koinos producer address to see whether it is producing and how it is doing."],
   "run-node.html": ["tool", "Want to run your own Koinos node? This guide has 10 steps, each with the exact command."],

@@ -29,6 +29,7 @@
   <link rel="icon" href="favicon.ico?v=2" sizes="48x48">
   <link rel="icon" href="media/icon-192.png?v=2" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="media/icon-180.png?v=2">
+  <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#14213D">
   <link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts/inter.css">
@@ -101,7 +102,7 @@
     .px .who a:hover { text-decoration: underline; }
     .px .who small { font-size: 12px; color: var(--muted); }
     /* a pick button. Picked: the card's orange. */
-    .price { font: inherit; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 72px; min-height: 46px; padding: 4px 8px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; transition: transform .1s ease, background-color .12s ease, border-color .12s ease; }
+    .price { font: inherit; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 72px; min-height: 48px; padding: 4px 8px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; transition: transform .1s ease, background-color .12s ease, border-color .12s ease; }
     .price b { font-family: var(--num); font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; font-stretch: 112%; }
     .price small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
     .price:hover:not(:disabled) { border-color: var(--ink); }
@@ -301,6 +302,7 @@
     <div class="cb" id="build">
       <section aria-label="Choose your picks">
         <div class="games" role="group" aria-label="Games" id="games"></div>
+        <p class="note" id="live-now">Live now: Producer Race and Block X. More games join the card later.</p>
         <div id="board"></div>
         <p class="note" id="price-note"></p>
       </section>
@@ -418,7 +420,7 @@
       <p class="foot-node"><b>Run your own node:</b> <a href="https://www.koinosai.com/" target="_blank" rel="noopener">Koinos AI, your own AI and node</a> · <a href="run-node.html">Step by step with PowerShell and Docker</a></p>
       <div class="foot-row">
         <span>Knode Games runs fully on Koinos. Source-available.</span>
-        <span class="foot-links"><a href="index.html#welcome">New here? Quick tour</a> · <a href="trust.html">Trust</a> · <a href="fairness.html">Fairness</a> · <a href="terms.html">Terms &amp; risks</a> · <a href="install.html">Install app</a> · <a href="https://github.com/bawcejawn/KnodeGames2" target="_blank" rel="noopener">Source code</a></span>
+        <span class="foot-links"><a href="index.html#welcome">New here? Quick tour</a> · <a href="trust.html">Trust</a> · <a href="fairness.html">Fairness</a> · <a href="terms.html">Terms &amp; risks</a> · <a href="install.html">Install app</a> · <a href="https://x.com/KnodeGames" target="_blank" rel="noopener">Knode Games on X</a> · <a href="https://github.com/bawcejawn/KnodeGames2" target="_blank" rel="noopener">Source code</a></span>
       </div>
     </div>
   </footer>
@@ -436,6 +438,7 @@
   <script src="race-math.js"></script>
   <script src="blockx-math.js"></script>
   <script src="combo-math.js"></script>
+  <script src="names.js"></script>
   <script type="module" src="combo.js"></script>
   <script src="who-pays.js"></script>
   <script src="vendor/posthog-1.438.13.js"></script>
