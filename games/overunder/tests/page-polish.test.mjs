@@ -31,3 +31,10 @@ test("UI Hub (D-1095 wording): the Send bar is always in view and says 'Send my 
   assert.match(js, /\$\("ou-actions"\)\.classList\.toggle\("ready", true\);/);
   assert.match(js, /`Send my picks \(\$\{n\} of 10\)`/);
 });
+
+test("RL6 #276 (rule 16 / F1): the Mana estimate and who pays under Send, same words as Block X", () => {
+  assert.match(js, /`\$\{est !== null \? `About \$\{est\.toFixed\(1\)\} Mana\. ` : ""\}Free while today's free Mana lasts; after that your own Mana pays\.`/);
+  assert.match(js, /n \? `\$\{whoPays\(n\)\} Picks can't be changed once sent\.`/);
+  assert.match(js, /BATCH = PICKS && gd && gd\.sponsor && gd\.sponsor\.batch \? \{ b: gd\.sponsor\.batch, k: `\$\{PICKS\}:8ce33c6c` \} : null;/);
+  assert.doesNotMatch(js, /A first pick is free: Knode's Mana sponsor pays/);
+});
