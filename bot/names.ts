@@ -65,7 +65,6 @@ export function producersFrom(files: Record<string, string>, now: number): Set<s
   }
   return out;
 }
-/** Players on the published leaderboards (race-data board.json): their nicknames are looked up too. */
 /** Every wallet on a leaderboard: the Race's board.json and every game's board-<game>.json (games-data, M-756: before,
  *  only the Race's players had their @names looked up, so players of the other games showed short addresses). */
 export const BOARD_FILE = /^board(-[a-z0-9]+)?\.json$/;

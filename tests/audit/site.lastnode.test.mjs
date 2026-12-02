@@ -91,7 +91,7 @@ test("owner 2026-10-29: nothing is picked during the race; the backup is set wit
   assert.match(js, /if \(who !== mineWho\) \{ drafts\.clear\(\); myPicks\.clear\(\); mineWho = who; mineOk = false; mineErr = false; \}/);
 });
 
-test("lastnode.js: a late ruler card is said plainly, with what the 48-hour fallback does (Last Node chat, 15 Nov 2026; M-805 timings)", () => {
+test("lastnode.js: a slow ruler card reads calm (D-963), and the 48-hour fallback is said in its last 6 hours (Last Node chat, 15 Nov 2026; M-805 timings; M-1055)", () => {
   const js = read("lastnode.js");
   const a = js.indexOf("  const RULER_LATE"), b = js.indexOf("  function renderRuler(");
   assert.ok(a > 0 && b > a);
@@ -101,10 +101,12 @@ test("lastnode.js: a late ruler card is said plainly, with what the 48-hour fall
     assert.match(lateNote(t), /waiting for the ruler's data for this hour \(usually 1 to 2\.5 hours\)/);
     assert.doesNotMatch(lateNote(t), /late|called off|cancel/);
   }
-  // After 3 hours: "late", still no cancel talk until 24 hours.
-  assert.match(lateNote(4 * 3600000), /the ruler's data for this hour is late \(about 4 hours since the hour ended\)/);
-  assert.doesNotMatch(lateNote(10 * 3600000), /called off|cancel/);
-  // From 24 hours: the 48-hour rule, counted from the hour's end.
-  assert.match(lateNote(30 * 3600000), /about 30 hours since the hour ended.*in about 18 hours, today's race is called off and no one scores/);
-  assert.match(lateNote(49 * 3600000), /Today's race is being called off: no one scores/);
+  // After 3 hours (D-963, Library M-1055): calm "Updating" words, no alarm, no cancel talk until the last 6 hours.
+  const at = Date.UTC(2026, 10, 30, 20, 5);   // next run 20:22 UTC
+  const next = new Date(Date.UTC(2026, 10, 30, 20, 22)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  assert.equal(lateNote(4 * 3600000, 0, at), ` · Updating: the cut waits for this hour's ruler data. Next update about ${next}. Nothing is decided without it.`);
+  for (const t of [4, 10, 30, 41.5].map((h) => h * 3600000)) assert.doesNotMatch(lateNote(t, 0, at), /late|overdue|behind|called off|cancel/, String(t));
+  // The 48-hour rule, said only in its last 6 hours, counted from the hour's end; plainly once it happens.
+  assert.match(lateNote(44 * 3600000, 0, at), /in about 4 hours, today's race is called off and no one scores/);
+  assert.match(lateNote(49 * 3600000, 0, at), /Today's race is being called off: no one scores/);
 });
