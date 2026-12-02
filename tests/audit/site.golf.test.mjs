@@ -175,7 +175,7 @@ test("Golf's first screen (D-1081): one sentence, one primary button, a short sc
   assert.match(js, /drawCard\(\); drawNext\(\); drawTodo\(\); drawClub\(\);/);
   assert.match(js, /`Your round: \$\{n\} of \$\{live\.length\} holes played\$\{so\} · next: \$\{name\}\.`, `Play \$\{name\}`, href/);
   assert.match(js, /`Your round: all \$\{live\.length\} holes played\$\{so\}\.`, "See the leaderboard"/);
-  assert.match(js, /`\$\{weekLabel\(wf\.week\)\} · \$\{state\} · \$\{live\.length\} holes · par \$\{G\.PAR \* counted\}`/);
+  assert.match(js, /`\$\{weekLabel\(wf\.week\)\} · \$\{state\} · \$\{live\.length\} holes\$\{scoring\.length < live\.length \? ` \(\$\{scoring\.length\} counting\)` : ""\} · par \$\{G\.PAR \* counted\}`/);
   assert.doesNotMatch(js, /after the mulligan`|showing the leader's card|from \$\{day\(wf\.start\)\} \(UTC\)/, "the long scorecard line is gone");
   assert.match(html, /<b>The mulligan\.<\/b>/, "the mulligan is still explained in the Rules fold");
 });
@@ -189,4 +189,17 @@ test("Golf's first screen: a final week never says \"No round yet\" (RL6 on #284
   assert.match(body, /"This week's course is closed\. The new week's scorecards appear within the hour\.", "See the leaderboard"/);
   assert.match(body, /if \(!wf \|\| !who\) return go\("No round yet: play any game this week to start one\."/);
   assert.doesNotMatch(body, /wf\.final \|\| !who/, "final weeks no longer fall into No round yet");
+});
+
+test("Golf scorecard: a live hole with too few scorers reads \"Not counted yet\", never \"Didn't play · Lost ball\" (owner bots bug 1)", () => {
+  const js = read("web/golf.js");
+  const draw = js.slice(js.indexOf("function drawCard()"), js.indexOf("function drawNext()"));
+  assert.match(draw, /const onCards = new Set\(wf\.cards\.flatMap\(\(c\) => c\.holes\.map\(\(x\) => x\[0\]\)\)\);/);
+  assert.match(draw, /const counts = \(h\) => h\.status !== "skipped" && \(wf\.cards\.length \? onCards\.has\(h\.id\) : !h\.why\);/);
+  assert.match(draw, /const counted = scoring\.length >= 2 \? scoring\.length - 1 : 0;/, "par counts only holes on the cards");
+  const not = draw.indexOf("if (!counts(h))"), lost = draw.indexOf('"Didn\'t play"');
+  assert.ok(not > 0 && not < lost, "the not-counted branch runs before the Didn't-play line");
+  assert.match(draw, /el\("span", \{ class: "gf-tag", text: "Not counted yet" \}\), el\("span", \{ class: "gf-name", text: h\.why \|\| "" \}\)/);
+  assert.match(js, /function playedBy\(wf, card, who\)/);
+  assert.equal((js.match(/const played = playedBy\(wf, card, who\);/g) || []).length, 2, "next step and to-do both count a hole the wallet played but that isn't counted yet");
 });
