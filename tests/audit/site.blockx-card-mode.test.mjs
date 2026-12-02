@@ -23,3 +23,20 @@ test("the reveal line sits on the round card (no button added there) and reads o
   assert.match(fn, /right in a row/);
   assert.match(js, /function renderResults\(\) \{\n\s+renderReveal\(\);/);
 });
+
+// F1 (owner, 2 Dec: "Picks not sent: insufficient rc (code 104)"): at most 7 picks per send (the sponsor's limit), the
+// estimate and who pays shown before Send, a plain sentence instead of the raw error, and the picks kept on a failure.
+test("Send my picks: 7 per send, estimate and who pays before Send, plain words on a Mana failure, the list kept", () => {
+  assert.match(js, /const SEND_MAX = 7;/);
+  assert.match(js, /\.slice\(0, SEND_MAX\);/);
+  assert.match(js, /Free while today's free Mana lasts; after that your own Mana pays\./);
+  assert.match(js, /About \$\{fmt\(est, 1\)\} Mana\. /);
+  assert.match(js, /manaShort\(m\) \? "Your picks weren't saved: there wasn't enough Mana for this send\. They are still in your list\./);
+  // the list is cleared only after a send that went through
+  const fn = js.slice(js.indexOf("async function sendQueue()"), js.indexOf("const CHANGE_MANA"));
+  assert.ok(fn.indexOf("queue.delete(r)") > fn.indexOf("await W.sendBatch(") && fn.indexOf("queue.delete(r)") < fn.indexOf("} catch (e) {"));
+  // the live batch numbers: 6 picks = 0.9 + 6 × 0.25 + 0.5 = 2.9 Mana
+  const dep = JSON.parse(fs.readFileSync(path.join(APP, "game-data/deployment.json"), "utf8")).sponsor.batch;
+  const n = (v) => Number(v) / 1e8;
+  assert.equal(Math.round((n(dep.fixed) + 6 * n(dep.perOp["1LmgqBGctL9F2YkyjTXgieTXwnYHh8Y6Pm:8ce33c6c"]) + n(dep.margin)) * 10) / 10, 2.9);
+});

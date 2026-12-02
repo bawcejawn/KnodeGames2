@@ -511,10 +511,24 @@
     for (const r of [...queue.keys()]) if (!offer().includes(r)) queue.delete(r);
     if (!batchOn() || !queue.size) { bar.hidden = true; bar.replaceChildren(); return; }
     bar.hidden = false;
+    const n = Math.min(queue.size, SEND_MAX), est = batchMana(n);
     bar.replaceChildren(el("span", { text: `${queue.size} pick${queue.size === 1 ? "" : "s"} ready to send together.` }),
-      el("button", { class: "btn", type: "button", disabled: sending || undefined, onclick: sendQueue }, `Send my ${queue.size} pick${queue.size === 1 ? "" : "s"}`),
+      el("span", { class: "bx-queue-mana", text: `${est !== null && n > 1 ? `About ${fmt(est, 1)} Mana. ` : ""}Free while today's free Mana lasts; after that your own Mana pays.${queue.size > SEND_MAX ? ` Up to ${SEND_MAX} go in one send; the rest wait for the next.` : ""}` }),
+      el("button", { class: "btn", type: "button", disabled: sending || undefined, onclick: sendQueue }, `Send ${n === queue.size ? "my" : "the first"} ${n} pick${n === 1 ? "" : "s"}`),
       el("button", { class: "btn ghost", type: "button", disabled: sending || undefined, onclick: () => { queue.clear(); renderQueue(); renderTargets(true); } }, "Clear"));
   }
+  /** F1: picks per send (the sponsor's 7-operation limit) and the Mana a send of n picks asks for, from the live batch
+   *  numbers in game-data/deployment.json (fixed + n × per pick + margin; 6 picks ≈ 2.9 Mana). null: not measured. */
+  const SEND_MAX = 7;
+  const batchMana = (n) => {
+    const b = W && W.sponsor && W.sponsor.batch, k = NET.picks ? `${NET.picks}:8ce33c6c` : "";
+    const raw = (v) => (typeof v === "string" && /^[0-9]{1,16}$/.test(v) ? Number(v) / 1e8 : null);
+    if (!b || typeof b !== "object" || !b.perOp || typeof b.perOp !== "object") return null;
+    const f = raw(b.fixed), m = raw(b.margin), p = raw(b.perOp[k]);
+    return f === null || m === null || p === null ? null : f + n * p + m;
+  };
+  /** F1: a plain sentence for the chain's "insufficient rc" (the Mana limit asked was too small, or the payer was short). */
+  const manaShort = (m) => /insufficient rc|code 104/i.test(m);
   async function sendQueue() {
     const who = me();
     if (!who || !picksContract || sending || !queue.size || !batchOn()) return;
@@ -522,7 +536,9 @@
     const used = usage ? Number(usage.picks_today) || 0 : 0, max = usage ? Number(usage.max_picks_per_day) || G.PICKS_PER_DAY : G.PICKS_PER_DAY;
     const open = (r) => G.lockHeight(r) - head.height > 20;
     const mineSame = (r) => { const m = myPicks.get(r); return !!(m && m.producers && m.producers[0] === queue.get(r)); };
-    let rounds = [...queue.keys()].filter((r) => open(r) && !mineSame(r)).slice(0, 10);
+    // F1 (owner, 2 Dec): the Knode Mana sponsor pays at most 7 operations per send (Vault), so one send carries at most 7
+    // picks; the rest stay in the list for the next send.
+    let rounds = [...queue.keys()].filter((r) => open(r) && !mineSame(r)).slice(0, SEND_MAX);
     // D-743 / D-278: a change never goes in a batch (the sponsor pays first picks only). This page's list can be a minute old
     // and a pick made on another device would go out as a sponsored "first pick" that is really a change, so each round is
     // read from the chain right before; any round that already has a pick is left out and stays in the list.
@@ -548,7 +564,8 @@
       pickModal("ok", "Picks sent", [`${res.sent} pick${res.sent === 1 ? "" : "s"} sent${res.dropped ? `; ${res.dropped} locked while you were choosing, so they were left out` : ""}${changes ? `; ${changes} already had a pick, so ${changes === 1 ? "it stays" : "they stay"} in your list: tap the producer on the block to change it with your own Mana` : ""}. This list updates by itself.`], [okBtn()]);
     } catch (e) {
       const m = String((e && e.message) || e);
-      const msg = /PICKS: this round is locked|locked/i.test(m) ? "Nothing was saved; a round had locked. Try again."
+      const msg = manaShort(m) ? "Your picks weren't saved: there wasn't enough Mana for this send. They are still in your list. Send fewer at a time, or wait until your free Mana or your own Mana has refilled."
+        : /PICKS: this round is locked|locked/i.test(m) ? "Nothing was saved; a round had locked. Try again."
         : /reject|denied|cancel/i.test(m) ? "Cancelled in your wallet. Nothing was sent."
         : `Not sent: ${m.slice(0, 200)}`;
       pickModal(/Cancelled/.test(msg) ? "info" : "bad", /Cancelled/.test(msg) ? "Cancelled" : "Picks not sent", [msg], [okBtn("OK")]);

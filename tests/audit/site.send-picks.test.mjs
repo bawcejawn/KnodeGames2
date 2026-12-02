@@ -11,8 +11,8 @@ test("the bar and the Add button exist only behind W.batchReady (the sponsor's b
   assert.match(js, /if \(!batchOn\(\) \|\| !queue\.size\) \{ bar\.hidden = true/);
   assert.match(w, /batchReady: batchReady,/);
 });
-test("at most 10 per transaction, locked rounds dropped right before signing, the daily picks counted", () => {
-  assert.match(js, /\.slice\(0, 10\)/);
+test("at most 7 per transaction (the sponsor's limit, F1 2 Dec; was 10), locked rounds dropped right before signing, the daily picks counted", () => {
+  assert.match(js, /\.slice\(0, SEND_MAX\)/); assert.match(js, /const SEND_MAX = 7;/);
   assert.match(js, /stillOpen: \(o\) => open\(o\.__round\)/);
   assert.match(js, /used \+ rounds\.length > max/);
   assert.match(js, /Nothing was saved; a round had locked\. Try again\./);
