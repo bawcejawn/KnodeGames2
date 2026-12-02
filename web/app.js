@@ -1476,7 +1476,7 @@
    *  (games/questions/game.json sponsor manaLimit); who pays follows the wallet kind, as on the other game pages. */
   const ANSWER_MANA = 1.2;
   function manaText(n, kind, ownMana) {
-    const est = `${n === 1 ? "1 send" : `${n} sends, one per answer`}, about ${(ANSWER_MANA * n).toFixed(1)} Mana`;
+    const est = `${n === 1 ? "1 send" : `${n} sends, one per answer`}, up to ${(ANSWER_MANA * n).toFixed(1)} Mana`;
     const who = kind === "guest" ? "free: Knode Games' Mana sponsor pays"
       : kind === "vault" ? "KOIN Vault decides who pays"
       : ownMana ? "your wallet has its own Mana, so it pays"
@@ -1498,7 +1498,7 @@
       if (OWN.who !== who) return;   // the wallet changed while we read
       OWN.has = BigInt(rc) >= BigInt(min);
       if (OWN.has && CARD.flow && !CARD.busy) { CARD.sig = ""; CARD.flow.refresh(); }
-    }, () => {});
+    }).catch(() => {});   // a bad answer (BigInt throws) keeps the usual line, with no console error (RL7 nit)
   }
   /** Send the basket in turn, one answer per transaction; report which went in. */
   async function sendPicks(picks) {
