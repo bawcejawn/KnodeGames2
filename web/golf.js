@@ -131,7 +131,13 @@
   function drawNext() {
     const wf = weeks.this, who = me(), t = $("next-t"), btn = $("next-btn");
     const go = (text, label, href) => { t.textContent = text; btn.textContent = label; btn.setAttribute("href", href); };
-    if (!wf || wf.final || !who) return go("No round yet: play any game this week to start one.", "Play a game", "games.html");
+    if (wf && wf.final) {
+      // RL6 (#284): a final week is closed; a player who played sees how the round ended, not "No round yet"
+      const mine = who ? wf.cards.find((c) => c.a === who) : null;
+      if (mine) return go(`${weekLabel(wf.week)} is final: you finished ${G.toParText(mine.toPar)}, place ${mine.place} of ${wf.cards.length}.`, "See the leaderboard", "index.html#leaderboard/golf");
+      return go("This week's course is closed. The new week's scorecards appear within the hour.", "See the leaderboard", "index.html#leaderboard/golf");
+    }
+    if (!wf || !who) return go("No round yet: play any game this week to start one.", "Play a game", "games.html");
     const live = wf.holes.filter((h) => h.status !== "skipped");
     const card = wf.cards.find((c) => c.a === who);
     const played = new Set(card ? card.holes.filter((x) => x[2] !== null).map((x) => x[0]) : []);
