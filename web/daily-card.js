@@ -102,7 +102,8 @@ function start() {
         out.push({
           game: OU.GAME, gameName: "More or Fewer", key: `${OU.GAME}:${s}`,
           label: "More or Fewer — the next open game",
-          sub: `${nameOf(e.producer)}: more or fewer than ${Math.floor(e.line / 2)}.5 blocks? Starts ${hm(s)}.`,
+          sub: `${nameOf(e.producer)}: more or fewer than ${Math.floor(e.line / 2)}.5 blocks?`,
+          window: { start: s, end: OU.endsAt(s), blocks: OU.GAME_BLOCKS },
           locksAt: OU.locksAt(s), resultAt: OU.endsAt(s), existing, unread,
           choices: [{ value: String(OU.OVER), text: "▲ More" }, { value: String(OU.UNDER), text: "▼ Fewer" }],
           shown: (v) => (String(v) === String(OU.OVER) ? "More" : "Fewer"),
@@ -185,9 +186,10 @@ function start() {
         }, c.text)));
       const note = r.unread ? `${D.COPY.unreadRow}. It is left out of the send until it reads.`
         : done ? `✓ Your pick: ${r.shown(r.existing)}. Picked.`
-        : lk < D.LOCK_HIDE_MS ? "Locked." : `Locks in ${lockIn(lk)}.`;
+        : lk < D.LOCK_HIDE_MS ? "Locked." : r.window ? "" : `Locks in ${lockIn(lk)}.`;   // the open-for line already says when it locks
       return el("article", { class: "dc-row" + (want ? " on" : "") },
-        el("h3", { text: r.label }), el("p", { class: "dc-sub", text: r.sub }), btns,
+        el("h3", { text: r.label }), el("p", { class: "dc-sub", text: r.sub }),
+        r.window ? el("p", { class: "dc-small dc-open-for", text: D.openForLine({ ...r.window, locksAt: r.locksAt, now }, hm) }) : null, btns,
         el("p", { class: "dc-small", "aria-live": "polite", text: note }));
     }));
   }

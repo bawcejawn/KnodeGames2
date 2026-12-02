@@ -74,5 +74,6 @@ tests/audit/names.pool-rules-ab080.test.mjs
 tests/audit/daily-card-math.test.mjs
 tests/audit/site.daily-card.test.mjs
 tests/audit/ci-fast-list-d1031.test.mjs
+tests/audit/site.results-last-length.test.mjs
 tests/audit/admin.followup-m629.test.ts
 tests/audit/admin.v2-doors.test.ts

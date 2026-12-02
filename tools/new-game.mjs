@@ -52,7 +52,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const a = args(process.argv.slice(2));
   try {
     const dest = newGame(a._[0], a.id, a.name);
-    console.log(`Created ${path.relative(ROOT, dest)}/. Next: fill every {{…}} in game.json, then npm run game:check -- ${a._[0]}`);
+    console.log(`Created ${path.relative(ROOT, dest)}/ (with INTAKE.md and PROMPTS.md). Next: fill every {{…}} in game.json, then npm run game:check -- ${a._[0]}`);
+    console.log("\n" + fs.readFileSync(path.join(dest, "PROMPTS.md"), "utf8"));
   } catch (e) {
     console.error(`✖ ${e.message}`);
     process.exit(1);
