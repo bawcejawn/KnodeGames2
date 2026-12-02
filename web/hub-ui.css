@@ -285,3 +285,11 @@
 #lb-weeks:empty, #lb-kind:empty { min-height: 40px; }
 #lb-me:empty { min-height: 1.4em; }
 @media (max-width: 640px) { #band:empty { min-height: 150px; } #open-questions:empty { min-height: 260px; } }
+
+/* Every page: the main area is at least one screen tall, so the footer starts below the first screen and doesn't jump
+   while boxes fill in (layout shift; Speed, layout-jump PR). */
+main { min-height: 100vh; min-height: 100svh; }
+/* Games page: while the list still shows only "Loading the games…", keep a screen of space for it. */
+#g-live:has(> .note:only-child) { min-height: 100vh; min-height: 100svh; }
+/* Fantasy on a phone: the five team slots and the "Your move" line keep their space until they fill in. */
+@media (max-width: 640px) { #fx-slots:empty { min-height: 380px; } #fx-next:empty { min-height: 76px; } }
