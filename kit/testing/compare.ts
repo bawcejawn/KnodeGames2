@@ -126,9 +126,14 @@ export function compareFolders(slug: string, liveDir: string, kitDir: string, ho
   const agreedFiles = new Set(rep.agreed.filter((x) => /: only in (live|kit)$/.test(x.line)).map((x) => x.file));
   rep.onlyLive = rep.onlyLive.filter((f) => !agreedFiles.has(f));
   rep.onlyKit = rep.onlyKit.filter((f) => !agreedFiles.has(f));
-  // Golf (#274): no vacuous pass. In the shadow, comparing nothing (every file "not comparable") is not "the same"
-  // unless both folders are empty: a game whose files the kit can't read as final must fail, not pass silently.
-  rep.same = rep.diffs.length === 0 && rep.onlyLive.length === 0 && rep.onlyKit.length === 0 && (!opts.finalOnly || rep.files > 0 || (live.length === 0 && kit.length === 0));
+  // Golf (#274): no vacuous pass. In the shadow, comparing nothing (every file "not comparable") is not "the same"...
+  // RL1 (#274): ...but a game's first shadow week (the kit has only the week it started in) compares nothing and is not a
+  // failure. "Should have compared something" = both sides hold a week older than the newest week on either side.
+  const wkOf = (f: string) => { const m = /W(\d{3,4})/.exec(f); return m ? Number(m[1]) : null; };
+  const allWeeks = [...live, ...kit].map(wkOf).filter((w): w is number => w !== null);
+  const newestWeek = allWeeks.length ? Math.max(...allWeeks) : null;
+  const pastWeekOnBoth = newestWeek !== null && live.some((f) => kitSet.has(f) && wkOf(f) !== null && (wkOf(f) as number) < newestWeek);
+  rep.same = rep.diffs.length === 0 && rep.onlyLive.length === 0 && rep.onlyKit.length === 0 && (!opts.finalOnly || rep.files > 0 || !pastWeekOnBoth);
   return rep;
 }
 

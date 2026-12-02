@@ -100,12 +100,22 @@ test("finalOnly: a hook's isFinal decides what is final; a planted one-stroke er
 });
 
 test("finalOnly: comparing nothing is not 'the same' (no silent pass); two empty folders still are", () => {
-  const live = dir({ "W007.json": golfWeek(70) }), kit = dir({ "W007.json": golfWeek(71) });
+  const live = dir({ "W007.json": golfWeek(70), "W008.json": golfWeek(10, false) }), kit = dir({ "W007.json": golfWeek(71), "W008.json": golfWeek(10, false) });
   const r = compareFolders("golf", live, kit, { files: golfHook.files }, [], { finalOnly: true });
   assert.equal(r.files, 0, "without the hook's isFinal nothing is final");
   assert.equal(r.same, false, "0 files compared: fails");
   assert.equal(compareFolders("x", dir({}), dir({}), {}, [], { finalOnly: true }).same, true);
   assert.equal(compareFolders("golf", live, kit, { files: golfHook.files }, [], {}).same, false, "the normal compare is unchanged");
+});
+
+test("RL1 (#274) finalOnly: a game's first shadow week (the kit has only its current week) compares nothing and passes", () => {
+  const live = dir({ "W005.json": { state: "final" }, "W006.json": { state: "final" }, "W007.json": { state: "open" } });
+  const kit = dir({ "W007.json": { state: "open" } });
+  const r = compareFolders("g", live, kit, {}, [], { finalOnly: true });
+  assert.equal(r.files, 0);
+  assert.equal(r.same, true, "first shadow week: nothing final on both sides yet, not a failure");
+  const kit2 = dir({ "W006.json": { state: "open" }, "W007.json": { state: "open" } });
+  assert.equal(compareFolders("g", live, kit2, {}, [], { finalOnly: true }).same, false, "a week both hold has ended: 0 compared fails");
 });
 
 test("loadHook passes a game's isFinal through", async () => {
