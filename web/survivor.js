@@ -416,7 +416,7 @@ function start() {
     $("now-season").textContent = t < first ? `Season 1 starts ${dayName(first)}. It's practice: free, nothing is paid.`
       : !s ? "Between seasons."
       : ps.length ? `Season ${s.season}: ${alive} of ${ps.length} player${ps.length === 1 ? "" : "s"} still in.`
-      : `Season ${s.season} is on. The first results show the morning after day 1.`;
+      : `Season ${s.season} is on.`;
     const btn = $("now-btn");
     const show = (text, onclick) => { btn.textContent = text; btn.onclick = onclick; btn.hidden = false; };
     btn.hidden = true;
