@@ -85,6 +85,7 @@ function start() {
     render();
   }
 
+  const steps = new Map(), listOpen = new Set();   // card mode: the day's next matchup; which days have the list fold open
   const EMPTY_NOTE = "No producers on this day's list, so you can only pick the pool node against all, and nothing scores.";   // date-free (Repo Lens 5 R5-13-2)
   function dayCard(d) {
     const roster = files.rosters.get(d);
@@ -98,6 +99,33 @@ function start() {
       return box;
     }
     const ticked = draft.get(d) || new Set();
+    // D-1094 CARD MODE (page-only): one matchup at a time, "Who wins?". A producer win adds it to the pick; an
+    // "Our pool node" answer leaves it out (unticked = the pool node wins, as before). "Our pool node beats all the
+    // rest" ends the day's cards. The full list stays under a closed fold for anyone who prefers it.
+    const n = roster.rows.length, step = Math.min(steps.get(d) || 0, n);
+    const answer = (a, wins) => { const s2 = new Set(draft.get(d) || []); if (wins) s2.add(a); else s2.delete(a); draft.set(d, s2); steps.set(d, step + 1); render(); };
+    if (n) {
+      const bar = el("div", { class: "vs-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(n), "aria-valuenow": String(step) }, el("i", { style: `width:${Math.round((100 * step) / n)}%` }));
+      if (step < n) {
+        const a = roster.rows[step];
+        box.append(el("p", { class: "vs-progress", text: `Matchup ${step + 1} of ${n}` }), bar,
+          el("div", { class: "vs-match vs-enter" },
+            el("p", { class: "vs-q", text: "Who will win?" }),
+            el("div", { class: "vs-sides" },
+              el("button", { type: "button", class: "vs-side", title: nameOf(a), "aria-pressed": String(ticked.has(a)), onclick: () => answer(a, true) }, el("span", { class: "vs-who", text: cardName(a) }), el("small", { text: "this producer" })),
+              el("span", { class: "vs-v", "aria-hidden": "true", text: "vs" }),
+              el("button", { type: "button", class: "vs-side vs-pool", onclick: () => answer(a, false) }, el("span", { class: "vs-who", text: "Our pool node" }), el("small", { text: "Knode Games" }))),
+            el("p", { class: "note vs-hidden", text: "Each matchup's line stays hidden until picks lock. You see names only." })),
+          el("p", { class: "vs-card-tools" },
+            step > 0 ? el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { steps.set(d, step - 1); render(); } }, "Back") : "",
+            el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { draft.set(d, new Set(draft.get(d) || [])); steps.set(d, n); render(); } }, "Our pool node beats all the rest")));
+      } else {
+        box.append(bar, el("div", { class: "vs-match vs-done" },
+          el("p", { class: "vs-q", text: `All ${n} matchups called` }),
+          el("p", { text: ticked.size ? `You say ${ticked.size} producer${ticked.size === 1 ? "" : "s"} beat our pool node.` : "You say our pool node beats them all." }),
+          el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { steps.set(d, 0); render(); } }, "Go through again")));
+      }
+    }
     const list = el("div", { class: "vs-list", role: "group", "aria-label": "Producers that beat the pool node" });
     for (const a of roster.rows) {
       const cb = el("input", { type: "checkbox", id: `p-${d}-${a}` });
@@ -108,14 +136,18 @@ function start() {
     // D-1081 polish: one line of help, a Select all / None row with a count, the "vs All" choice as a plain secondary button
     const setAll = (on) => { if (on) draft.set(d, new Set(roster.rows)); else draft.delete(d); render(); };
     const count = el("span", { class: "vs-count", text: `${ticked.size} of ${roster.rows.length} ticked` });
-    box.append(roster.rows.length === 0   // week 5's roster is empty (VS-9): say so where the list would be, not "Tick the producers"
-      ? el("p", { class: "note vs-empty", text: EMPTY_NOTE })
-      : el("p", { class: "note", text: "Tick the producers that beat our pool node. Unticked means the pool node wins." }));
-    if (roster.rows.length) box.append(el("div", { class: "vs-tools" },
-      el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(true) }, "Select all"),
-      el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(false) }, "Clear"), count), list);
-    box.append(el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(draft.has(d) && ticked.size === 0), onclick: () => { draft.set(d, new Set()); render(); } }, "Or: our pool node beats them all"));
-    if (draft.has(d)) box.append(el("p", { class: "vs-ready", text: "Ready to send." }));
+    if (roster.rows.length === 0) box.append(el("p", { class: "note vs-empty", text: EMPTY_NOTE }));   // week 5's roster is empty (VS-9)
+    if (roster.rows.length) {
+      const fold = el("details", { class: "kg-more vs-listfold" }, el("summary", { text: "Pick from the full list" }),
+        el("div", { class: "vs-tools" },
+          el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(true) }, "Select all"),
+          el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(false) }, "Clear"), count), list,
+        el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(draft.has(d) && ticked.size === 0), onclick: () => { draft.set(d, new Set()); steps.set(d, roster.rows.length); render(); } }, "Or: our pool node beats them all"));
+      if (listOpen.has(d)) fold.open = true;
+      fold.addEventListener("toggle", () => { if (fold.open) listOpen.add(d); else listOpen.delete(d); });
+      box.append(fold);
+    } else box.append(el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(draft.has(d) && ticked.size === 0), onclick: () => { draft.set(d, new Set()); render(); } }, "Or: our pool node beats them all"));
+    if (draft.has(d)) box.append(el("p", { class: "vs-ready", text: step < n ? "Ready to send. Matchups you haven't called count as a pool node win." : "Ready to send." }));
     return box;
   }
   function sendBtn() { const b = $("send"); if (b) b.disabled = draft.size === 0; }

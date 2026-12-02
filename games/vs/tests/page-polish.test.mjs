@@ -27,3 +27,14 @@ test("short words: one-line lede, one kg-banner line, How it works folded", () =
   assert.match(html, /<details class="kg-more vs-card" id="how"><summary>How it works<\/summary>/, "How it works is a closed fold (RL6)");
   assert.doesNotMatch(html, /<details class="kg-more[^"]*" id="how" open/);
 });
+
+test("card mode (D-1094): one matchup at a time, Who will win?, Back, pool node beats all the rest, the list in a fold", () => {
+  assert.match(js, /`Matchup \$\{step \+ 1\} of \$\{n\}`/);
+  assert.match(js, /"Who will win\?"/);
+  assert.match(js, /"Our pool node beats all the rest"/);
+  assert.match(js, /"Each matchup's line stays hidden until picks lock\. You see names only\."/, "nothing of the line before lock (owner answer 3)");
+  assert.match(js, /el\("details", \{ class: "kg-more vs-listfold" \}, el\("summary", \{ text: "Pick from the full list" \}\)/);
+  assert.match(js, /`All \$\{n\} matchups called`/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.vs-enter \{ animation: none; \} \}/);
+  assert.doesNotMatch(js.replace(/\/\*[\s\S]*?\*\//g, ""), /fpct|multiplier/i, "the page never reads a line before lock");
+});
