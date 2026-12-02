@@ -16,8 +16,10 @@ test("Price movers: ▲/▼ change from last week's price, 'new' when not on las
   assert.match(js, /if \(!before\.has\(r\.a\)\) return el\("span", \{ class: "fx-move new", title: "Not on last week's list", text: "new" \}\);/);
   assert.match(js, /if \(!d\) return null;/);
   assert.match(js, /el\("span", \{ class: "fx-price", text: String\(r\.price\) \}\), move\(r\)\)/);
-  assert.match(css, /\.fx-move\.up \{ color: #b4232f; \}/);
-  assert.match(css, /:root\[data-theme="dark"\] \.fx-move\.up/);
+  assert.match(css, /\.fx-move\.up \{ color: var\(--rose\); \}/, "site colours only (RL6): --rose/--mint have light and dark values");
+  assert.match(css, /\.fx-move\.down \{ color: var\(--mint\); \}/);
+  assert.doesNotMatch(css.slice(css.indexOf(".fx-move")), /#b4232f|#1f7a3d|#ff8a93|#6fdc95/);
+  assert.match(css, /\.fx-move \{ display: block; font-size: 11px;/);
   const mv = js.slice(js.indexOf("const move = (r) =>"), js.indexOf("const move = (r) =>") + 600);
   assert.doesNotMatch(mv, /\b(bet|odds|wager|payout|pot)\b|×/i);
 });

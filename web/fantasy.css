@@ -171,13 +171,10 @@
 .fx-search input:focus-visible { outline: 0; }
 .fx-search:focus-within { outline: 3px solid var(--gold); outline-offset: 1px; }
 /* Price movers (IDEAS #5): change from last week's price */
-.fx-move { display: block; font-size: 10px; font-weight: 700; line-height: 1.1; margin-top: 2px; white-space: nowrap; }
-.fx-move.up { color: #b4232f; }
-.fx-move.down { color: #1f7a3d; }
+.fx-move { display: block; font-size: 11px; font-weight: 700; line-height: 1.1; margin-top: 2px; white-space: nowrap; }
+.fx-move.up { color: var(--rose); }
+.fx-move.down { color: var(--mint); }
 .fx-move.new { color: var(--navy-muted); font-weight: 600; }
-:root[data-theme="dark"] .fx-move.up { color: #ff8a93; }
-:root[data-theme="dark"] .fx-move.down { color: #6fdc95; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fx-move.up { color: #ff8a93; } :root:not([data-theme="light"]) .fx-move.down { color: #6fdc95; } }
 /* 320 px: the players table's hidden header text (.sr, absolute) and the search box made the page 15 px wider than the
    screen when the Players row is open. Keep both inside. */
 .fx-scroll { position: relative; }
