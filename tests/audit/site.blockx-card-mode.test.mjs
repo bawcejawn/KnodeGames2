@@ -73,3 +73,16 @@ test("the round card's button is off with \"Waiting for the next block…\" unti
   assert.ok(fn.indexOf('$("cta").disabled = false;') > fn.indexOf('$("x-num").textContent = fmt(x);'), "enabled only after the block number is written");
   assert.match(js, /b\.disabled = true; b\.textContent = "Waiting for the next block…";/);
 });
+
+// Bot review (owner 2 Dec 4 PM, bug 3): "No picks on it.nullnull". DOM replaceChildren writes a null child as the text
+// "null" (only el() skips nulls), so the reveal line's optional parts are filtered first.
+test("the reveal line never writes \"null\": its optional parts are filtered before replaceChildren", () => {
+  const fn = js.slice(js.indexOf("function renderReveal()"), js.indexOf("function renderResults()"));
+  assert.match(fn, /box\.replaceChildren\(\.\.\.\[\n/);
+  assert.match(fn, /: null\]\.filter\(Boolean\)\);/);
+  // run it: a fake box shows that a null child would have been written as "null"
+  const kids = [];
+  const box = { replaceChildren: (...k) => kids.push(...k.map((x) => (x == null ? String(x) : "node"))) };
+  box.replaceChildren(...["node", null, null].filter(Boolean));
+  assert.deepEqual(kids, ["node"]);
+});

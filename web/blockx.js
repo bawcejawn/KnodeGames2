@@ -874,10 +874,11 @@
     let streak = 0;
     if (who) for (const u of done) { const q = (u.picks || []).find((x) => x[0] === who); if (!q) continue; const v = shownPts(u, q); if (v > 0) streak++; else break; }
     box.hidden = false;
-    box.replaceChildren(
+    // Bot review 2 Dec (owner): replaceChildren writes a null child as the text "null" ("No picks on it.nullnull").
+    box.replaceChildren(...[
       el("span", {}, `Last block ${fmt(t.height)}: `, el("b", { text: nameOf(t.signer) }), ` signed it. ${sp.length ? `${right} of ${sp.length} picked right.` : "No picks on it."}`),
       p ? el("span", { class: pp > 0 ? "ok" : "no", text: pp === undefined ? " Your pick: being scored." : pp > 0 ? ` You were right: +${pts(pp)}.` : " Your pick missed." }) : null,
-      streak >= 2 ? el("span", { class: "bx-streak", text: ` ${streak} right in a row.` }) : null);
+      streak >= 2 ? el("span", { class: "bx-streak", text: ` ${streak} right in a row.` }) : null].filter(Boolean));
   }
   function renderResults() {
     renderReveal();
