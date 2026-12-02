@@ -212,6 +212,9 @@ export function soonestResult(times) {
 export function plainError(msg, capWhole = null, at = "7 PM ET") {
   const m = String((msg && msg.message) || msg || "");
   if (/reject|denied|cancel/i.test(m)) return COPY.cancelled;
+  // The Picks contract's 50-a-day limit per game (USED_UP); owner's words (D-1096 item 3). The contract refused it, so
+  // nothing went in.
+  if (/today's picks for this game are used up/i.test(m)) return `Daily limit reached, next picks at ${at}.`;
   if (/locked|too late|round (is )?closed/i.test(m)) return "That round has locked. Nothing was sent.";
   if (/daily sponsored mana is used up|sponsor.*(cap|limit)/i.test(m) && capWhole !== null) return manaCap(capWhole, at);
   if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(m)) return `Not sent: not enough Mana. Today's free Mana may be used up, so this one needs your own. Try again after ${at}, or hold a little KOIN in your wallet.`;

@@ -219,3 +219,8 @@ test("one send holds at most 4 games; staked games go first; the rest wait, noth
   assert.equal(D.laterLine(1), "1 more call goes in a second send. It stays chosen on the card.");
   assert.equal(D.hasBannedWords(D.laterLine(3)), false);
 });
+
+test("the chain's 50-a-day limit reads as the owner's words (D-1096)", () => {
+  assert.equal(D.plainError(new Error("PICKS: today's picks for this game are used up")), "Daily limit reached, next picks at 7 PM ET.");
+  assert.equal(D.plainError("PICKS: today's picks for this game are used up", null, "8 PM ET"), "Daily limit reached, next picks at 8 PM ET.");
+});
