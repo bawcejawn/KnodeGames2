@@ -48,3 +48,28 @@ test("the built site: every page uses one version, and taking ?v= out gives back
   }
   fs.rmSync(site, { recursive: true, force: true });
 });
+
+test("the service worker still keeps the shell when files carry ?v=<commit>, and still skips any other query", async () => {
+  const src = fs.readFileSync(path.join(ROOT, "web/sw.js"), "utf8");
+  assert.match(src, /const CACHE = "knode-shell-v8";/);
+  const handlers = {}, stored = new Map();
+  const self = { addEventListener: (t, f) => { handlers[t] = f; }, registration: { scope: "https://knodegames.com/" }, skipWaiting() {}, clients: { claim() {} } };
+  const caches = {
+    open: async () => ({ put: async (req, res) => { stored.set(req.url, res); }, addAll: async () => {} }),
+    match: async (req, opt) => { const u = typeof req === "string" ? new URL(req, "https://knodegames.com/").href : req.url;
+      if (stored.has(u)) return stored.get(u);
+      if (opt && opt.ignoreSearch) for (const [k, v] of stored) if (k.split("?")[0] === u.split("?")[0]) return v;
+      return undefined; },
+    keys: async () => [],
+  };
+  let online = true;
+  const fetch = async () => { if (!online) throw new TypeError("offline"); return { ok: true, type: "basic", clone() { return this; } }; };
+  new Function("self", "caches", "fetch", "Response", src)(self, caches, fetch, { error: () => "ERR" });
+  const go = async (url) => { let p = null; handlers.fetch({ request: { method: "GET", url, mode: "no-cors" }, respondWith: (x) => { p = x; } }); return p ? await p : "not handled"; };
+  assert.notEqual(await go("https://knodegames.com/app.js?v=abc1234"), "not handled", "a versioned shell file is handled");
+  assert.equal(await go("https://knodegames.com/app.js?x=1"), "not handled", "any other query is left to the network");
+  await new Promise((r) => setTimeout(r, 0));
+  online = false;
+  assert.notEqual(await go("https://knodegames.com/app.js?v=abc1234"), "ERR", "offline: the stored versioned copy is served");
+  assert.notEqual(await go("https://knodegames.com/app.js?v=def5678"), "ERR", "offline after a new publish: the older stored copy is still served");
+});

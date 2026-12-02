@@ -25,6 +25,6 @@ export function addVersion(html, v) {
 export async function buildVersion(root) {
   if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7);
   const { execFileSync } = await import("node:child_process");
-  try { return execFileSync("git", ["-C", root, "rev-parse", "--short=7", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+  try { return execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().slice(0, 7); }
   catch { return "0000000"; }   // not a git checkout (a test copy): any fixed version is fine there
 }
