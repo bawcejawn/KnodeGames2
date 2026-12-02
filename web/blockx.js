@@ -670,7 +670,7 @@
     label: "Block X leaderboard",
     columns: [{ key: "points", label: "Points" }, { key: "correct", label: "Right" }, { key: "picks", label: "Picks", wide: true }, { key: "days", label: "Days", wide: true }],
     summary: (r) => `${fmt(r.points, 2)} pts · ${r.correct} right`,
-    scored: (r) => r.pts > 0,
+    scored: (r) => (r.pts10 !== undefined ? r.pts10 : r.pts) > 0,   // within 5 / 10: a list in tenths ranks on pts10 (RL7)
     link: (a) => (NET && NET.explorer ? NET.explorer + a : null),
     name: nameOf,
     unranked: "The Staked board is for wallets with at least 1 VHP staked in Block X that week (holding VHP, or a stake in another game, doesn't count).",
@@ -681,16 +681,18 @@
       const m = new Map();
       if (!weekly) return m;
       if (part && Array.isArray(part.prizes) && part.final) { for (const p of part.prizes) m.set(p.player, Math.min(2, Number(p.place) || 2)); return m; }
-      const ok = rows.filter((r) => r.days >= 3 && r.pts > 0);
+      const sc = (r) => (r.pts10 !== undefined ? r.pts10 : r.pts);   // within 5 / 10: pts10 when the list has it (RL7)
+      const ok = rows.filter((r) => r.days >= 3 && sc(r) > 0);
       let place = 0;
-      ok.forEach((r, i) => { const p = ok[i - 1]; if (!p || p.pts !== r.pts || p.correct !== r.correct || p.lastCorrect !== r.lastCorrect) place = i + 1; if (place <= 2) m.set(r.a, place); });
+      ok.forEach((r, i) => { const p = ok[i - 1]; if (!p || sc(p) !== sc(r) || p.correct !== r.correct || p.lastCorrect !== r.lastCorrect) place = i + 1; if (place <= 2) m.set(r.a, place); });
       return m;
     },
   }) : null;
-  /** The recorder's rows carry points in hundredths (pts); the board shows them as points. */
+  /** The recorder's rows carry points in hundredths (pts); the board shows them as points. A list with within 5 / 10
+   *  picks also carries pts10 (tenths of pts, exact): the points then come from it, not from the rounded pts. */
   const withPoints = (b) => {
     if (!b) return b;
-    const fix = (part) => (part && Array.isArray(part.rows) ? { ...part, rows: part.rows.map((r) => ({ ...r, points: (Number(r.pts) || 0) / 100 })) } : part);
+    const fix = (part) => (part && Array.isArray(part.rows) ? { ...part, rows: part.rows.map((r) => ({ ...r, points: r.pts10 !== undefined ? (Number(r.pts10) || 0) / 1000 : (Number(r.pts) || 0) / 100 })) } : part);
     return { ...b, today: fix(b.today), week: fix(b.week), lastWeek: fix(b.lastWeek), allTime: fix(b.allTime) };
   };
   async function loadResults() {
