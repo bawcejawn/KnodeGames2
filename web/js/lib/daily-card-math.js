@@ -237,6 +237,13 @@ export function openForLines({ start, end, locksAt, now }, fmt) {
   const lock = locksAt - now >= LOCK_HIDE_MS ? `Locks in ${lockWords(locksAt - now)} (${fmt(locksAt)}).` : "Locked.";
   return [lock, `Runs ${span}, result about ${fmt(end)}.`];
 }
+/** PR C, owner "loses sight of the game length": a chip at the top of each card, always in view.
+ *  "12-hour game · ends 12:30 PM ET" (or "45-min game · …" for a short one). Pure. */
+export function lengthChip({ start, end }, fmt) {
+  const mins = Math.round((end - start) / 60000);
+  const len = mins >= 60 && mins % 60 === 0 ? `${mins / 60}-hour` : mins >= 60 ? `${(mins / 60).toFixed(1)}-hour` : `${Math.max(1, mins)}-min`;
+  return `${len} game · ends ${fmt(end)}`;
+}
 /** RL6's empty-state line (no dead end): said when no call is open on the card. at: a clock time ("7:00 PM ET"). */
 export const emptyLine = (at) => `No call is open right now. The next one opens at ${at}. Play Block X meanwhile.`;
 /** "1 h 06 min" / "25 min" / "under a minute" (rounded up to the minute). */

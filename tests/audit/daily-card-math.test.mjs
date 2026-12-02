@@ -232,3 +232,12 @@ test("F1: the wallet's own Mana sentence is shown as it is; other rc errors keep
   assert.match(D.plainError(new Error("insufficient rc")), /^Not sent: not enough Mana\./);
   assert.match(D.plainError(new Error("Your wallet has about <b>x</b> Mana")), /^Not sent: not enough Mana\./);
 });
+
+test("PR C: the game-length chip keeps the length in view", () => {
+  const fmt = (t) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET";
+  const start = Date.UTC(2026, 11, 2, 5, 30);
+  assert.equal(D.lengthChip({ start, end: start + 12 * 3600000 }, fmt), "12-hour game · ends 12:30 PM ET");
+  assert.equal(D.lengthChip({ start, end: start + 45 * 60000 }, fmt), "45-min game · ends 1:15 AM ET");
+  assert.equal(D.lengthChip({ start, end: start + 90 * 60000 }, fmt), "1.5-hour game · ends 2:00 AM ET");
+  assert.equal(D.hasBannedWords(D.lengthChip({ start, end: start + 3600000 }, fmt)), false);
+});
