@@ -22,3 +22,9 @@ test("bracket-rehearse.yml: nothing is pushed or uploaded, and the week is passe
   assert.match(body, /BRACKET_REHEARSE_OUT: \$\{\{ runner\.temp \}\}\/rehearsal/);
   assert.match(body, /BRACKET_OUT: \$\{\{ runner\.temp \}\}\/unused-out/, "the real output folder is never the games-data folder");
 });
+
+test("watch.yml: the Bracket test alert's week comes only from a hand-started run, as an environment value", () => {
+  const w = fs.readFileSync(new URL("../../.github/workflows/watch.yml", import.meta.url), "utf8");
+  assert.match(w, /WATCH_BRACKET_TEST_WEEK: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.bracket_test_week \|\| '' \}\}/);
+  assert.equal((w.match(/inputs\.bracket_test_week/g) || []).length, 1, "used once, in env only");
+});
