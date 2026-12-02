@@ -42,7 +42,7 @@ test("cards: fixed order with Producer Race first, preview last; each shows its 
   const w = await run(), cards = [...w.document.querySelectorAll("#g-live .g")];
   assert.equal(cards.length, shown.length);
   assert.equal(cards[0].dataset.game, "race");
-  assert.equal(cards.at(-1).dataset.game, "combo");
+  assert.equal(cards.at(-1).dataset.game, "daily-card");   // the preview card (Tonight's card) comes last
   for (const c of cards) {
     const g = games.find((x) => x.id === c.dataset.game);
     assert.equal(c.querySelector(".g-ic").textContent, g.icon);
