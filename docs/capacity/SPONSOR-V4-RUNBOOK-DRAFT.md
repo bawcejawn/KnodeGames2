@@ -1,4 +1,4 @@
-DRAFT (Seed Sponsor, Wed 2 Dec 2026, 5:00 AM ET). Not for use yet: the exact lines are finished by Wed 2 Dec 9 PM ET. Nothing here touches mainnet before Sat 19 Dec.
+DRAFT (Seed Sponsor, Wed 2 Dec 2026, 5:00 AM ET; updated 8:15 AM). Not for use yet: the exact lines are finished by Wed 2 Dec 9 PM ET. Nothing here touches mainnet before Sat 19 Dec.
 
 # Sponsor v4: testnet check (Thu 3 Dec) and upload (Sat 19 Dec)
 
@@ -10,10 +10,11 @@ DRAFT (Seed Sponsor, Wed 2 Dec 2026, 5:00 AM ET). Not for use yet: the exact lin
 - **Fail:** (a) refused with any chain error. Then v4 drops the self-pay rule; the other rules read only the sponsor's own Mana (checked by (c)).
 - **(c):** with `--pace 10` on, a pick is paid, so the sponsor can read its own Mana in `authorize`.
 
-## Blocked on
-1. **The testnet addresses** (game, Picks contract, VHP, KOIN, chain id) of the public test copy that Vault runs. `testnet/sponsor.json` and the tool's `keys --testnet` did not come over to KnodeGames2. Seed Sponsor adds both back on the v4 branch, testnet only, once Vault posts the addresses (asked by Wed 2 Dec 6 PM).
-2. **A testnet page that sends a pick with the sponsor as payer:** check that `ops/testnet/blockx-testnet.html` still asks `config.sponsor` to pay, and write the open-and-click steps (Seed Sponsor, Wed 2 Dec).
-3. **The v4 trial build pinned for TESTNET only** in `bot/sponsor.ts` (`allowedBuilds`). Draft hash today: `d079d3399ef9b923a72f518de9d9557ba5ab4e62b0bbf6705a250b70de0d7cee`; repeatable (two builds, same hash). Mainnet stays refused (`V4_BUILDS` empty).
+## Blockers
+1. ~~The testnet addresses~~ **RESOLVED (Wed 2 Dec 8:15 AM):** they are in the repo, `ops/testnet/config/sponsor.json` (game = the Vault v6 test copy `1MXay5…`, Picks `12xNet…`, VHP, KOIN, chain id, rpc). The tool looked in the old repo's `testnet/sponsor.json`, so every `--testnet` sponsor command failed. Fixed on the v4 branch (TESTNET_SPONSOR). `keys --testnet` still exists (it writes a new test sponsor wallet into `.env.testnet`, never printed).
+2. **The testnet page:** `ops/testnet/blockx-testnet.html` + `testnet-wallet.js` already ask the sponsor named in `ops/testnet/config/blockx.json` (`"sponsor"`) to pay for picks, with a fallback to the wallet's own Mana. `upload --testnet --send` writes that address in. To do: the open-and-click steps (how the owner serves the page locally), by Wed 9 PM.
+3. **The v4 trial build** is pinned for TESTNET only: `SPONSOR_V4_TRIAL` = `d079d3399ef9b923a72f518de9d9557ba5ab4e62b0bbf6705a250b70de0d7cee`. On the testnet it counts as v3 too (Picks row, per-action limits, vault switch), since v4 is built on the v3 guest fix. Mainnet never accepts it.
+- **The v3 trial guide** (`docs/blockx/SPONSOR-TESTNET.md`) has the steps for test KOIN from the faucet bot, the sponsor wallet and the page. The v4 lines follow it.
 
 ## Owner lines, Thu 3 Dec (shape; exact text by Wed 9 PM)
 PowerShell, one at a time. TESTNET only: every sponsor line carries `--testnet` and uses `.env.testnet` (test keys, no real funds).

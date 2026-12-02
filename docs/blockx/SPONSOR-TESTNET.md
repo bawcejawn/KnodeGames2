@@ -138,6 +138,6 @@ Then Ctrl+C in the test-site window. Test KOIN is worthless, so nothing needs to
 
 ## If something goes wrong
 
-- "is not the Koinos Foundation testnet": the node in `testnet/sponsor.json` changed; tell Claude.
+- "is not the Koinos Foundation testnet": the node in `ops/testnet/config/sponsor.json` changed; tell Claude.
 - "is not an allowed sponsor build": the `.wasm` copied in step 2 isn't the v3 build. Redo step 2.
 - "Send at least … more KOIN": ask the faucet bot again later.

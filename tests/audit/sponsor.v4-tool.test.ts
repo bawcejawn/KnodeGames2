@@ -2,7 +2,8 @@
 // Everything here is pure (no chain): the commands that send are dry runs unless --send, and refuse non-v4 code.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildConfig, v4Settings, pausePlan, pauseTarget, v4Lines, V4_DEFAULTS, V4_BUILDS, DEFAULT_CAPS } from "../../bot/sponsor.ts";
+import fs from "node:fs";
+import { buildConfig, v4Settings, pausePlan, pauseTarget, v4Lines, V4_DEFAULTS, V4_BUILDS, DEFAULT_CAPS, SPONSOR_V4_TRIAL, isV4Build, allowedBuilds, TESTNET_SPONSOR } from "../../bot/sponsor.ts";
 
 const GAME = { contract: "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr", vhp: "12Y5vW6gk8GceH53YfRkRre2Rrcsgw7Naq", koin: "19GYjDBVXU7keLbYvMLazsGQn3GTWHjHkK" };
 const DESK = { contract: "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR", vhp: GAME.vhp, koin: GAME.koin };
@@ -86,4 +87,23 @@ test("status: no v4 lines on a v3 sponsor; plain words on a v4 sponsor", () => {
 
 test("v4 stays locked until its build is pinned: no v4 build is listed yet", () => {
   assert.deepEqual(V4_BUILDS, []);
+});
+
+test("the v4 trial build is v4 on the TESTNET only; mainnet never accepts it", () => {
+  assert.match(SPONSOR_V4_TRIAL, /^[0-9a-f]{64}$/);
+  assert.equal(isV4Build(SPONSOR_V4_TRIAL, true), true);
+  assert.equal(isV4Build(SPONSOR_V4_TRIAL, false), false);
+  assert.equal(allowedBuilds(true).includes(SPONSOR_V4_TRIAL), false, "mainnet upload list");
+  assert.equal(isV4Build("b84e1add3ffa14a7d1933d5ce5a4ad33caa4bca887a489f87f710b3c121c83a6", true), false, "v3 guest fix is not v4");
+});
+
+test("the README's draft v4 hash is the pinned trial build", () => {
+  assert.ok(fs.readFileSync("contracts/sponsor/README.md", "utf8").includes(SPONSOR_V4_TRIAL));
+});
+
+test("--testnet reads KnodeGames2's testnet settings file (the old testnet/ folder did not come over)", () => {
+  assert.equal(TESTNET_SPONSOR, "ops/testnet/config/sponsor.json");
+  const t = JSON.parse(fs.readFileSync(TESTNET_SPONSOR, "utf8"));
+  for (const k of ["rpc", "chainId", "koin", "vhp", "picks", "game", "desk"]) assert.ok(t[k], k);
+  assert.match(t.rpc, /testnet/);
 });

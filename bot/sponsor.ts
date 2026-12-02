@@ -105,14 +105,19 @@ export const SPONSOR_V3_CANDIDATE = "b61ac238da27c4a71c01127f39a7b95f19fabf15e35
  *  result messages changed; config and every rule are the same as v3, so the settings on chain carry over. Not yet
  *  audited: Repo Lens fix-check before upload. v3 (b61ac238) stays allowed as the rollback. */
 export const SPONSOR_V3_GUESTFIX = "b84e1add3ffa14a7d1933d5ce5a4ad33caa4bca887a489f87f710b3c121c83a6";
+/** Sponsor v4 TRIAL build (branch seedsponsor/sponsor-v4; contracts/sponsor/README.md "Sponsor v4"). TESTNET ONLY: the
+ *  Thu 3 Dec early check (docs/capacity/SPONSOR-V4-RUNBOOK-DRAFT.md). Mainnet never accepts it (V4_BUILDS stays empty
+ *  until the reviewed build is pinned). Re-pinned whenever the contract changes before the trial. */
+export const SPONSOR_V4_TRIAL = "d079d3399ef9b923a72f518de9d9557ba5ab4e62b0bbf6705a250b70de0d7cee";
 /** The builds this network may receive. Audit SP-13: v2 stays allowed as the documented rollback target. */
-// The testnet trial is for v3: only v3 builds go on there (2026-10-30: a v2 build was about to be uploaded).
-export const allowedBuilds = (mainnet: boolean) => (mainnet ? [SPONSOR_V3_GUESTFIX, SPONSOR_V3_CANDIDATE, SPONSOR_SHA256] : TESTNET ? [SPONSOR_V3_GUESTFIX, SPONSOR_V3_CANDIDATE] : [SPONSOR_SHA256, SPONSOR_V3_CANDIDATE, SPONSOR_V3_GUESTFIX]);
-/** v3 code on chain (the per-action and allowlist fields mean nothing to v2). */
-const V3_BUILDS = [SPONSOR_V3_CANDIDATE, SPONSOR_V3_GUESTFIX];
+// The testnet trial is for v3 and the v4 trial: never v2 there (2026-10-30: a v2 build was about to be uploaded).
+export const allowedBuilds = (mainnet: boolean) => (mainnet ? [SPONSOR_V3_GUESTFIX, SPONSOR_V3_CANDIDATE, SPONSOR_SHA256] : TESTNET ? [SPONSOR_V3_GUESTFIX, SPONSOR_V3_CANDIDATE, SPONSOR_V4_TRIAL] : [SPONSOR_SHA256, SPONSOR_V3_CANDIDATE, SPONSOR_V3_GUESTFIX]);
+/** v3 code on chain (the per-action and allowlist fields mean nothing to v2). v4 is built on v3 (guest fix included), so
+ *  the v4 trial counts as v3 too, on the testnet only. */
+const V3_BUILDS = [SPONSOR_V3_CANDIDATE, SPONSOR_V3_GUESTFIX, ...(TESTNET ? [SPONSOR_V4_TRIAL] : [])];
 /** Repo Lens SG-1 (4 Nov 2026): the builds the vault switch (game_has_vault) may be on over. b61ac238 traps on the
  *  vault's get_game_player answer for any wallet with no record in that game (the guest trap). */
-export const VAULT_SAFE_BUILDS = [SPONSOR_V3_GUESTFIX];
+export const VAULT_SAFE_BUILDS = [SPONSOR_V3_GUESTFIX, ...(TESTNET ? [SPONSOR_V4_TRIAL] : [])];
 /** SG-1: why config / enable must not turn the vault switch on over this code (null: fine). Exported for the tests. */
 export function vaultOnProblem(code: string, vaultOn: boolean): string | null {
   if (!vaultOn || VAULT_SAFE_BUILDS.includes(code)) return null;
@@ -137,7 +142,8 @@ const loadAbi = () => {
  *  picks contract once it is uploaded (race-data/deployment.json; optional). */
 /** --testnet (the sponsor v3 trial): the Koinos Foundation testnet's settings (testnet/sponsor.json), never the
  *  mainnet deployment files. Keys from .env.testnet. */
-export const TESTNET_SPONSOR = "testnet/sponsor.json";
+// KnodeGames2 keeps the testnet settings in ops/testnet/config/ (the old repo's testnet/ folder did not come over).
+export const TESTNET_SPONSOR = "ops/testnet/config/sponsor.json";
 function knode() {
   if (TESTNET) {
     const t = readJson(TESTNET_SPONSOR);
@@ -339,6 +345,10 @@ export function capsBase(a: string[], enabledArg: boolean | undefined, cur: any)
 
 /** Sponsor v4 builds (sha256 of the wasm). Empty until the v4 build is pinned: v4 settings and pause are refused. */
 export const V4_BUILDS: string[] = [];
+/** Whether code on chain is sponsor v4: a pinned v4 build, or (testnet only) the v4 trial build. Exported for the tests. */
+export function isV4Build(code: string, testnet: boolean = TESTNET): boolean {
+  return V4_BUILDS.includes(code) || (testnet && code === SPONSOR_V4_TRIAL);
+}
 /** The owner's v4 values (docs/capacity/SPONSOR-V4-SPEC.md): 25 Mana self-pay, 60 a wallet a day, 10% an hour, 2,000 reserve. */
 export const V4_DEFAULTS = { selfPay: "25", walletMana: "60", pacePct: "10", reserve: "2000" };
 const V4_FLAGS = ["--self-pay", "--wallet-mana", "--pace", "--reserve", "--v4-defaults"];
@@ -527,7 +537,7 @@ async function setConfig(a: string[], send: boolean, enabledArg?: boolean) {
   if (vaultOff) log("  --vault off: the vault switch stays OFF (guest-trap stopgap): vault-only stakes count as free play, and the vault's own calls are not sponsored");
   // Sponsor v4: the four v4 settings, only to v4 code (v3 code refuses unknown fields' meaning; never send them blind).
   const v4 = v4Settings(a, cur, caps.perTx);
-  const isV4 = V4_BUILDS.includes(code);
+  const isV4 = isV4Build(code);
   if (v4 && !isV4 && V4_FLAGS.some((f) => a.includes(f))) throw new Error(`The v4 settings (--self-pay, --wallet-mana, --pace, --reserve) need the sponsor v4 code on chain; this sponsor runs ${code.slice(0, 12)}…. Nothing was sent.`);
   const config: any = buildConfig(game, desk, caps, enabled, race, v3 ? picks : undefined, v3 ? limits.rows : [], picksCards, vaultLive, v3 ? pobFor(mainnet) : undefined);
   if (isV4 && v4) Object.assign(config, v4);   // v4 code only (above): the four v4 settings, kept or changed
@@ -1070,7 +1080,7 @@ async function pauseCmd(a: string[], send: boolean, on: boolean) {
   const s = sponsorKey(provider);
   const A = s.getAddress();
   const code = await codeOn(rpc, provider, A, mainnet);
-  if (!V4_BUILDS.includes(code)) throw new Error(`pause / unpause need the sponsor v4 code on chain; this sponsor runs ${code.slice(0, 12)}…. Nothing was sent.`);
+  if (!isV4Build(code)) throw new Error(`pause / unpause need the sponsor v4 code on chain; this sponsor runs ${code.slice(0, 12)}…. Nothing was sent.`);
   const who = pauseTarget(a);
   const method = on ? "set_pause" : "clear_pause";
   const args: any = on ? pausePlan(who, flag(a, "--days", ""), Date.now()) : (pausePlan(who, "1", Date.now()), { account: who });
