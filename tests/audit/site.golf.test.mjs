@@ -23,7 +23,7 @@ test("the same Content-Security-Policy as the other game pages; no inline script
 
 test("scripts load in order: wallet first, names and the stake panel, the shared rules, the board, the page, analytics", () => {
   const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]).filter((s) => !s.startsWith("https:"));
-  assert.deepEqual(srcs, ["data-source.js", "guest.js", "wallet.js", "header-wallet.js", "nav.js", "names.js", "stake-panel.js", "weeks.js", "golf-math.js", "board.js", "golf.js", "vendor/posthog-1.438.13.js", "analytics.js"]);
+  assert.deepEqual(srcs, ["data-source.js", "guest.js", "wallet.js", "header-wallet.js", "nav.js", "send-progress.js", "names.js", "stake-panel.js", "weeks.js", "golf-math.js", "board.js", "data-note.js", "golf.js", "vendor/posthog-1.438.13.js", "analytics.js"]);
   assert.match(html, /<link rel="stylesheet" href="board\.css">\s*<link rel="stylesheet" href="golf\.css">/);
 });
 
@@ -78,6 +78,7 @@ test("standards every game page meets: nicknames (D-078), stake badge and panel 
   assert.match(js, /nameOf\(card\.a\)/, "the leader's card line shows a nickname");
   assert.doesNotMatch(js + html, /KBoard\.create|id="gf-board"|id="board-box"/, "no copy of the board on the game page");
   assert.match(html, /<a href="index\.html#leaderboard\/golf">Leaderboard<\/a>/);
+  assert.match(html, /<a class="btn ghost" href="index\.html#results\/golf">Results →<\/a>/, "the Results tab is linked (#137)");
   assert.match(js, /const GAME_ID = 6;/);
   // D-586: no stake badge (nothing invites staking); the panel only for a wallet that still has stake in Block Golf.
   assert.doesNotMatch(js + html, /KStake\.badge|stake-badge/);
@@ -121,7 +122,7 @@ test("the Clubhouse: the page's ladder text matches the shared rules, and it rea
 test("GAME-PAGE-STANDARD (M-607): box first, the scorecard open, then one links row and two closed rows, nothing else open", () => {
   const main = html.slice(html.indexOf('<main class="gf">'), html.indexOf("</main>"));
   assert.match(main, /^<main class="gf">\s*<aside class="page-box" data-game="golf">/, "the shared box is first in <main>");
-  assert.match(main, /<h1>Block Golf<\/h1>\s*<p class="gf-links"><a href="#rules" id="rules-link">Rules<\/a> · <a href="index\.html#leaderboard\/golf">Leaderboard<\/a> · <a href="ruler\.html">Ruler<\/a><\/p>/);
+  assert.match(main, /<h1>Block Golf<\/h1>\s*<p class="gf-links"><a href="#rules" id="rules-link">Rules<\/a> · <a href="index\.html#results\/golf">Results<\/a> · <a href="index\.html#leaderboard\/golf">Leaderboard<\/a> · <a href="ruler\.html">Ruler<\/a><\/p>/);
   assert.doesNotMatch(main, /gf-kicker|gf-lede|id="practice"|id="how"/, "no second intro, no note box, no old How it works");
   const folds = [...main.matchAll(/<details([^>]*)>/g)].map((m) => m[1]);
   assert.deepEqual(folds, [' class="fold" id="curious"', ' class="fold gf-how" id="rules"'], "exactly two fold-outs, closed on load (no open attribute)");
@@ -135,4 +136,29 @@ test("GAME-PAGE-STANDARD (M-607): box first, the scorecard open, then one links 
   for (const s of [/Block Golf is free to play\.<\/b> No staking and no prizes/, /Points = 7 for each counted hole, minus your strokes/, /Sunday is review day/]) assert.match(rules, s);
   assert.match(js, /a link to something inside a closed fold-out \(Rules, the Clubhouse\) opens that row/);
   assert.match(js, /\$\("curious"\)\.hidden = \$\("todo-box"\)\.hidden && \$\("clubhouse"\)\.hidden;/, "#R3-29: no empty For the curious row");
+});
+
+test("Golf's words agree everywhere: the lowest score tops the board, nothing is won (M-772, M-1013)", () => {
+  const res = read("web/results.js"), gj = read("web/games.json");
+  const start = res.indexOf("  const golf = {");
+  assert.ok(start > 0, "results.js has the golf adapter");
+  const golfAdapter = res.slice(start, res.indexOf("const ADAPTERS", start));
+  for (const [name, text] of [["golf.html (incl. the share tags)", html], ["results.js", golfAdapter], ["games.json", gj]]) {
+    assert.doesNotMatch(text, /lowest score (of the week )?wins/i, `${name}: Golf pays no prizes, so the lowest score tops the board`);
+  }
+  assert.equal((html.match(/the lowest score of the week tops the board\./gi) || []).length, 4, "the description, og and twitter tags, and the Rules row");
+  assert.match(res, /your worst hole is dropped\. The lowest score tops the board\. /);
+});
+
+test("Golf's docs are current: the game file says free to play, and the runbook exists (DoD-6)", () => {
+  const doc = read("docs/games/BlockGolf.md"), rb = read("docs/GOLF-RUNBOOK.md");
+  assert.match(doc, /\*\*What it pays:\*\* nothing\. Block Golf is free to play/);
+  assert.doesNotMatch(doc, /golf-v2|PR #187|Held for the Shared Game Kit/, "no 5 Nov status left");
+  assert.match(rb, /never change or delete the GitHub variable `GOLF_STAKED_FROM_WEEK`/);
+  assert.match(rb, /npm run golf -- status/);
+  assert.match(rb, /`npm run bot -- game-add 6 "Block Golf" --free`/, "D-1036: the restart is --free only");
+  assert.match(rb, /`npm run bot -- game-apply 6`/, "Vault: the restart happens only with game-apply after the 48-hour notice");
+  assert.match(rb, /\*\*0 VHP staked\*\*/, "Vault: no stake may be left in game 6");
+  assert.doesNotMatch(rb + doc, /game-add 6[^`\n]*--staked/, "never a --staked restart for Golf");
+  assert.doesNotMatch(rb + doc, /\.env\b[^`]*=|PRIVATE|seed phrase/i, "no secrets asked for");
 });

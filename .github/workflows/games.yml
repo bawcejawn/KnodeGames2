@@ -129,6 +129,7 @@ jobs:
           # The VHP ruler switch (owner, 11 Nov): empty = off; vault week N = shadow in N - 1, on from N (strict).
           BLOCKX_RULER_FROM_WEEK: ${{ vars.BLOCKX_RULER_FROM_WEEK }}
           BLOCKX_VHP_DATA: ${{ vars.BLOCKX_RULER_FROM_WEEK != '' && format('{0}/vhp-data', runner.temp) || '' }}
+          BLOCKX_WITHIN_FROM: ${{ vars.BLOCKX_WITHIN_FROM }}
       # Daily Questions (game 1), from Vault v6.1's rule week (D-116): games/questions/recorder.ts. Independent of Block X
       # (RECORDER_STANDARD §6.5): its steps may fail without stopping the others; the questions-alert job then fails
       # the run after publishing, so the owner is emailed. Its files go out only if the recorder finished (exit 0) or wrote
@@ -2232,7 +2233,9 @@ jobs:
                   if _f.endswith(".json"):
                       assert js_safe(json.load(open(os.path.join(_root, _f), encoding="utf-8"))), "a value the recorder (JavaScript) can't read back exactly: " + _f
           def target_ok(t):
-              if type(t) is not dict or not set(t) <= {"round", "height", "final", "checked", "signer", "time", "lockTime", "card", "void", "picks"}: return False
+              if type(t) is not dict or not set(t) <= {"round", "height", "final", "checked", "signer", "time", "lockTime", "card", "void", "picks", "next"}: return False
+              # Within 5 / within 10 (dark until BLOCKX_WITHIN_FROM): when present, exactly the 9 signers after X.
+              if "next" in t and not (type(t["next"]) is list and len(t["next"]) == 9 and all(isaddr(x) for x in t["next"])): return False
               if not ({"round", "height", "final", "checked", "signer", "time", "lockTime", "card", "picks"} <= set(t)): return False
               if not (nat(t.get("round")) and nat(t.get("height")) and t["height"] >= t["round"] and t.get("final") is True and type(t.get("checked")) is int and t["checked"] in (0, 1, 2)): return False
               if not (t.get("signer") is None or isaddr(t["signer"])) or not nat(t.get("time")) or not nat(t.get("lockTime")): return False
@@ -3368,6 +3371,31 @@ jobs:
               if why: hold_all(why)
           except Exception as e:
               hold_all("the check could not read this run's files (%s: %s, line %s)" % (type(e).__name__, str(e)[:200], deepest(e)))
+          # M-933 (Architecture + Ruler, after W006 was held from Sat 28 to Sun 29 Nov): loud when the week that is running has
+          # NEVER been published 2 hours after it started, whatever held it. Outside main(), so it speaks even when every file
+          # is held. An alert only: it holds nothing more (holding more could never publish the missing file).
+          def unpublished_week():
+              now_ = int(os.environ.get("CHECK_NOW_MS") or time.time() * 1000); cw_ = (now_ - GENESIS) // WEEK
+              since = now_ - (GENESIS + cw_ * WEEK)
+              if not pub: return None
+              idx = load(os.path.join(pub, "index.json")) if os.path.isfile(os.path.join(pub, "index.json")) else None
+              weeks_ = idx.get("weeks") if type(idx) is dict else None
+              if type(weeks_) is not list: return None
+              out_ = []
+              # the running week: only when the game ran last week (else the game isn't running)
+              if (cw_ - 1) in weeks_ and since > 2 * HOUR and not os.path.isfile(os.path.join(pub, "W%03d.json" % cw_)):   # more than 2 hours after it started
+                  out_.append("week %d started %d h ago and has never been published (no W%03d.json in games-data); players can't see or pick it" % (cw_, since // HOUR, cw_))
+              # M-962: earlier, while it can still be saved: next week is seeded on the Sunday 00:00 UTC before it starts
+              # (bracket-math seedTime = its start minus a day) and turns void if it isn't seeded within 24 h, at its start.
+              # Its file not published more than 2 h after the seeding: say so, with the hours left before it goes void.
+              nx = cw_ + 1; seed_ = GENESIS + nx * WEEK - DAY; start_ = GENESIS + nx * WEEK
+              if cw_ in weeks_ and seed_ + 2 * HOUR < now_ < start_ and not os.path.isfile(os.path.join(pub, "W%03d.json" % nx)):
+                  out_.append("week %d was seeded %d h ago and still isn't published (no W%03d.json in games-data): players can't see or pick it, and it turns void at its start, Monday 00:00 UTC, in %d h" % (nx, (now_ - seed_) // HOUR, nx, -(-(start_ - now_) // HOUR)))
+              return out_
+          try:
+              RULER_ALERT.extend(unpublished_week() or [])
+          except Exception as e:
+              RULER_ALERT.append("the unpublished-week check could not run (%s)" % type(e).__name__)
           for m in RULER_ALERT:   # Repo Lens #G-20 G20-2: loud (an email); the files themselves are judged as above
               print("::error::Producer Bracket: " + m)
               if "!alert" not in held: held.append("!alert")
@@ -3696,7 +3724,14 @@ jobs:
               echo "Retrying the push on the new tip $(git rev-parse --short "$tip") (try $((try + 1)))."
             done
           fi
-          if grep -qxF '!alert' "$HELD"; then echo "::error::A file was held, or a published file needs your check (see the errors above); everything else was published."; exit 1; fi
+          # M-905: the email names the game(s) whose files were held, so the owner sees which page is stuck.
+          if grep -qxF '!alert' "$HELD"; then
+            # Repo Lens 1 (M-971): `|| true`, so a HELD file with only '!alert' (no file held) still prints this line under pipefail.
+            names=$( { grep -vxF '!alert' "$HELD" || true; } | cut -d/ -f1 | sort -u | sed 's/^blockx$/Who Signs Block X/; s/^bracket$/Producer Bracket/; s/^questions$/Daily Questions/' | paste -sd, - | sed 's/,/, /g')
+            if [ -n "$names" ]; then echo "::error::$names: a file was held, or a published file needs your check (see the errors above); everything else was published."
+            else echo "::error::No file was held, but a published file needs your check (the game is named in the errors above); everything was published."; fi
+            exit 1
+          fi
           echo "Games files published."
 
   # Repo Lens E4-7: a held week fails the run (so GitHub emails the owner), but only after publishing, so the hour's

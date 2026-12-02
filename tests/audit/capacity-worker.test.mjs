@@ -85,3 +85,18 @@ test("CW-6 (G31-1) the Worker refuses a file whose head block is more than 30 s 
   assert.match(await r.text(), /node stuck/);
   assert.equal(r2.size, 0);
 });
+
+test("CW-9 (M-921) question files (game-data) are kept 60 s and read past GitHub's 5-minute cache; every other branch stays 5 minutes", async () => {
+  const { go, ups } = world();
+  const q = await go("/game-data/index.json");
+  assert.equal(q.status, 200);
+  assert.equal(q.headers.get("cache-control"), "public, max-age=60", "browsers and Cloudflare keep it 60 s");
+  assert.match(ups[0], /^https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/game-data\/index\.json\?kg=\d+$/, "a per-minute address for GitHub");
+  assert.equal(Number(ups[0].split("?kg=")[1]), Math.floor(Date.now() / 60000), "the current minute");
+  assert.equal(await q.text(), `{"from":"${ups[0]}"}`, "same bytes as GitHub gave");
+  for (let i = 0; i < 20; i++) await go(`/game-data/index.json?t=${i}`);
+  assert.equal(ups.length, 1, "still one GitHub read per file while it is kept (a player's query string can't add reads)");
+  const r = await go("/race-data/board.json");
+  assert.equal(r.headers.get("cache-control"), "public, max-age=300");
+  assert.equal(ups[1], "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/board.json", "other branches: plain address");
+});

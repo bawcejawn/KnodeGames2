@@ -56,13 +56,16 @@ function start() {
   }
   async function loadFiles() {
     const w0 = weekOf(Date.now());
+    let readErr = null;
     await Promise.all([w0 - 1, w0, w0 + 1].filter((w) => w >= 0).map(async (w) => {
-      const get = async (n) => { try { return await fetchJson(DATA + n); } catch { return null; } };
+      const get = async (n) => { try { return await fetchJson(DATA + n); } catch (e) { readErr = readErr || e; return null; } };
       const [inp, wf] = await Promise.all([get(`inputs/W${w}.json`), get(`W${pad(w)}.json`)]);
       const rosters = inp && inp.week === w ? ((inp.data && inp.data.rosters) || inp.rosters) : null;
       if (rosters) for (const [d, r] of Object.entries(rosters)) if (V.checkRoster(r).ok) files.rosters.set(Number(d), r);
       if (wf && wf.week === w) files.weeks.set(w, wf);
     }));
+    // UI Hub: "Couldn't load" line when no week file could be read (a week not out yet is a 404, not a failure)
+    if (window.KDataNote) window.KDataNote.set($("results-box"), !(files.weeks.size === 0 && window.KDataNote.failed(readErr)), () => loadFiles().then(render));
   }
 
   const READ_FAILED = "couldn't check your current pick";
@@ -164,8 +167,9 @@ function start() {
   }
 
   (async () => {
-    try { await boot(); await loadFiles(); } catch (e) { say("Couldn't load the game files. Try again in a moment."); }
-    say(""); render(); refreshMine();
+    // UI Hub: the "Couldn't load" line used to be cleared on the next line, so a failed load showed nothing.
+    try { await boot(); await loadFiles(); say(""); } catch (e) { say("Couldn't load the game files. Try again in a moment."); }
+    render(); refreshMine();
     setInterval(() => { render(); }, 60000);
   })();
 }

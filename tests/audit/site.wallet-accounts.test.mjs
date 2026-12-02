@@ -212,7 +212,7 @@ test("every page with a header loads the shared wallet button after wallet.js, a
     for (const f of ["games.html", "race.html", "stake.html", "names.html", "swap.html", "burn.html", "mana.html", "node.html", "pulse.html", "get.html", "start.html"])
       assert.ok(nav.includes(`href="${f}"`), `${p}: top menu reaches ${f}`);
     const foot = h.match(/<span class="foot-links">[^\n]*<\/span>/)[0];
-    assert.deepEqual([...foot.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["New here? Quick tour", "Trust", "Fairness", "Terms &amp; risks", "Install app", "Source code"], `${p}: footer links`);
+    assert.deepEqual([...foot.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["New here? Quick tour", "Trust", "Fairness", "Terms &amp; risks", "Install app", "Knode Games on X", "Source code"], `${p}: footer links`);
     for (const f of ["trust.html", "terms.html", "install.html"]) assert.ok(foot.includes(`href="${f}"`), `${p}: footer reaches ${f}`);
     assert.match(foot, /href="(?:index\.html)?#welcome"/, `${p}: footer quick tour`);
   }

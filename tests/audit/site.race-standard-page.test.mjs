@@ -23,7 +23,7 @@ test("one closed Rules row with the three steps and every rules topic; the Rules
 test("'Picks: coming next' is inside My picks; no separate box", () => {
   assert.doesNotMatch(main, /id="picks-soon"[^>]*>\s*<h2>Picks: coming next/);
   const p = main.slice(main.indexOf('<section class="card" id="picks">'));
-  assert.match(p.slice(0, p.indexOf("</section>")), /<p class="note" style="margin-top:0" id="picks-soon">Soon:/);
+  assert.match(p.slice(0, p.indexOf("</section>")), /<p class="note" style="margin-top:0" id="picks-soon">Pick one horse per race/);   // UI Hub M-889 item 5: no stale "Soon"
 });
 
 test("a links row to the Leaderboard and Results pages, after the Rules row; the 6-hour table is in For the curious", () => {

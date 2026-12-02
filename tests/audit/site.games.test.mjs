@@ -20,7 +20,7 @@ test("games.json: known kinds and statuses, plain text, live games link to this 
     assert.doesNotMatch(g.name + g.line, /[<>]/, `${g.id}: plain text`);
     if ((g.status === "live" || g.status === "preview") && g.href.includes(".html")) assert.ok(fs.existsSync(`${APP}/web/${g.href.split("#")[0]}`), `${g.id}: page exists`);
   }
-  assert.deepEqual(games.filter((g) => g.status === "live").map((g) => g.id).sort(), ["blockx", "bracket", "fantasy", "golf", "lastnode", "overunder", "questions", "race", "survivor", "vs"]);
+  assert.deepEqual(games.filter((g) => g.status === "live").map((g) => g.id).sort(), ["blockx", "bracket", "combo", "fantasy", "golf", "lastnode", "overunder", "questions", "race", "survivor", "vs"]);
 });
 
 test("every live or preview game is in the games list rules, the Games menu, the Play menu and on the home page (the Over Under gap, 23 Nov)", async () => {
@@ -45,14 +45,14 @@ test("games.js only reads and draws: no sending, no storage, no HTML from data; 
   assert.match(js, /\^\[a-z0-9-\]\+\\\.html/, "links limited to this site's pages");
 });
 
-test("games.html: no inline script or handler, pinned CDN scripts, and it reads only the race-data, names-data, stats-data and prize-settings branches besides the chain", () => {
+test("games.html: no inline script or handler, pinned CDN scripts, and it reads only the race-data, games-data, names-data, stats-data and prize-settings branches besides the chain", () => {
   const h = read("web/games.html");
   assert.doesNotMatch(h, /<script(?![^>]*\bsrc=)[^>]*>/, "no inline script");
   assert.doesNotMatch(h, /\son[a-z]+\s*=/i, "no inline handlers");
   for (const m of h.matchAll(/<script src="https:[^"]+"([^>]*)>/g)) assert.match(m[1], /integrity="sha384-/);
   const csp = h.match(/Content-Security-Policy" content="([^"]+)"/)[1];
   // KnodeGames2: the game-data branch host comes first (web/data-source.js, docs/DATA.md).
-  assert.match(csp, /connect-src 'self' https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/game-data\/ https:\/\/koinos\.armana\.io https:\/\/api\.koinos\.io https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/race-data\/ https:\/\/koinvault\.app https:\/\/us\.i\.posthog\.com https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/names-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/stats-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/prize-settings\/ https:\/\/data\.knodegames\.com\/ https:\/\/live\.knodegames\.com\/live\.json;/);
+  assert.match(csp, /connect-src 'self' https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/game-data\/ https:\/\/koinos\.armana\.io https:\/\/api\.koinosblocks\.com https:\/\/api\.koinos\.io https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/race-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/games-data\/ https:\/\/koinvault\.app https:\/\/us\.i\.posthog\.com https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/names-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/stats-data\/ https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/prize-settings\/ https:\/\/data\.knodegames\.com\/ https:\/\/live\.knodegames\.com\/live\.json;/);
   assert.match(csp, /frame-src 'none'; object-src 'none'; base-uri 'self'/);
 });
 
@@ -82,15 +82,15 @@ test("every game card offers Free play; live cards carry a prize/practice label 
 });
 
 // Combo chat, 15 Nov: Combo Card is on main as a preview (cards can be built and shared, not sent until practice play opens).
-test("Combo Card preview: linked from the home tile, the games list and the menus, marked Preview, never live", () => {
+test("Combo Card live (practice play on, staking optional): linked from the home tile, the games list and the menus", () => {
   const c = games.find((g) => g.id === "combo");
-  assert.equal(c.status, "preview"); assert.equal(c.href, "combo.html"); assert.equal(c.opens, "Practice from Wed 25 Nov");
-  assert.match(c.line, /Preview: build and share cards now; practice play from Wed 25 Nov, staking from Sun 6 Dec, 7 PM ET\.$/);
+  assert.equal(c.status, "live"); assert.equal(c.href, "combo.html"); assert.equal(c.opens, undefined);
+  assert.match(c.line, /Free to play; staking is optional, and a stake counts from the next week\.$/);
   const h = read("web/index.html");
-  assert.match(h, /<a class="also-card gtile" href="combo\.html"( data-game="combo")?>[^]*?<b>Combo Card<\/b><p><span class="tile-tag">Preview<\/span>[^<]*Practice from Wed 25 Nov\./);
+  assert.match(h, /<a class="also-card gtile" href="combo\.html"( data-game="combo")?>[^]*?<b>Combo Card<\/b><p>Build a card of 2 to 10 picks\. Every pick must be right\. Free to play\./);
   assert.doesNotMatch(h, /gtile soon" aria-disabled="true"><span aria-hidden="true">🎟️/);
   const nav = read("tools/site-nav.mjs");
-  assert.equal((nav.match(/\["Combo Card · Preview", "combo\.html"/g) || []).length, 2, "Play group and Games menu");
+  assert.equal((nav.match(/\["Combo Card", "combo\.html"/g) || []).length, 2, "Play group and Games menu");
   const js = read("web/games.js");
   assert.match(js, /preview \? el\("span", \{ class: "pill preview", text: g\.opens \? `Preview · \$\{g\.opens\}` : "Preview" \}\)/);
   // PR B: the preview card sits at the end of the one list, with a "Take a look" button
@@ -211,8 +211,83 @@ test("race.js: the element helper skips empty attributes, so the Send my picks b
   assert.match(src, /disabled: sending \|\| undefined, onclick: sendDrafts/);
 });
 
+// M-843 item 2: a KOIN Vault send shows KOIN Vault's real error text, not the "free Mana may be used up" guess (which only
+// fits the Knode sponsor, and a KOIN Vault send never uses it).
+test("friendlyError (app.js, swap.js): a KOIN Vault wallet gets the real error text, before the Mana rewording", () => {
+  for (const f of ["web/app.js", "web/swap.js"]) {
+    const src = read(f);
+    const i = src.indexOf("function friendlyError(");
+    assert.ok(i > 0, f);
+    const body = src.slice(i, src.indexOf("\n  }\n", i));
+    const vault = body.indexOf('window.KWallet.kind === "vault") return `KOIN Vault says: ${text.slice(0, 240)}`;');
+    const mana = body.indexOf("not enough Mana.");
+    assert.ok(vault > 0 && mana > vault, `${f}: the KOIN Vault line comes first`);
+    // The shown text is the cleaned text (the quoted part when there is one) behind the "KOIN Vault says: " prefix.
+    const fn = new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}");
+    const fe = fn({ KWallet: { kind: "vault" } });
+    assert.equal(fe('x "needs 100 available mana for its maximum limit" y'), "KOIN Vault says: needs 100 available mana for its maximum limit");
+    assert.equal(fe("plain text"), "KOIN Vault says: plain text");
+    assert.ok(fe("a".repeat(500)).length <= "KOIN Vault says: ".length + 240);
+    const other = fn({ KWallet: { kind: "kondor" } });
+    assert.ok(!other("plain text").startsWith("KOIN Vault says"));
+  }
+});
+
+// FAILURES-HUB causes 1-3 and 9: plain words, and the word "nonce" never reaches a player; KOIN Vault keeps its own text.
+test("friendlyError (app.js, swap.js): plain words for too-fast, network and locked-round failures", () => {
+  for (const f of ["web/app.js", "web/swap.js"]) {
+    const src = read(f);
+    const i = src.indexOf("function friendlyError(");
+    const body = src.slice(i, src.indexOf("\n  }\n", i));
+    const mk = (kind) => new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}")({ KWallet: { kind } });
+    const fe = mk("kondor");
+    assert.equal(fe("invalid nonce, expected 5"), "Your last action is still being added. Wait a few seconds, then try again.");
+    assert.doesNotMatch(fe("nonce mismatch"), /nonce/i);
+    assert.equal(mk("vault")("invalid nonce"), "KOIN Vault says: invalid nonce");
+    if (f === "web/app.js") {
+      // A failed fetch is not proof that nothing was sent (R4 M-1): the line points to My activity.
+      assert.equal(fe("TypeError: Failed to fetch"), "We couldn't reach the network just now. Check My activity before you try again.");
+      assert.doesNotMatch(fe("TypeError: Failed to fetch"), /Nothing was sent/);
+      // Questions' page has answers, not picks; a reward claimed too early is not a "locked" line (Questions' review of #211).
+      assert.equal(fe("answers for this question are closed"), "This question has closed, so your answer didn't go in.");
+      assert.match(fe("the vault has not closed that week yet"), /^This week's rewards aren't ready to collect yet\./);
+      // Vault (D-1048 words): not "after the week closes (results by Wednesday 7 PM)", which reads as a collect time.
+      assert.equal(fe("week not closed yet"), "This week's rewards aren't ready to collect yet. They can be collected once the week's results are final (by Thursday).");
+      assert.doesNotMatch(fe("week not closed yet"), /Wednesday/);
+      assert.match(fe("the vault has not closed that game's last week yet: try again after the next close"), /^This week's rewards aren't ready/);
+      for (const t of ["the vault has not closed that week yet", "The connection expired. Try again.", "this request expired", "The session closed. Try again."]) {
+        assert.doesNotMatch(fe(t), /locked|pick didn't go in/, t);
+      }
+    } else {
+      // The swap has no rounds and no picks: it has neither line, and "this request expired" is not a locked round.
+      assert.doesNotMatch(body, /This round has locked|couldn't reach the network/);
+      assert.doesNotMatch(fe("this request expired"), /locked/);
+    }
+  }
+});
+
 // M-836 (Repo Lens 4 follow-up to #166): the Producer page's element helper must also skip empty attributes, or a
 // disabled/hidden attribute passed as undefined would be written as the text "undefined" and switch the control off.
 test("node-page.js: the element helper skips empty attributes", () => {
   assert.match(read("web/node-page.js"), /for \(const \[k, v\] of Object\.entries\(attrs\)\) \{ if \(v == null\) continue; e\.setAttribute\(k, v\); \}/);
+});
+
+// M-957 ask 3 (Block X): Home's Block X rules say points (no multiplier sign, D-957) and the one change with the player's own Mana.
+test("Home, Block X rules: scoring in points, a pick can be changed once with own Mana", () => {
+  const h = read("web/index.html"), i = h.indexOf('id="rp-blockx"');
+  assert.ok(i > 0);
+  const box = h.slice(i, h.indexOf("</section>", i) > i ? h.indexOf("</section>", i) : i + 4000);
+  assert.match(box, /scores 1 point for the biggest producer and more for smaller ones, up to 120 points/);
+  assert.match(box, /change a pick once, with your own Mana, until it locks 100 blocks before the target/);
+  assert.doesNotMatch(box, /from ×1|up to ×5/);
+});
+
+// M-1024: Fantasy has a Results tab and a leaderboard entry (its board is games-data/fantasy/board.json, hundredths); Survivor's
+// line no longer says it is paid from Season 2 until its game-add is applied.
+test("games.json: Fantasy publishes its board; Survivor's line makes no payment promise", () => {
+  const g = JSON.parse(read("web/games.json")), by = Object.fromEntries((g.games || g).map((x) => [x.id, x]));
+  assert.equal(by.fantasy.results, true);
+  assert.equal(by.fantasy.board.data, "games-data/fantasy/board.json");
+  assert.equal(by.fantasy.board.scale, 100);
+  assert.doesNotMatch(by.survivor.line, /paid from Season 2/);
 });

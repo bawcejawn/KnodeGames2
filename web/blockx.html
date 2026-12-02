@@ -29,6 +29,7 @@
   <link rel="icon" href="favicon.ico?v=2" sizes="48x48">
   <link rel="icon" href="media/icon-192.png?v=2" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="media/icon-180.png?v=2">
+  <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#14161F">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -143,7 +144,7 @@
             <a href="survivor.html"><span class="mi gi acc-blue" aria-hidden="true">🛡️</span>Survivor</a>
             <a href="vs.html"><span class="mi gi acc-mint" aria-hidden="true">🆚</span>Knode Games VS</a>
             <a href="overunder.html"><span class="mi gi acc-sun" aria-hidden="true">↕️</span>More or Fewer</a>
-            <a href="combo.html"><span class="mi gi acc-hot" aria-hidden="true">🎟️</span>Combo Card · Preview</a>
+            <a href="combo.html"><span class="mi gi acc-hot" aria-hidden="true">🎟️</span>Combo Card</a>
           </div>
         </details>
         <a href="index.html#leaderboard">Leaderboards</a>
@@ -205,7 +206,7 @@
     <section class="bx-sec" id="targets-box">
       <div class="bx-sec-head"><h2>Open targets</h2><p id="game-rules"></p></div>
       <div class="bx-games" id="game-tabs" hidden></div>
-      <p class="note" id="picks-soon" style="margin-top:0">Picks open when the Knode Games Picks contract is live. Until then you can watch the targets and the multipliers.</p>
+      <p class="note" id="picks-soon" style="margin-top:0">Picks open when the Knode Games Picks contract is live. Until then you can watch the targets and what each pick is worth.</p>
       <p class="note" id="picks-who"></p>
       <span id="picks-left" hidden></span>
       <div class="bx-grid" id="targets"></div>
@@ -241,7 +242,7 @@
       <section class="bx-sec bx-panel" id="ruler-box" hidden>
         <h2>Measured by the VHP ruler</h2>
         <p class="note" style="margin-top:0" id="ruler-when"></p>
-        <p class="note">The ruler sizes every producer by its own VHP, from a moment before the lock that nobody can time. A right pick scores <span class="formula">min(120, the biggest full-signing producer's size ÷ your producer's size)</span>: every producer in the field has the same expected payout per pick, so picking a small one is never a worse choice than picking a big one. <b>Capped at ×120.</b> A producer with too little VHP to sign about 10 blocks in 6 hours isn't in the field (a pick on it is a miss).</p>
+        <p class="note">The ruler sizes every producer by its own VHP, from a moment before the lock that nobody can time. A right pick scores <span class="formula">the biggest full-signing producer's size ÷ your producer's size</span> in points, at most 120: every producer in the field gives the same points on average per pick, so picking a small one is never a worse choice than picking a big one. <b>At most 120 points.</b> A producer with too little VHP to sign about 10 blocks in 6 hours isn't in the field (a pick on it is a miss).</p>
         <p class="note"><b>Void:</b> a producer whose VHP at the target block is more than 5% below, or more than 25% above, its size on the card is void for that target only. <b>A pick on a voided producer counts as a miss.</b> VHP added after the card adds nothing extra.</p>
         <div id="ruler-list"></div>
       </section>
@@ -250,13 +251,12 @@
     <details class="bx-how" id="how">
       <summary>How it works</summary>
       <div class="explain">
-        <p><b>The targets.</b> From Mon 9 Nov 2026, every block whose number is a multiple of 1,200 is a target, about every hour (before that, every 2,400 blocks). About <span data-bx="open">24</span> targets are always open. Nobody chooses them.</p>
+        <p><b>The targets.</b> Every block whose number is a multiple of 1,200 is a target, about every hour. About <span data-bx="open">24</span> targets are always open. Nobody chooses them.</p>
         <p><b>The lock.</b> The Picks contract refuses a pick once the chain reaches 100 blocks before the target, so every pick is in before anyone can know who signs it. You can change a pick <span data-bx="changesw">once</span>, with your own Mana, until it locks (the Knode Games Mana sponsor pays first picks only). You can make up to <span data-bx="perday">48</span> picks a day (a change counts).</p>
         <p><b>The score.</b> Koinos picks who signs each block in proportion to VHP, so big producers sign more often. A right pick scores</p>
-        <p><span class="formula">min(<span data-bx="cap">5</span>, top producer's VHP ÷ your producer's VHP)</span></p>
-        <p>The cap is ×5 from Mon 9 Nov and was ×3 before.</p>
-        <p>with the VHP from the Producer Race's hourly handicap card at the lock. A wrong pick scores 0. Ties on the board go to more right picks, then the earlier last right pick.</p>
-        <p><b>Prizes.</b> Two boards, as in every Knode Games game: Staked (1 VHP or a Knode Games stake) and Free play (everyone else, guests too). Each week the top 2 of Free play (picks on at least 3 days) win 2 and 1 VHP. The <b>Staked</b> board shares Block X's weekly reward bucket. Prizes and bucket shares are paid from Week 4 (the week of Mon 16 Nov); winners claim them from the vault. Targets count for the week Monday to Saturday (UTC). Sunday is review day: results are checked and paid from Monday. Sunday's targets are fun rounds that count on Today and All time, not the week (from Week 4). A week is final from Monday 00:00 UTC, once its results read the same on two checks an hour apart.</p>
+        <p><span class="formula">top producer's VHP ÷ your producer's VHP</span>, in points, at most <span data-bx="cap">5</span></p>
+        <p>with the VHP from the Producer Race's hourly handicap card at the lock. This rule is used only when the VHP ruler's data is late. A wrong pick scores 0. Ties on the board go to more right picks, then the earlier last right pick.</p>
+        <p><b>Prizes.</b> Two boards, as in every Knode Games game: Staked (1 VHP or a Knode Games stake) and Free play (everyone else, guests too). Each week the top 2 of Free play (picks on at least 3 days) win 2 and 1 VHP. The <b>Staked</b> board shares Block X's weekly reward bucket. Winners claim prizes and bucket shares from the vault. Targets count for the week Monday to Saturday (UTC). Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday). Sunday's targets are fun rounds that count on Today and All time, not the week. A week is final from Monday 00:00 UTC, once its results read the same on two checks an hour apart.</p>
         <p><b>Fair checks.</b> Results come from irreversible blocks that match on two independent nodes, and the scoring code is public: the page and the recorder run the same file.</p>
       </div>
     </details>
@@ -281,7 +281,7 @@
       <a href="survivor.html"><span class="mi gi acc-blue" aria-hidden="true">🛡️</span><span>Survivor</span></a>
       <a href="vs.html"><span class="mi gi acc-mint" aria-hidden="true">🆚</span><span>Knode Games VS</span></a>
       <a href="overunder.html"><span class="mi gi acc-sun" aria-hidden="true">↕️</span><span>More or Fewer</span></a>
-      <a href="combo.html"><span class="mi gi acc-hot" aria-hidden="true">🎟️</span><span>Combo Card · Preview</span></a>
+      <a href="combo.html"><span class="mi gi acc-hot" aria-hidden="true">🎟️</span><span>Combo Card</span></a>
       <a href="index.html#results"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"></path><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"></path></svg><span>Results</span></a>
       <a href="index.html#how"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"></path><path d="M9 9h6M9 13h6"></path></svg><span>Rules</span></a>
       <p class="ms-h">Tools</p>
@@ -311,7 +311,7 @@
       <p class="foot-node"><b>Run your own node:</b> <a href="https://www.koinosai.com/" target="_blank" rel="noopener">Koinos AI, your own AI and node</a> · <a href="run-node.html">Step by step with PowerShell and Docker</a></p>
       <div class="foot-row">
         <span>Knode Games runs fully on Koinos. Source-available.</span>
-        <span class="foot-links"><a href="index.html#welcome">New here? Quick tour</a> · <a href="trust.html">Trust</a> · <a href="fairness.html">Fairness</a> · <a href="terms.html">Terms &amp; risks</a> · <a href="install.html">Install app</a> · <a href="https://github.com/bawcejawn/KnodeGames2" target="_blank" rel="noopener">Source code</a></span>
+        <span class="foot-links"><a href="index.html#welcome">New here? Quick tour</a> · <a href="trust.html">Trust</a> · <a href="fairness.html">Fairness</a> · <a href="terms.html">Terms &amp; risks</a> · <a href="install.html">Install app</a> · <a href="https://x.com/KnodeGames" target="_blank" rel="noopener">Knode Games on X</a> · <a href="https://github.com/bawcejawn/KnodeGames2" target="_blank" rel="noopener">Source code</a></span>
       </div>
     </div>
   </footer>
@@ -324,13 +324,16 @@
   <script src="wallet.js"></script>
   <script src="header-wallet.js"></script>
   <script src="nav.js"></script>
+  <script src="send-progress.js"></script>
   <script src="names.js"></script>
   <script src="stake-panel.js"></script>
   <script src="race-math.js"></script>
   <script src="weeks.js"></script>
   <script src="blockx-math.js"></script>
   <script src="board.js"></script>
+  <script src="data-note.js"></script>
   <script src="blockx.js"></script>
+  <script src="who-pays.js"></script>
   <script src="vendor/posthog-1.438.13.js"></script>
   <script src="analytics.js"></script>
 </body>
