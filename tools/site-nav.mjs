@@ -74,7 +74,7 @@ export function playFree(file) {
 }
 // Rules opens on the page's own game where there is one.
 const RULES_TAB = { "race.html": "race", "swap.html": "swap" };
-export const FOOT = [["New here? Quick tour", "#welcome"], ["Trust", "trust.html"], ["Fairness", "fairness.html"], ["Terms &amp; risks", "terms.html"], ["Install app", "install.html"], ["Source code", "https://github.com/bawcejawn/KnodeGames2"]];
+export const FOOT = [["New here? Quick tour", "#welcome"], ["Trust", "trust.html"], ["Fairness", "fairness.html"], ["Terms &amp; risks", "terms.html"], ["Install app", "install.html"], ["Knode Games on X", "https://x.com/KnodeGames"], ["Source code", "https://github.com/bawcejawn/KnodeGames2"]];
 
 // One icon per game everywhere (D-748): a game's link in the Games drop-down and the More sheet shows that game's emoji
 // from web/games.json ("icon"), the same one as its Home tile and its All games card (tests/audit/site.game-icons.test.mjs).
