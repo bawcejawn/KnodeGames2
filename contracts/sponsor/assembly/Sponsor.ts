@@ -71,6 +71,25 @@ export const MS_PER_WEEK: u64 = 604800000;
 export const MAX_PLAYER_GAMES = 4;
 export const NOT_A_PLAYER = "SPONSOR: only players with a stake in a Knode game are sponsored";
 export const FREE_USED_UP = "SPONSOR: today's free-player Mana is used up (more is released on the hour)";
+/** v4: the payee already has enough Mana of its own (config.self_pay_mana), so it pays for itself. */
+export const OWN_MANA = "SPONSOR: this wallet has its own Mana, so it pays for itself";
+
+/** v4 test build only: a stand-in for each account's Mana (the mock VM can't answer get_account_rc). */
+const TEST_MANA_SPACE = 98;
+/** v4: an account's Mana right now. Production: the chain's get_account_rc. Test build: the stand-in above. */
+export function ownMana(who: Uint8Array): u64 {
+  if (BUILD_FOR_TESTING) {
+    const m = new Storage.Map<Uint8Array, sponsor.usage>(System.getContractId(), TEST_MANA_SPACE, sponsor.usage.decode, sponsor.usage.encode, () => new sponsor.usage());
+    return m.get(who)!.used_day;
+  }
+  return System.getAccountRC(who);
+}
+/** Test build only: set an account's Mana for ownMana. Does nothing in the production build. */
+export function testSetMana(who: Uint8Array, mana: u64): void {
+  if (!BUILD_FOR_TESTING) return;
+  const m = new Storage.Map<Uint8Array, sponsor.usage>(System.getContractId(), TEST_MANA_SPACE, sponsor.usage.decode, sponsor.usage.encode, () => new sponsor.usage());
+  m.put(who, new sponsor.usage(0, mana, 0, 0));
+}
 
 /** UTC day number of a time in ms. */
 export function dayOf(ms: u64): u64 {
@@ -147,6 +166,8 @@ export class Sponsor {
     // Only the player signs a player's transaction. A second signer would let one sponsored transaction act for
     // several wallets while counting against one wallet's caps.
     System.require(signed.length == 1, "SPONSOR: only the payee may sign");
+    // v4: a wallet with enough Mana of its own pays for itself (one chain read, no storage).
+    System.require(cfg.self_pay_mana == 0 || ownMana(payee) < cfg.self_pay_mana, OWN_MANA);
 
     const tx = System.getTransaction();
     const ops = tx.operations;
@@ -245,6 +266,7 @@ export class Sponsor {
     out.left_this_week = leftWeek;
     const rc = args.rc_limit;
     if (!cfg.enabled) out.reason = "switched off";
+    else if (cfg.self_pay_mana > 0 && ownMana(args.account!) >= cfg.self_pay_mana) out.reason = "this wallet has its own Mana, so it pays for itself";
     else if (rc == 0 || rc > cfg.max_mana_per_tx) out.reason = "mana limit above the per-transaction cap";
     else if (rc > leftDay) out.reason = "this player's daily sponsored mana is used up";
     else if (rc > leftWeek) out.reason = "this player's weekly sponsored mana is used up";
@@ -341,6 +363,11 @@ export class Sponsor {
     }
     System.require(cfg.max_mana_per_day <= CAP_LIMIT, "SPONSOR: daily cap above 5,000 mana");
     System.require(cfg.max_mana_free_day <= cfg.max_mana_per_day, "SPONSOR: the free-player cap can't be above the daily cap");
+    // v4: 0 (off), or at least one transaction's Mana and at most the daily ceiling, so a typo can't refuse everyone.
+    System.require(
+      cfg.self_pay_mana == 0 || (cfg.self_pay_mana >= cfg.max_mana_per_tx && cfg.self_pay_mana <= CAP_LIMIT),
+      "SPONSOR: self-pay Mana must be 0 or between the per-transaction cap and 5,000 Mana"
+    );
     System.require(cfg.max_mana_per_account_week <= 7 * CAP_LIMIT, "SPONSOR: weekly cap above 35,000 mana");
     System.require(!cfg.enabled || cfg.max_mana_per_tx > 0, "SPONSOR: switched on with a zero cap");
     System.require(!cfg.enabled || (isAddress(cfg.vhp) && contains(cfg.tokens, cfg.vhp!) && cfg.min_vhp > 0),

@@ -151,6 +151,13 @@
               "game_has_vault": {
                 "type": "bool",
                 "id": 15
+              },
+              "self_pay_mana": {
+                "type": "uint64",
+                "id": 16,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
               }
             }
           },

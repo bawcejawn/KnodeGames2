@@ -81,6 +81,9 @@ message config {
   // another game (the live v5 has no get_game_player, and on Koinos that failed call would abort the sponsor) and never
   // pays for the vault's own calls. The tool reads it from the game's state on two nodes.
   bool game_has_vault = 15;
+  // v4 (owner's design, docs/capacity/SPONSOR-V4-SPEC.md): a payee that already has at least this much Mana of its own
+  // pays for itself, so the sponsor's Mana goes to wallets that need it. 0 = off (v3 behaviour). Owner's value: 25 Mana.
+  uint64 self_pay_mana = 16 [jstype = JS_STRING];
 }
 
 // v3: one kind of action and the most Mana it may ask for (see config.mana_caps).
