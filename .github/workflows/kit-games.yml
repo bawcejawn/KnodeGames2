@@ -912,6 +912,33 @@ jobs:
               return "not yet: unverified chained hours in the card's windows (from block %d); it is made once the next live hour checks them" % r["h0"]
 
 
+          def producers_file(L, week, week_from):
+              """The public producers file (p/producers.json), byte for byte the same as the JS producersFile."""
+              if not isinstance(week, int) or isinstance(week, bool) or week < 0 or not isinstance(week_from, int) or isinstance(week_from, bool):
+                  raise ValueError("producersFile: week and weekFrom must be whole numbers")
+              H = L.to + 1
+              d0, w0, N = max(L.valid_from, H - AVG), max(L.valid_from, week_from), L.N(H)
+
+              def luck(s, e):
+                  return str(s * M * M // e) if e > 0 else None
+
+              rows = []
+              for a in L.addrs:
+                  b24 = L.signed_in(a, d0, H - 1)
+                  if b24 == 0:
+                      continue
+                  vhp, e24 = L.eff(a, H), L.share_sum(a, d0, H - 1)
+                  bW = L.signed_in(a, w0, H - 1) if w0 <= H - 1 else 0
+                  eW = L.share_sum(a, w0, H - 1) if w0 <= H - 1 else 0
+                  act = L.signed_in(a, H - ACTIVE, H - 1) > 0
+                  rows.append({"a": a, "vhp": str(vhp), "share": str(vhp * M // N if N > 0 else 0), "form": str(form_of(L, a, H)["form"]),
+                               "blocks24h": b24, "expected24h": str(e24), "luck24h": luck(b24, e24),
+                               "blocksWeek": bW, "expectedWeek": str(eW), "luckWeek": luck(bW, eW),
+                               "lastBlock": L.signed_blocks(a, L.frm, L.to)[-1], "active": act, "listed": act and b24 >= 10})
+              rows.sort(key=lambda r: (-int(r["vhp"]), r["a"]))
+              return json.dumps({"v": 1, "asOfBlock": L.to, "week": week, "weekFromBlock": week_from, "producers": rows}, separators=(",", ":"))
+
+
           def newcomer(L, a, T):
               """(isNew, history) of producer a at T, as newcomer in vhp-ruler.js (Repo Lens #B-5 N-6)."""
               lb0 = T - FORM - ACTIVE
