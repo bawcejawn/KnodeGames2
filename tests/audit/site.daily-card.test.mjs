@@ -42,8 +42,9 @@ let loads = 0;
 async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, noFiles = false, ownRc = null } = {}) {
   let abiLeft = abiFails, timer = null;
   const chain = new Map();   // round → number: what the fake chain holds after a send (read back by the page)
-  const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ""), { url: "https://knodegames.com/daily-card.html", pretendToBeVisual: true });
+  const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ""), { url: "https://knodegames.com/daily-card.html", pretendToBeVisual: true, runScripts: "outside-only" });
   const w = dom.window, sent = [];
+  w.eval(fs.readFileSync(path.join(SITE, "card-flow.js"), "utf8"));   // UI Hub's shared card flow, as the page loads it
   const vb = (v) => { const o = []; v = BigInt(v); do { let x = Number(v & 0x7fn); v >>= 7n; if (v > 0n) x |= 0x80; o.push(x); } while (v > 0n); return o; };
   class Provider { async getAccountRc() { if (ownRc === null) throw new Error("no rc"); return String(ownRc); }
     async readContract({ entry_point }) {
@@ -82,85 +83,98 @@ async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, noFiles
   return { w, doc: w.document, sent, starts, chain, minute: () => timer && timer() };
 }
 
-test("D-1095: every open More or Fewer game is on the card (not only the next); each says how long it is open", async () => {
+// Card flow helpers: the one card on screen, its Send bar, its who-pays line and its note.
+const shown = (doc) => doc.querySelector("#dc-flow .kg-flow-stage .kg-flow-card:last-child .dc-row");
+const sendBtn = (doc) => doc.querySelector("#dc-flow .kg-flow-bar button");
+const manaOf = (doc) => doc.querySelector("#dc-flow .kg-flow-mana").textContent;
+const noteOf = (doc) => doc.querySelector("#dc-flow .kg-flow-note").textContent;
+const popOpen = (doc, re) => !doc.getElementById("dc-pop").hidden && (!re || re.test(doc.getElementById("dc-pop").textContent)) && doc.getElementById("dc-pop");
+const clickPop = (doc, label) => [...doc.getElementById("dc-pop").querySelectorAll("button")].find((b) => b.textContent === label).click();
+
+test("PR C (D-1094): one call at a time on the card flow, with the game-length chip and the two-line open time", async () => {
   const { doc, starts } = await load({});
-  await until(() => doc.querySelectorAll(".dc-row").length);
+  await until(() => shown(doc));
   assert.ok(starts.length >= 3, "3 or 4 games are open");
-  assert.equal(doc.querySelectorAll(".dc-row").length, starts.filter((s) => OU.locksAt(s) - Date.now() >= 60000).length);
-  assert.match(doc.querySelector(".dc-row h3").textContent, /^More or Fewer — the game at \d{1,2}:\d{2} (AM|PM) ET$/);
-  assert.match(doc.getElementById("dc-status").textContent, /^Week \d+ · \w+day · 28 of 40 free Mana left · resets 7 PM ET$/);
-  const of = doc.querySelector(".dc-row .dc-open-for");   // PR C: two short lines
+  await sleep(300);   // a card that slides out is gone after 220 ms
+  assert.equal(doc.querySelectorAll("#dc-flow .dc-row").length, 1, "one card on screen");
+  const r = shown(doc);
+  assert.match(r.querySelector(".kg-flow-chip").textContent, /^12-hour game · ends \d{1,2}:\d{2} (AM|PM) ET$/);
+  assert.match(r.querySelector("h3").textContent, /^More or Fewer — the game at \d{1,2}:\d{2} (AM|PM) ET$/);
+  const of = r.querySelector(".dc-open-for");
   assert.equal(of.querySelectorAll("br").length, 1);
   assert.match(of.textContent, /^Locks in (\d+ h \d{2} min|\d+ min) \(\d{1,2}:\d{2} (AM|PM) ET\)\.Runs 12 hours, result about \d{1,2}:\d{2} (AM|PM) ET\.$/);
-  assert.equal(doc.getElementById("dc-send").textContent, "Send my picks");
-  assert.match(doc.getElementById("dc-hint").textContent, /Make at least one call to send\./);
+  assert.match(doc.getElementById("dc-status").textContent, /^Week \d+ · \w+day · 28 of 40 free Mana left · resets 7 PM ET$/);
+  assert.match(doc.querySelector("#dc-flow .kg-flow-count").textContent, /^Card 1 of \d tonight$/);
+  assert.equal(sendBtn(doc).textContent, "Send my picks (0 of 10)");
+  assert.ok(sendBtn(doc).disabled);
 });
 
-test("a failed get_pick leaves that row out: it shows \"Couldn't check this call\" and nothing can be sent for it", async () => {
+test("a failed get_pick leaves that call out of the flow (never \"no pick\") and says so under it", async () => {
   const first = OU.roundOfStart(await firstShown());
   const { doc, sent } = await load({ pickRead: async (r) => { if (r === first) throw new Error("node down"); return null; } });
-  await until(() => doc.querySelectorAll(".dc-row").length);
-  const row = doc.querySelector(".dc-row");
-  assert.match(row.textContent, /Couldn't check this call/);
-  for (const b of row.querySelectorAll(".dc-choice")) assert.ok(b.hasAttribute("disabled"));
-  assert.ok(doc.getElementById("dc-send").disabled);
+  await until(() => shown(doc));
+  assert.match(doc.getElementById("dc-rows").textContent, /Couldn't check this call/);
+  assert.notEqual(shown(doc).querySelector("h3").textContent, `More or Fewer — the game at ${new Date(OU.startOfRound(first)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`);
   assert.equal(sent.length, 0);
 });
 
-test("D-1095 basket: picks wait on the page, ONE send for all, read back from the chain, saved per wallet only", async () => {
+test("D-1095 basket on the card flow: answers wait, ONE send for all, read back from the chain, saved per wallet only", async () => {
   const { doc, w, sent, chain } = await load({});
-  await until(() => doc.querySelectorAll(".dc-row").length >= 2);
-  const rows = doc.querySelectorAll(".dc-row");
-  rows[0].querySelector(".dc-choice").click();               // ▲ More on the first game
-  doc.querySelectorAll(".dc-row")[1].querySelectorAll(".dc-choice")[1].click();   // ▼ Fewer on the second
+  await until(() => shown(doc));
+  const first = shown(doc).querySelector("h3").textContent;
+  shown(doc).querySelector(".dc-choice").click();                      // ▲ More on the first card
+  await until(() => shown(doc) && shown(doc).querySelector("h3").textContent !== first);
+  shown(doc).querySelectorAll(".dc-choice")[1].click();                // ▼ Fewer on the next card
   assert.equal(sent.length, 0, "nothing is sent while choosing");
-  assert.equal(doc.getElementById("dc-send").textContent, "Send my picks (2 of 10)");
-  assert.match(doc.getElementById("dc-hint").textContent, /This send: about 1\.9 Mana · Knode.s Mana sponsor pays · 28 of 40 free Mana left/);
-  assert.match(doc.querySelectorAll(".dc-row")[0].textContent, /In your picks: More\. Not sent yet\./);
-  const saved = JSON.parse(w.localStorage.getItem(B.basketKey(A)));
-  assert.equal(saved.picks.length, 2, "the basket is saved for this wallet");
-  doc.getElementById("dc-send").click();
-  const pop = await until(() => !doc.getElementById("dc-pop").hidden && doc.getElementById("dc-pop"));
+  assert.equal(sendBtn(doc).textContent, "Send my picks (2 of 10)");
+  await until(() => /This send: about 1\.9 Mana · Knode.s Mana sponsor pays · 28 of 40 free Mana left/.test(manaOf(doc)));
+  assert.equal(JSON.parse(w.localStorage.getItem(B.flowKey(A))).length, 2, "the basket is saved for this wallet");
+  sendBtn(doc).click();
+  const pop = await until(() => popOpen(doc));
   assert.equal(pop.querySelector("h3").textContent, "Send your 2 first picks?");
-  [...pop.querySelectorAll("button")].find((b) => b.textContent === "Send").click();
+  clickPop(doc, "Send");
   await until(() => sent.length);
   assert.equal(sent.length, 1, "one send for the whole basket");
   assert.equal(sent[0].length, 2);
   assert.equal(chain.size, 2);
-  const done = await until(() => !doc.getElementById("dc-pop").hidden && /Picks sent/.test(doc.getElementById("dc-pop").textContent) && doc.getElementById("dc-pop"));
+  const done = await until(() => popOpen(doc, /Picks sent/));
   assert.match(done.textContent, /Picks sent — 2 first picks are in\./);
   assert.match(done.textContent, /✓ More or Fewer \d/);
   assert.match(done.textContent, /Your 1-day streak is safe for today\./);
-  assert.equal(JSON.parse(w.localStorage.getItem(B.basketKey(A))).picks.length, 0, "confirmed picks leave the basket");
+  clickPop(doc, "OK");
+  await until(() => w.localStorage.getItem(B.flowKey(A)) === null);
   assert.deepEqual(D.parseState(w.localStorage.getItem(D.storageKey(A))).played, [D.dayOf(Date.now())]);
-  assert.deepEqual([...Array(w.localStorage.length).keys()].map((i) => w.localStorage.key(i)).sort(), [B.basketKey(A), D.storageKey(A)].sort(), "nothing under any other key");
+  assert.deepEqual([...Array(w.localStorage.length).keys()].map((i) => w.localStorage.key(i)), [D.storageKey(A)], "nothing under any other key");
+  await until(() => /✓ More or Fewer .+: More\. Picked\./.test(doc.getElementById("dc-rows").textContent));
 });
 
 test("D-1095 basket: a pick the chain doesn't show after the send stays in the basket, with a plain line", async () => {
   const { doc, w } = await load({ pickRead: async () => null });     // the chain never shows the pick
-  await until(() => doc.querySelectorAll(".dc-choice").length);
-  doc.querySelector(".dc-choice").click();
-  doc.getElementById("dc-send").click();
-  const pop = await until(() => !doc.getElementById("dc-pop").hidden && doc.getElementById("dc-pop"));
-  [...pop.querySelectorAll("button")].find((b) => b.textContent === "Send").click();
-  const done = await until(() => !doc.getElementById("dc-pop").hidden && /didn't finish/.test(doc.getElementById("dc-pop").textContent) && doc.getElementById("dc-pop"));
+  await until(() => shown(doc));
+  shown(doc).querySelector(".dc-choice").click();
+  sendBtn(doc).click();
+  await until(() => popOpen(doc));
+  clickPop(doc, "Send");
+  const done = await until(() => popOpen(doc, /didn't finish/));
   assert.match(done.textContent, /Not confirmed yet: More or Fewer .+ It stays in your picks; check My activity before you send it again\./);
   assert.doesNotMatch(done.textContent, /Nothing was sent|Not sent/);
-  assert.equal(JSON.parse(w.localStorage.getItem(B.basketKey(A))).picks.length, 1);
+  clickPop(doc, "OK");
+  await until(() => /1 pick is waiting to send\./.test(noteOf(doc)));
+  assert.equal(JSON.parse(w.localStorage.getItem(B.flowKey(A))).length, 1);
 });
 
-test("D-1095 basket: on return the saved picks are back (\"N picks are waiting to send\"); a locked one is dropped with a note", async () => {
+test("PR C: picks saved by the first basket move once into the card flow; a locked one is dropped with a note", async () => {
   const s0 = await firstShown();
   const ok = { key: `${OU.GAME}:${s0}`, game: OU.GAME, round: String(OU.roundOfStart(s0)), choice: String(OU.UNDER), locksAt: OU.locksAt(s0), label: "More or Fewer A", shown: "Fewer" };
   const old = { key: `${OU.GAME}:1`, game: OU.GAME, round: "1", choice: "1", locksAt: Date.now() - 3600000, label: "More or Fewer old", shown: "More" };
   const { doc, w } = await load({ seed: { [B.basketKey(A)]: JSON.stringify({ v: 1, picks: [ok, old] }) } });
-  await until(() => doc.querySelectorAll(".dc-row").length);
-  await until(() => /locked at/.test(doc.getElementById("dc-hint").textContent));
-  assert.match(doc.getElementById("dc-hint").textContent, /2 picks are waiting to send\./);
-  assert.match(doc.getElementById("dc-hint").textContent, /More or Fewer old: locked at .+ ET, not sent\./);
-  assert.equal(doc.getElementById("dc-send").textContent, "Send my picks (1 of 10)");
-  assert.equal(doc.querySelector(".dc-row .dc-choice[aria-pressed=\"true\"]").textContent, "▼ Fewer");
-  assert.equal(JSON.parse(w.localStorage.getItem(B.basketKey(A))).picks.length, 1);
+  await until(() => shown(doc));
+  await until(() => sendBtn(doc).textContent === "Send my picks (1 of 10)");
+  assert.match(noteOf(doc), /1 pick locked while you were away and was dropped\./);
+  assert.equal(w.localStorage.getItem(B.basketKey(A)), null, "the old key is gone");
+  const moved = JSON.parse(w.localStorage.getItem(B.flowKey(A)));
+  assert.deepEqual(moved.map((p) => [p.id, p.value]), [[ok.key, String(OU.UNDER)]]);
+  assert.notEqual(shown(doc).querySelector("h3").textContent, "More or Fewer A", "a call already in the basket isn't asked again");
 });
 
 test("the page source: sends only through send-picks, no Change action, textContent only, no betting words, mobile rules", () => {
@@ -174,6 +188,7 @@ test("the page source: sends only through send-picks, no Change action, textCont
   assert.equal(D.hasBannedWords(text), false, "page text");
   assert.equal(D.hasBannedWords(strings), false, "script strings");
   assert.ok(html.indexOf('src="nav.js"') < html.indexOf('src="send-progress.js"'), "send-progress.js after nav.js");
+  assert.ok(html.indexOf('src="card-flow.js"') > 0 && html.indexOf('src="card-flow.js"') < html.indexOf('src="daily-card.js"'), "card-flow.js before daily-card.js");
   const css = read("daily-card.css");
   assert.match(css, /env\(safe-area-inset-bottom/);
   assert.doesNotMatch(css, /nowrap/);
@@ -182,15 +197,12 @@ test("the page source: sends only through send-picks, no Change action, textCont
   assert.equal(new JSDOM(html).window.document.querySelectorAll("main .page-box").length, 1, "one notice box (D-1026)");
 });
 
-test("RL7 C-2: if the first start can't reach the network, the minute timer tries again and Send comes back", async () => {
+test("RL7 C-2: if the first start can't reach the network, the minute timer tries again and the page recovers", async () => {
   const { doc, minute } = await load({ pickRead: async () => null, abiFails: 1 });
   await until(() => /Couldn't reach the Koinos network\. Trying again in a minute\./.test(doc.getElementById("dc-status").textContent));
-  await until(() => doc.querySelectorAll(".dc-choice").length);
-  doc.querySelector(".dc-choice").click();
-  assert.ok(doc.getElementById("dc-send").disabled, "no Picks contract yet: Send stays off");
   await minute();
-  await until(() => !doc.getElementById("dc-send").disabled);
-  assert.match(doc.getElementById("dc-status").textContent, /free Mana left/);
+  await until(() => /free Mana left/.test(doc.getElementById("dc-status").textContent));
+  await until(() => shown(doc));
 });
 
 test("words: Vault's money lines and RL6's replacements are in; the old lines are gone", () => {
@@ -210,25 +222,22 @@ test("RL7 L-1: a saved pick edited in storage to a choice the card doesn't offer
   const s0 = await firstShown();
   const bad = { key: `${OU.GAME}:${s0}`, game: OU.GAME, round: String(OU.roundOfStart(s0)), choice: "9", locksAt: OU.locksAt(s0), label: "More or Fewer A", shown: "More" };
   const { doc, sent } = await load({ seed: { [B.basketKey(A)]: JSON.stringify({ v: 1, picks: [bad] }) } });
-  await until(() => doc.querySelectorAll(".dc-row").length);
-  doc.getElementById("dc-send").click();
-  const pop = await until(() => !doc.getElementById("dc-pop").hidden && doc.getElementById("dc-pop"));
-  [...pop.querySelectorAll("button")].find((b) => b.textContent === "Send").click();
-  await until(() => !doc.getElementById("dc-pop").hidden && /didn't finish|Picks sent/.test(doc.getElementById("dc-pop").textContent));
+  await until(() => sendBtn(doc) && sendBtn(doc).textContent === "Send my picks (1 of 10)");
+  sendBtn(doc).click();
+  await until(() => /Nothing was sent: those picks don't match an open call right now\./.test(noteOf(doc)));
   assert.equal(sent.length, 0, "nothing signed for a choice the card doesn't offer");
-  assert.match(doc.getElementById("dc-pop").textContent, /Nothing was sent: those picks don't match an open call right now\./);
 });
 
-test("rule 16: before Send the bar says who pays (the sponsor for a guest; own Mana for a Kondor wallet holding selfPayMin or more)", async () => {
+test("rule 16: next to Send the card flow says who pays (the sponsor for a guest; own Mana for a Kondor wallet holding selfPayMin or more)", async () => {
   const g = await load({});
-  await until(() => g.doc.querySelectorAll(".dc-row .dc-choice").length);
-  g.doc.querySelector(".dc-row .dc-choice").click();
-  assert.match(g.doc.getElementById("dc-hint").textContent, /This send: about \d+\.\d Mana · Knode's Mana sponsor pays · 28 of 40 free Mana left/);
+  await until(() => shown(g.doc));
+  shown(g.doc).querySelector(".dc-choice").click();
+  await until(() => /This send: about \d+\.\d Mana · Knode's Mana sponsor pays · 28 of 40 free Mana left/.test(manaOf(g.doc)));
   const k = await load({ kind: "kondor", ownRc: 3100000000n });
-  await until(() => k.doc.querySelectorAll(".dc-row .dc-choice").length);
-  k.doc.querySelector(".dc-row .dc-choice").click();
-  assert.match(k.doc.getElementById("dc-hint").textContent, /This send: about \d+\.\d Mana · your own Mana pays \(you have about 31\)/);
-  assert.doesNotMatch(k.doc.getElementById("dc-hint").textContent, /sponsor pays/);
+  await until(() => shown(k.doc));
+  shown(k.doc).querySelector(".dc-choice").click();
+  await until(() => /This send: about \d+\.\d Mana · your own Mana pays \(you have about 31\)/.test(manaOf(k.doc)));
+  assert.doesNotMatch(manaOf(k.doc), /sponsor pays/);
 });
 
 test("PR C: no dead end. With no open call the card says when the next one opens and offers Block X", async () => {
