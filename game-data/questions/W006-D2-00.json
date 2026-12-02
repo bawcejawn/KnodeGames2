@@ -209,9 +209,17 @@
             "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "2107346808670"
           },
           "seal": "b22d816c57f98862a8beef80ab2f9c20549bd35d2d0aa8fc6f4aaedaf5a261c3"
+        },
+        {
+          "height": 41565972,
+          "readAt": "2026-12-02T07:08:24.603Z",
+          "values": {
+            "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "2106527286180"
+          },
+          "seal": "94071eb064062c5ac3bbe88bdce71f2552ea611734d61afec6af444281544216"
         }
       ],
-      "vhpSeal": "0c8144402e401c29e7b4c007554967ae52814aaccdc82d9a16305ffbb9805f74"
+      "vhpSeal": "3ecacbb1684d72773027c7685dba6278ebd973dcb364de6ef3ea57079434f64c"
     },
     {
       "id": "W006-D2-00-2",
@@ -755,7 +763,48 @@
           "seal": "a4cec4d3b50cdee71d06e4e9bb6f4229ca1cc2c61e3e73385e2f1809b26141d4"
         }
       ],
-      "vhpSeal": "c34aad1ed543b543909aec0b631220abbd1c318512095c7f96f0c53b3f4862af"
+      "vhpSeal": "c34aad1ed543b543909aec0b631220abbd1c318512095c7f96f0c53b3f4862af",
+      "result": {
+        "void": false,
+        "option": 0,
+        "value": "166",
+        "dataHash": "2e63bd3d169ba48e0a0ca3738450e3cf93aa20017621ada00763adafe58cd8e1",
+        "resolvedAt": "2026-12-02T06:24:27.520Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41529748,
+          "decidedHeight": 41564923,
+          "readings": [
+            41546232,
+            41547432,
+            41548566,
+            41549739,
+            41550922,
+            41552064,
+            41553224,
+            41554327,
+            41555530,
+            41556707,
+            41557523,
+            41559003,
+            41560200,
+            41561362,
+            41562501,
+            41562683,
+            41563654,
+            41564849
+          ],
+          "readingsInWindow": 18,
+          "values": {
+            "1JrsQXbrDqkT9yUH6gtj4yhQi1kgWwsohh": {
+              "release": "11897213352737",
+              "end": "12098770729514",
+              "change": "+1.69%",
+              "height": 41562501
+            }
+          }
+        }
+      }
     }
   ],
   "daySeal": "3502a45cc6f1ca7565475f65d5b0db3afc8266512269daa3166cf869eb54606d"
