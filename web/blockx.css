@@ -134,3 +134,13 @@
 .bx-remind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .bx-remind > span { color: var(--muted); font-size: 14px; }
 .bx-after .btn { font-size: 14px; padding: 7px 12px; }
+
+/* D-1094 card mode: one open block at a time, Back / Next under it; the reveal line on the round card. */
+.bx-step { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; }
+.bx-step .btn { min-height: 48px; }
+.bx-step-n { font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bx-reveal { margin: 0; flex: 1 1 100%; font-size: 14px; color: var(--navy-muted); }
+.bx-reveal b { color: var(--navy-ink); }
+.bx-reveal .ok { color: var(--mint); font-weight: 700; }
+.bx-reveal .no { font-weight: 700; }
+.bx-reveal .bx-streak { color: var(--sun); font-weight: 700; }

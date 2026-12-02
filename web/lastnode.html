@@ -53,6 +53,7 @@
           <summary>Games</summary>
           <div class="dd-menu">
             <a href="games.html">All games</a>
+            <a href="daily-card.html"><span class="mi gi acc-sun" aria-hidden="true">🌙</span>Tonight's card</a>
             <a href="index.html#play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span>Daily Questions</a>
             <a href="race.html"><span class="mi gi acc-blue" aria-hidden="true">🏇</span>Producer Race</a>
             <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span>Who Signs Block X</a>
@@ -106,7 +107,7 @@
     <!-- DoD-4 (one page): the play area sits right under the title, on the first screen. -->
     <section class="ln-panel" id="me-box">
       <div class="ln-panel-head"><h2>Your run</h2><span class="note" id="me-who"></span></div>
-      <p class="note" id="picks-soon">Picks open when the Knode Games Picks contract and staking for this game are live. Until then, watch the race.</p>
+      <p class="note" id="picks-soon">Picks open soon. Watch the race meanwhile.</p>
       <div class="ln-me" id="me"></div>
     </section>
 
@@ -117,7 +118,7 @@
       <div class="ln-fallen" id="fallen"></div>
     </section>
 
-    <details class="ln-panel ln-fold" id="field-box">
+    <details class="ln-panel ln-fold kg-more" id="field-box">
       <summary class="ln-panel-head"><h2>Scouting report</h2><span class="note">Every node's luck, last hour and last 24 h</span></summary>
       <p class="note" id="field-sub"></p>
       <table class="hist"><thead><tr><th class="col-who">Node</th><th class="num col-vhp">VHP</th><th class="num col-exp">Expected last hour</th><th class="num col-luck">Luck last hour</th><th class="col-rel">Last 24 h</th></tr></thead><tbody id="field-rows"></tbody></table>
@@ -130,10 +131,10 @@
     <section class="ln-panel" id="board-box" hidden style="margin-top:16px">
       <h2>Leaderboard</h2>
       <div id="ln-board"></div>
-      <details class="ln-fold-note"><summary>How points and the two boards work</summary><p class="note">Points: 1 for each cut your node survives, plus 5 for riding the last node standing without jumping, or 3 after a jump. Ranked by points, then rides, then fewer jumps; players equal on all three share the place. Two boards. <b>Staked:</b> wallets with at least 1 VHP staked in Last Node Standing that week share the game's weekly rewards by the standard rules. <b>Free play:</b> everyone else, on its own board; the line above the board says whether it pays a VHP prize this week. A week is final 12 hours after it ends; a week held for review is paid once it is released.</p></details>
+      <details class="ln-fold-note kg-more"><summary>How points and the two boards work</summary><p class="note">Points: 1 for each cut your node survives, plus 5 for riding the last node standing without jumping, or 3 after a jump. Ranked by points, then rides, then fewer jumps; players equal on all three share the place. Two boards. <b>Staked:</b> wallets with at least 1 VHP staked in Last Node Standing that week share the game's weekly rewards by the standard rules. <b>Free play:</b> everyone else, on its own board; the line above the board says whether it pays a VHP prize this week. A week is final 12 hours after it ends; a week held for review is paid once it is released.</p></details>
     </section>
 
-    <details class="ln-panel explain ln-fold" id="how" style="margin-top:16px">
+    <details class="ln-panel explain ln-fold kg-more" id="how" style="margin-top:16px">
       <summary><h2>How it works</h2></summary>
       <p><b>The event.</b> Every day at 14:00 UTC. One cut every hour on the hour until one node is left: about 9 hours with 10 nodes. Picks open 24 hours before and lock at 13:50 UTC, 10 minutes before the start (this page sends until 13:49, a minute early to be safe).</p>
       <p><b>The field.</b> The VHP ruler's field card, made from the hour before 10:00 UTC the day before (before picks open): the producers with entry (at least 10 expected blocks an hour, a steady 14-day record), the biggest 23 by VHP.</p>
@@ -153,6 +154,7 @@
   <div class="more-sheet" id="more-sheet" hidden>
     <nav class="more-panel" aria-label="More pages">
       <p class="ms-h">Play</p>
+      <a href="daily-card.html"><span class="mi gi acc-sun" aria-hidden="true">🌙</span><span>Tonight's card</span></a>
       <a href="index.html#play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span><span>Daily Questions</span></a>
       <a href="race.html"><span class="mi gi acc-blue" aria-hidden="true">🏇</span><span>Producer Race</span></a>
       <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span><span>Who Signs Block X</span></a>

@@ -383,7 +383,23 @@ function start() {
   }
 
   // ── your week ──
+  // Season view (IDEAS #7): every final week added up (alltime.json, already loaded). My total, weeks played and best
+  // place, and the season's top player. Display only; nothing here is paid from.
+  function renderSeason() {
+    const box = $("fx-season"), at = files.alltime;
+    if (!box) return;
+    const rows = at && Array.isArray(at.rows) ? at.rows.filter((r) => r && typeof r.a === "string" && Number.isFinite(r.pts)) : [];
+    if (!rows.length) { box.hidden = true; return; }
+    const ws = (at.weeks || []).filter(Number.isInteger), span = ws.length ? (ws.length === 1 ? WL(ws[0]) : `${WL(ws[0])} to ${WL(ws[ws.length - 1])}`) : "";
+    const top = [...rows].sort((a, b) => b.pts - a.pts || (a.a < b.a ? -1 : 1))[0], me_ = me() ? rows.find((r) => r.a === me()) : null;
+    const parts = [el("b", { text: "Season so far" }), span ? ` (${span}): ` : ": "];
+    if (me_) parts.push(`you have ${fmt(pts(me_.pts), 2)} points from ${me_.weeks} week${me_.weeks === 1 ? "" : "s"}${Number.isInteger(me_.best) ? `, best place #${me_.best}` : ""}. `);
+    parts.push(top.a === me() ? "You lead the season." : `Top of the season: ${nameOf(top.a)} with ${fmt(pts(top.pts), 2)} points.`);
+    box.replaceChildren(...parts);
+    box.hidden = false;
+  }
   function renderWeek() {
+    renderSeason();
     const now = Date.now(), wNow = weekOf(now), today = dayNo(now), who = me(), wf = files.weeks.get(wNow);
     const scores = daysOf(wf, who), days = F.weekDays(weekStart(wNow)).map(dayNo);
     $("week-sub").textContent = `${WL(wNow)}: ${dayLabel(dayNo(weekStart(wNow)))} to ${dayLabel(dayNo(weekStart(wNow)) + 6)} (UTC days; Sunday is the fun round)`;

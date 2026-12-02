@@ -179,3 +179,14 @@ test("Golf's first screen (D-1081): one sentence, one primary button, a short sc
   assert.doesNotMatch(js, /after the mulligan`|showing the leader's card|from \$\{day\(wf\.start\)\} \(UTC\)/, "the long scorecard line is gone");
   assert.match(html, /<b>The mulligan\.<\/b>/, "the mulligan is still explained in the Rules fold");
 });
+
+test("Golf's first screen: a final week never says \"No round yet\" (RL6 on #284)", () => {
+  const js = read("web/golf.js");
+  const body = js.slice(js.indexOf("function drawNext()"), js.indexOf("function drawTodo()"));
+  const fin = body.indexOf("if (wf && wf.final)"), none = body.indexOf("No round yet");
+  assert.ok(fin > 0 && fin < none, "the final-week branch comes before the No-round-yet line");
+  assert.match(body, /`\$\{weekLabel\(wf\.week\)\} is final: you finished \$\{G\.toParText\(mine\.toPar\)\}, place \$\{mine\.place\} of \$\{wf\.cards\.length\}\.`, "See the leaderboard"/);
+  assert.match(body, /"This week's course is closed\. The new week's scorecards appear within the hour\.", "See the leaderboard"/);
+  assert.match(body, /if \(!wf \|\| !who\) return go\("No round yet: play any game this week to start one\."/);
+  assert.doesNotMatch(body, /wf\.final \|\| !who/, "final weeks no longer fall into No round yet");
+});
