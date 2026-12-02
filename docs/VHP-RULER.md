@@ -36,6 +36,10 @@ any other producer (D-1096). Sorted by VHP, then address; no names; big numbers 
   fails is held back with a red line, and the hours still go (the last good file stays). Nothing else is allowed under
   `p/`.
 - **Lag:** as the hours (about 20 to 35 minutes behind the chain). A card made from it records `asOfBlock`.
+- **Kept by block-hour (`p/h/<n>.json`, #314):** the same bytes are also written as `p/h/<n>.json`, n = asOfBlock ÷ 1,200
+  (rounded down), so a More or Fewer card can pin the exact file it was built from: a card of hour h uses block-hour
+  n(h) = floor(seed block height ÷ 1,200) − 2 and is void if that file is missing. The publish job checks the name and
+  the bytes (a wrong one is held back alone) and keeps the last 48 block-hours (about 2 days).
 
 ## Turning it on (owner, after Repo Lens review 2)
 1. Merge the PR (the owner merges).

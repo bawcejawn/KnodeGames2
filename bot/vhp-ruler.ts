@@ -395,7 +395,9 @@ async function main() {
     try {
       const pf = path.join(prevDir, "p", "producers.json");
       const text = await producersText(A, B, ledgerOf(prevDir, hourTexts, remove), fs.existsSync(pf) ? fs.readFileSync(pf, "utf8") : null);
-      fs.mkdirSync(path.join(out, "p"), { recursive: true }); fs.writeFileSync(path.join(out, "p", "producers.json"), text);
+      fs.mkdirSync(path.join(out, "p", "h"), { recursive: true }); fs.writeFileSync(path.join(out, "p", "producers.json"), text);
+      // the same bytes kept by block-hour, so a card can pin the file it was built from (#314; the publish job keeps 48)
+      fs.writeFileSync(path.join(out, "p", "h", `${Math.floor(JSON.parse(text).asOfBlock / D.HOUR)}.json`), text);
       prodNote = ", producers file";
     } catch (e) { console.log(`::warning::producers file not written this run: ${(e as Error).message}`); }
   }
