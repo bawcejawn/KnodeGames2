@@ -196,7 +196,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 2,
+      "chainDataHash": "0xde84232bef5ebe355b72a8a4514a45c2f5de12ba727e43a7bf1c7b4f1398bebf"
     },
     {
       "id": "W006-D2-2",
@@ -346,9 +348,17 @@
             "13iFaqgdnsoqUTCwZC9GtRXwh8ZvdiiPwm": "9938680831488"
           },
           "seal": "ffcca18487e229b49c4e8560f2ad13776941001260ba9786216c150f7c1da49d"
+        },
+        {
+          "height": 41571235,
+          "readAt": "2026-12-02T11:38:32.588Z",
+          "values": {
+            "13iFaqgdnsoqUTCwZC9GtRXwh8ZvdiiPwm": "9932944054589"
+          },
+          "seal": "619d01d020b7552130287ee8304658777e469dcde1da18ac2e89ca4cc09e1022"
         }
       ],
-      "vhpSeal": "8d88d544bf93f4395eb2af4b7c95785b830c0ff7dbd747942aeec4e2172f8489"
+      "vhpSeal": "2d9f7d656f5c0c05b182a696b7f391e2824c280c2b71455a2c611103f11109b0"
     },
     {
       "id": "W006-D2-3",
@@ -525,7 +535,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 2,
+      "chainDataHash": "0xde84232bef5ebe355b72a8a4514a45c2f5de12ba727e43a7bf1c7b4f1398bebf"
     },
     {
       "id": "W006-D2-4",
@@ -718,7 +730,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 2,
+      "chainDataHash": "0xde84232bef5ebe355b72a8a4514a45c2f5de12ba727e43a7bf1c7b4f1398bebf"
     }
   ],
   "daySeal": "b2a033f56a99515cbba81168e4c02537324a34b204dd0354c66e546235c8a891"
