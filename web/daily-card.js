@@ -269,7 +269,8 @@ function start() {
     basket = lk.picks; saveBasket();
     if (!basket.length) { render(); return; }
     const groups = B.batches(basket, sponsoredNow());
-    const lines = basket.map((p) => `${p.label}: ${p.shown}`);
+    // The confirm reads from the card, not from the saved (player-editable) words (RL7 L-1).
+    const lines = basket.map((p) => { const r = card.find((x) => x.key === p.key); return r ? `${r.short || r.label}: ${r.shown(p.choice)}` : `${p.label}: ${p.shown}`; });
     const split = B.splitLine(groups.map((g) => g.length));
     if (split) lines.push(split);
     if (!(await pop(D.confirmTitle(basket.length), lines, [[D.COPY.send, true, true], [D.COPY.cancel, false, false]]))) return;
@@ -283,6 +284,7 @@ function start() {
         for (const p of capped.now) {
           const r = card.find((x) => x.key === p.key);
           if (!r) continue;                      // not on the card now: it stays in the basket
+          if (!r.choices.some((c) => String(c.value) === String(p.choice))) continue;   // a saved pick is player-editable: only a choice this card offers is ever signed (RL7 L-1)
           let existing;
           try { existing = await readPicksNumber(r.game, Number(r.round)); } catch { unreadNames.push(r.gameName); continue; }
           if (existing != null) continue;        // picked elsewhere meanwhile: the card never changes a pick
@@ -318,6 +320,7 @@ function start() {
       basket.length ? B.waitingLine(basket.length) : null,
       unreadNames.length ? `Couldn't check your current ${unreadNames[0]}, so that pick stays in your picks. Try again in a moment.` : null,
       stop,
+      !tried.length && !stop && !unreadNames.length ? "Nothing was sent: those picks don't match an open call right now." : null,   // true here: nothing was signed
     ]);
     sending = false; await refresh();
   }

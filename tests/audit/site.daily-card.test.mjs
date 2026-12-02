@@ -194,3 +194,16 @@ test("words: Vault's money lines and RL6's replacements are in; the old lines ar
     assert.equal(all.includes(old), false, old);
   assert.equal((html.match(/<link rel="manifest" href="manifest\.webmanifest">/g) || []).length, 1);
 });
+
+test("RL7 L-1: a saved pick edited in storage to a choice the card doesn't offer is never signed", async () => {
+  const s0 = OU.openStarts(Date.now())[0];
+  const bad = { key: `${OU.GAME}:${s0}`, game: OU.GAME, round: String(OU.roundOfStart(s0)), choice: "9", locksAt: OU.locksAt(s0), label: "More or Fewer A", shown: "More" };
+  const { doc, sent } = await load({ seed: { [B.basketKey(A)]: JSON.stringify({ v: 1, picks: [bad] }) } });
+  await until(() => doc.querySelectorAll(".dc-row").length);
+  doc.getElementById("dc-send").click();
+  const pop = await until(() => !doc.getElementById("dc-pop").hidden && doc.getElementById("dc-pop"));
+  [...pop.querySelectorAll("button")].find((b) => b.textContent === "Send").click();
+  await until(() => !doc.getElementById("dc-pop").hidden && /didn't finish|Picks sent/.test(doc.getElementById("dc-pop").textContent));
+  assert.equal(sent.length, 0, "nothing signed for a choice the card doesn't offer");
+  assert.match(doc.getElementById("dc-pop").textContent, /Nothing was sent: those picks don't match an open call right now\./);
+});
