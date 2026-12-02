@@ -153,6 +153,16 @@ export function basketPlan(drafts, mine, open) {
   return { items: items.filter((x) => !doubled.has(x.producer)), doubled: [...doubled] };
 }
 
+/** F1 / D-1095: the Mana a send of n picks asks for, from the live batch numbers in game-data/deployment.json "sponsor"
+ *  (fixed + n × per pick + margin; base units, 1 Mana = 100000000; 6 picks ≈ 2.9 Mana). null when not measured. */
+export function batchMana(sponsor, picksContractId, n) {
+  const b = sponsor && sponsor.batch, k = picksContractId ? `${picksContractId}:8ce33c6c` : "";
+  const raw = (v) => (typeof v === "string" && /^[0-9]{1,16}$/.test(v) ? Number(v) / 1e8 : null);
+  if (!b || typeof b !== "object" || !b.perOp || typeof b.perOp !== "object" || !k) return null;
+  const f = raw(b.fixed), m = raw(b.margin), p = raw(b.perOp[k]);
+  return f === null || m === null || p === null ? null : f + n * p + m;
+}
+
 /** One board's places (math.js rank: lasted longest, then lives, then total; equal on all three share a place). */
 export const placesOf = (players, board) => S.rank(players.filter((x) => x.board === board));
 
@@ -202,6 +212,7 @@ function start() {
   let stakeOpen = false;
   const pays = (n) => Number.isInteger(n) && S.freePrizeOn(switches, n) && stakeOpen;
   const drafts = new Map();
+  let sponsorCfg = null, picksId = null;   // F1: the live batch numbers, for the Mana estimate before Send
   // D-1095: the basket survives closing the tab, per wallet. Only days still open are kept; a failed read keeps nothing.
   const basketKey = (who) => `kg.survivor.basket.v1.${who}`;
   let basketWho = null;
@@ -277,6 +288,7 @@ function start() {
       const want = { lock_mode: 2, round_size: S.DAY, round_offset: 0, lead: S.LEAD_MS, ahead: S.AHEAD_MS };
       if (!g || Object.entries(want).some(([k, v]) => Number(g[k] || 0) !== v)) gameChanged = true;
     } catch { gameChanged = true; }
+    sponsorCfg = dep && dep.sponsor; picksId = pdep.contract;
     if (W) W.init({ provider, chainId: dep && dep.chainId, payer: dep && dep.payer, sponsor: dep && dep.sponsor, onChange: () => loadMine() });
     $("picks-soon").hidden = !gameChanged;
     loadMine();
@@ -537,6 +549,13 @@ function start() {
     return "A first pick is free: Knode's Mana sponsor pays, unless your wallet has enough Mana of its own (then it uses yours).";
   }
 
+  /** F1 / D-1095: who pays a batch, said before Send (the same words as Block X, RL6). */
+  function payLine(kind) {
+    if (kind === "vault") return "KOIN Vault decides how the Mana is paid (Knode's Mana sponsor isn't used).";
+    if (kind === "guest") return "Free: Knode's Mana sponsor pays while today's free Mana lasts.";
+    return "Free while today's free Mana lasts; after that, or if your wallet has enough Mana of its own, your own Mana pays.";
+  }
+
   /** D-211 / D-1095: the basket bar. Always in view while it holds picks (pinned to the bottom on a phone): what is in it,
    *  who pays, and the one Send button. */
   function renderBasket(limitReached) {
@@ -552,7 +571,8 @@ function start() {
     if (doubled.length) notes.push(`${doubled.map(nameOf).join(", ")} is in your basket for two days. Each producer counts once a season: choose another for one of them.`);
     if (items.length > BASKET_MAX) notes.push(`One send carries up to ${BASKET_MAX} picks: the first ${BASKET_MAX} go now, the rest stay in your basket.`);
     if (limitReached) notes.push("Today's picks are used up (changes count). More after 00:00 UTC; your basket waits.");
-    notes.push(n > 1 ? `One signature for ${n} picks. ${manaLine(W && W.kind, false)}${changes ? " Changes go separately, each with your own Mana." : ""}` : manaLine(W && W.kind, changes));
+    const est = n > 1 ? batchMana(sponsorCfg, picksId, n) : null;
+    notes.push(n > 1 ? `One signature for ${n} picks${est !== null ? `, about ${est.toFixed(1)} Mana` : ""}. ${payLine(W && W.kind)}${changes ? " Changes go separately, each with your own Mana." : ""}` : manaLine(W && W.kind, changes));
     $("basket-note").textContent = notes.join(" ");
     const btn = $("basket-send");
     btn.textContent = `Send my picks (${n})`;

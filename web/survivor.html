@@ -147,7 +147,7 @@
     .sv-basket-acts .btn { min-height: 44px; }
     .sv-basket-acts .btn-primary { flex: 1 1 auto; font-weight: 700; }
     .bx-row.drafted { outline: 2px dashed var(--violet, #5a43e6); outline-offset: -2px; }
-    @media (max-width: 640px) { .sv-basket { position: sticky; bottom: 0; z-index: 5; box-shadow: 0 -4px 16px rgba(0,0,0,.12); } }
+    @media (max-width: 760px) { .sv-basket { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 35; margin: 0; border-radius: 0; box-shadow: var(--shadow); } main { padding-bottom: 190px; } }
   </style>
   <link rel="stylesheet" href="page-box.css">
   <link rel="stylesheet" href="hub-ui.css">

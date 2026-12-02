@@ -191,10 +191,21 @@ test("D-211 / D-1095 basket: open days only, in day order, no draft equal to the
 test("D-1095 basket on the page: one Send always in view, saved across closing the tab, plain words for a Mana shortfall", () => {
   const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
   assert.ok(/id="basket"[^>]*hidden/.test(html) && /id="basket-send"/.test(html) && /id="basket-clear"/.test(html), "the basket bar");
-  assert.ok(/@media \(max-width: 640px\) \{ \.sv-basket \{ position: sticky; bottom: 0;/.test(html), "pinned to the bottom on a phone");
+  assert.ok(html.includes("@media (max-width: 760px) { .sv-basket { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 35;"), "fixed above the 66 px bottom menu on a phone (UI Hub, RL3's #276 rule)");
   assert.ok(html.includes('"Send my picks" sends them together with one signature, up to 7 at a time.'), "the rules say how the basket works");
   assert.ok(/localStorage\.setItem\(basketKey\(basketWho\)/.test(js) && /kg\.survivor\.basket\.v1\./.test(js), "kept per wallet across closing the tab");
   assert.ok(/SP\.send\(W, p, \{ label, stillOpen/.test(js) && !/function sendPick\(/.test(js), "every send goes through the shared card, as one basket");
   assert.ok(/insufficient rc/.test(js) && js.includes("your picks are still in your basket"), "no raw \"insufficient rc\" for players");
   assert.ok(!/onclick: \(\) => sendPick/.test(js), "no per-day Send buttons left");
+});
+
+test("F1 / D-1095: the Mana estimate before Send comes from the live batch numbers (6 picks ≈ 2.9 Mana); unmeasured shows none", () => {
+  const { batchMana } = page;
+  const P = "1LmgqBGctL9F2YkyjTXgieTXwnYHh8Y6Pm";
+  const sp = { batch: { fixed: "90000000", margin: "50000000", perOp: { [`${P}:8ce33c6c`]: "25000000" } } };
+  assert.equal(Number(batchMana(sp, P, 6).toFixed(2)), 2.9);
+  assert.equal(Number(batchMana(sp, P, 2).toFixed(2)), 1.9);
+  assert.equal(batchMana(sp, "1Other111111111111111111111111111", 6), null, "no row for this contract: no number");
+  assert.equal(batchMana(null, P, 6), null);
+  assert.equal(batchMana({ batch: { fixed: "9e7", margin: "1", perOp: {} } }, P, 3), null, "bad numbers: no number");
 });
