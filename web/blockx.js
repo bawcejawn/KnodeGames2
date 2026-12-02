@@ -245,10 +245,13 @@
   /** Seconds until a height, from the head and ~3 s a block, counting down between heads. */
   const secsTo = (h) => Math.max(0, Math.round(((h - head.height) * X.BLOCK_MS - (Date.now() - head.seenAt)) / 1000));
   const mmss = (t) => { const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
+  /** RL6 audit item 5 (owner 2 Dec 2:45 PM): the one button stays off, saying so, until the target block number is known. */
+  const ctaWait = () => { const b = $("cta"); if (b) { b.disabled = true; b.textContent = "Waiting for the next block…"; } };
   function renderStage() {
-    if (!head || !$("stage")) return;
+    if (!$("stage")) return;
+    if (!head) return ctaWait();
     const rounds = offer(), r = rounds[0];
-    if (r == null) return;
+    if (r == null) return ctaWait();
     const x = G.target(r), lock = G.lockHeight(r), mine = myPicks.get(r), mineP = mine && mine.producers && mine.producers[0];
     $("head-num").textContent = fmt(head.height);
     $("head-line").textContent = `target block ${fmt(x)} · about ${clock(about(x))}`;
@@ -263,6 +266,7 @@
     const span = G.ROUND, done = Math.min(span, Math.max(0, head.height - (lock - span)));
     $("lock-bar").style.setProperty("--p", `${(done / span) * 100}%`);
     $("cta").textContent = mineP ? "Change your pick" : "Pick who signs it";
+    $("cta").disabled = false;
   }
   let targetsKey = "";
   function renderTargets(force = false) {

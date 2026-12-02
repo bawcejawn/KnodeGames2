@@ -63,3 +63,13 @@ test("Send my picks: 10 per send, estimate and who pays before Send, plain words
   // 10 picks fit one sponsored send: 0.9 + 10 × 0.25 + 0.5 = 3.9 Mana, under the 4.5 Mana a send (Vault, 2 Dec)
   assert.ok(n(dep.fixed) + 10 * n(dep.perOp["1LmgqBGctL9F2YkyjTXgieTXwnYHh8Y6Pm:8ce33c6c"]) + n(dep.margin) <= 4.5);
 });
+
+// RL6 audit item 5 (owner 2 Dec 2:45 PM): no live button while the target shows "–" / "?".
+test("the round card's button is off with \"Waiting for the next block…\" until the target block number is known", () => {
+  assert.match(html, /<button class="bx-cta" type="button" id="cta" disabled>Waiting for the next block…<\/button>/);
+  const fn = js.slice(js.indexOf("function renderStage() {"), js.indexOf("let targetsKey"));
+  assert.match(fn, /if \(!head\) return ctaWait\(\);/);
+  assert.match(fn, /if \(r == null\) return ctaWait\(\);/);
+  assert.ok(fn.indexOf('$("cta").disabled = false;') > fn.indexOf('$("x-num").textContent = fmt(x);'), "enabled only after the block number is written");
+  assert.match(js, /b\.disabled = true; b\.textContent = "Waiting for the next block…";/);
+});
