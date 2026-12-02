@@ -165,6 +165,60 @@
 .qc-row .btn { min-height: 48px; }
 .how-gloss { margin: 10px 0 0; font-size: .85rem; color: var(--muted, #5E6B63); }
 
+/* ── D-1081 page polish kit (UI Hub, Tue 1 Dec 2026): claude/uihub/POLISH-PATTERNS-2026-12-02.md ──
+   Six shared pieces so every game page looks the same. Style only. Prefix kg-. */
+/* 1. card: one box per idea */
+.kg-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg, 20px); padding: 16px; box-shadow: var(--shadow); margin: 0 0 14px; min-width: 0; }
+.kg-card > h2, .kg-card > h3 { font-size: 1.05rem; margin: 0 0 8px; }
+.kg-card > p { margin: 6px 0; }
+@media (min-width: 760px) { .kg-card { padding: 20px; } }
+/* 2. your move: one sentence + one primary button (full width on phones) */
+.kg-next { display: flex; flex-direction: column; gap: 10px; }
+.kg-next .kg-next-t { font-size: 1.05rem; font-weight: 700; margin: 0; }
+.kg-next .btn { min-height: 48px; width: 100%; justify-content: center; }
+@media (min-width: 560px) { .kg-next .btn { width: auto; align-self: flex-start; } }
+/* 3. rows: a table on wide screens, stacked rows on phones (td carries data-label) */
+.kg-rows { width: 100%; border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.kg-rows th { text-align: left; font-size: .8rem; font-weight: 700; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.kg-rows td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: normal; word-break: normal; }
+.kg-rows .kg-num { text-align: right; white-space: nowrap; }
+@media (max-width: 559px) {
+  .kg-rows thead { display: none; }
+  .kg-rows, .kg-rows tbody, .kg-rows tr { display: block; width: 100%; }
+  .kg-rows tr { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .kg-rows td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0; border: 0; min-width: 0; }
+  .kg-rows td:first-child { font-weight: 700; }
+  .kg-rows td[data-label]:not(:first-child)::before { content: attr(data-label); color: var(--muted); font-size: .8rem; font-weight: 600; }
+  .kg-rows .kg-num { text-align: left; }
+}
+/* 4. a name or address on ONE line, never broken letter by letter (text from KNames.name(a) || KNames.short(a)) */
+.kg-who { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.kg-who.kg-addr, .kg-who .kn-addr { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
+/* 5. "More": everything that isn't this round / your pick / your next step, closed on load */
+.kg-more { border-top: 1px solid var(--line); }
+.kg-more:last-of-type { border-bottom: 1px solid var(--line); }
+.kg-more > summary { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 800; font-size: 16px; color: var(--ink); cursor: pointer; list-style: none; }
+.kg-more > summary::-webkit-details-marker { display: none; }
+.kg-more > summary::after { content: "›"; font-size: 22px; line-height: 1; color: var(--muted); transition: transform .15s ease; }
+.kg-more[open] > summary::after { transform: rotate(90deg); }
+.kg-more > :not(summary) { margin-bottom: 14px; max-width: 100%; overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { .kg-more > summary::after { transition: none; } }
+/* 6. pick grid: equal-height choice cards + a Select all / None row */
+.kg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.kg-bar .kg-count { margin-left: auto; color: var(--muted); font-size: .9rem; }
+.kg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 0; }
+@media (min-width: 760px) { .kg-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } }
+.kg-grid > label { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: var(--r-md, 14px); background: var(--surface); cursor: pointer; min-width: 0; }
+.kg-grid > label > input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--violet); }
+.kg-grid > label > .kg-who { flex: 1; }
+.kg-grid > label:has(input:checked) { border-color: var(--violet); background: var(--violet-soft); }
+.kg-grid > label:focus-within { outline: 3px solid var(--violet); outline-offset: 2px; }
+/* a short one-line notice (test weeks, switched-off prizes): one sentence, no second line */
+.kg-banner { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-sm, 10px); background: var(--sun-soft); color: var(--ink); font-size: .92rem; }
+/* a thin luck/progress bar, 0–100% from --v */
+.kg-meter { display: inline-block; width: 64px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; vertical-align: middle; }
+.kg-meter > i { display: block; height: 100%; width: calc(var(--v, 0) * 1%); background: var(--mint); }
+
 /* ── Pick status (D-742; owner on the card mock, Tue 24 Nov: no counts, no glow). Hub's data sets data-pick on each All
    games card and Home tile; these styles are shared so Home uses the same look. ── */
 :is(.g, .gtile)[data-pick="open"] { border: 2px solid var(--acc, var(--violet)); }

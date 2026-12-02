@@ -27,6 +27,7 @@
   <!-- seo:end -->
   <link rel="icon" href="media/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="media/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#14213D">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -90,11 +91,11 @@
 
   <main class="vs">
     <aside class="page-box" data-game="vs"><p>Knode Games VS: pick which producers beat our node each day. A free test.</p></aside>
-    <div class="vs-test" role="note"><b>TEST</b> Practice only: no stake, no prizes, a separate test board. Week 5 (Mon 23 to Sun 29 Nov) has no roster, so a pick can be sent but nothing scores. Matchups start Mon 30 Nov.</div>
     <h1>Knode Games VS</h1>
     <p class="vs-lede">The Knode Games pool node plays every Koinos block producer on the list, every day. Pick the producers that beat it, or pick the pool node to beat them all. Free test.</p>
     <p class="status" id="status" role="status">Loading…</p>
     <section class="vs-card" id="open-days" aria-labelledby="open-h"><h2 id="open-h">Open for picks</h2><div id="days"></div></section>
+    <div class="vs-test" role="note"><b>TEST</b> Practice only: no stake, no prizes, a separate test board.</div>
     <section class="vs-card" id="results-box" aria-labelledby="res-h"><h2 id="res-h">Results</h2><div id="results"><p class="note">Results appear after the first day is decided.</p></div></section>
     <section class="vs-card" id="how" aria-labelledby="how-h"><h2 id="how-h">How it works</h2>
       <ul>
@@ -156,7 +157,7 @@
       <p class="foot-node"><b>Run your own node:</b> <a href="https://www.koinosai.com/" target="_blank" rel="noopener">Koinos AI, your own AI and node</a> · <a href="run-node.html">Step by step with PowerShell and Docker</a></p>
       <div class="foot-row">
         <span>Knode Games runs fully on Koinos. Source-available.</span>
-        <span class="foot-links"><a href="index.html#welcome">New here? Quick tour</a> · <a href="trust.html">Trust</a> · <a href="fairness.html">Fairness</a> · <a href="terms.html">Terms &amp; risks</a> · <a href="install.html">Install app</a> · <a href="https://github.com/bawcejawn/KnodeGames2" target="_blank" rel="noopener">Source code</a></span>
+        <span class="foot-links"><a href="index.html#welcome">New here? Quick tour</a> · <a href="trust.html">Trust</a> · <a href="fairness.html">Fairness</a> · <a href="terms.html">Terms &amp; risks</a> · <a href="install.html">Install app</a> · <a href="https://x.com/KnodeGames" target="_blank" rel="noopener">Knode Games on X</a> · <a href="https://github.com/bawcejawn/KnodeGames2" target="_blank" rel="noopener">Source code</a></span>
       </div>
     </div>
   </footer>
@@ -173,6 +174,7 @@
   <script src="send-progress.js"></script>
   <script src="names.js"></script>
   <script src="weeks.js"></script>
+  <script src="data-note.js"></script>
   <script type="module" src="vs.js"></script>
   <script src="who-pays.js"></script>
   <script src="vendor/posthog-1.438.13.js"></script>
