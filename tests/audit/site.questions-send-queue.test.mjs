@@ -43,11 +43,13 @@ test("KWallet phases map to the card's words", () => {
   assert.match(app, /done: "Done ✓"/);
 });
 
-test("plain words: nonce and network errors, and friendlyError still runs alone (no window, AB-05)", () => {
+test("plain words: nonce and network errors come from the shared friendlyError lines (#211), never the word nonce (AB-05: no window)", () => {
   const s = app.indexOf("  function friendlyError(msg) {"), e = app.indexOf("\n  }\n", s) + 4;
   const ctx = { window: {} };
   vm.runInNewContext(`${app.slice(s, e)}\nthis.f = friendlyError;`, ctx);
-  assert.match(ctx.f('{"error":"invalid account nonce"}'), /still being saved.*tap it again/);
-  assert.doesNotMatch(ctx.f("invalid account nonce"), /nonce/i);
-  assert.match(ctx.f("TypeError: Failed to fetch"), /network didn't answer/);
+  const tooFast = ctx.f('{"error":"invalid account nonce"}');
+  assert.match(tooFast, /still being added.*try again/i);
+  assert.doesNotMatch(tooFast, /nonce/i);
+  assert.doesNotMatch(ctx.f("TypeError: Failed to fetch"), /Failed to fetch/, "network errors are said in plain words");
+  assert.doesNotMatch(app, /your last answer was still being saved/, "one set of words for the site (Hub's)");
 });

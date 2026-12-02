@@ -893,9 +893,6 @@
   const opOf = async (contract, fn, args) => (await contract.functions[fn](args, { onlyOperation: true })).operation;
 
   function friendlyError(msg) {
-    // Plain words for a send that couldn't go (the wallet already says the second nonce refusal plainly).
-    if (/\bnonce\b/i.test(msg)) return "your last answer was still being saved, so this one didn't go through. Wait a few seconds and tap it again.";
-    if (/failed to fetch|networkerror|network request failed|load failed|timed? ?out|ECONN|ENOTFOUND/i.test(msg)) return "the network didn't answer just now. Check your connection and tap it again.";
     const m = msg.match(/"([^"]{6,140})"/);
     const text = m ? m[1] : msg;
     // KOIN Vault's own refusal says what it needs and why (it is KOIN Vault's text, not ours): show it, never our guess about
