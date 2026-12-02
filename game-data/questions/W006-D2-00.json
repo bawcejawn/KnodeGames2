@@ -217,9 +217,17 @@
             "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "2106527286180"
           },
           "seal": "94071eb064062c5ac3bbe88bdce71f2552ea611734d61afec6af444281544216"
+        },
+        {
+          "height": 41567195,
+          "readAt": "2026-12-02T08:08:30.231Z",
+          "values": {
+            "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "2106117522479"
+          },
+          "seal": "bc760eef60aac42658290d93f30f34bd5226b1c4a995916bda7ed2c67faebd3a"
         }
       ],
-      "vhpSeal": "3ecacbb1684d72773027c7685dba6278ebd973dcb364de6ef3ea57079434f64c"
+      "vhpSeal": "570f0225bc6909107c3e85b3d8bcb8fa93d571b3df2fcbb771fc929405274e33"
     },
     {
       "id": "W006-D2-00-2",
@@ -804,7 +812,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 1,
+      "chainDataHash": "0x2e63bd3d169ba48e0a0ca3738450e3cf93aa20017621ada00763adafe58cd8e1"
     }
   ],
   "daySeal": "3502a45cc6f1ca7565475f65d5b0db3afc8266512269daa3166cf869eb54606d"
