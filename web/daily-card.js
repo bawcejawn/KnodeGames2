@@ -14,6 +14,7 @@
 import * as D from "./js/lib/daily-card-math.js";
 import * as SP from "./js/lib/send-picks.js";
 import * as MM from "./js/lib/mana-meter.js";
+import * as B from "./js/lib/pick-basket.js";
 import * as OU from "./games/overunder/math.js";
 
 // The page binds its document, window and storage once, so nothing it does later can touch another page's.
@@ -100,8 +101,8 @@ function start() {
         let existing = null, unread = false;
         if (me() && picks) { try { existing = await readPicksNumber(OU.GAME, OU.roundOfStart(s)); } catch { unread = true; } }
         out.push({
-          game: OU.GAME, gameName: "More or Fewer", key: `${OU.GAME}:${s}`,
-          label: "More or Fewer — the next open game",
+          game: OU.GAME, gameName: "More or Fewer", key: `${OU.GAME}:${s}`, round: OU.roundOfStart(s), short: `More or Fewer ${hm(s)}`,
+          label: `More or Fewer — the game at ${hm(s)}`,
           sub: `${nameOf(e.producer)}: more or fewer than ${Math.floor(e.line / 2)}.5 blocks?`,
           window: { start: s, end: OU.endsAt(s), blocks: OU.GAME_BLOCKS },
           locksAt: OU.locksAt(s), resultAt: OU.endsAt(s), existing, unread,
@@ -120,20 +121,34 @@ function start() {
   ];
 
   // ── state ──
+  // D-1095 pick basket: picks wait on the page (saved per wallet in this browser) until Send; nothing goes on chain
+  // before. Every open round of each game is on the card (not only the next); the basket holds at most 10.
   let card = [], rest = [], loaded = false, sending = false;
-  const choice = new Map();   // row key → chosen value (never filled by the card itself)
+  let basket = [], basketFor = null;
+  const notes = [];          // plain lines for the bar: picks dropped because they locked, picks waiting on return
+  const bKey = () => B.basketKey(me());
+  function loadBasket() {
+    if (basketFor === me()) return;
+    basketFor = me();
+    basket = B.parse(store.get(bKey()));
+    notes.length = 0;
+    if (basket.length) notes.push(B.waitingLine(basket.length));
+  }
+  const saveBasket = () => store.set(bKey(), B.serialize(basket));
+  const inBasket = (key) => basket.find((p) => p.key === key) || null;
 
   async function refresh() {
     const now = Date.now();
     const all = [];
     await Promise.all(adapters.map(async (a) => { try { all.push(...await a.rounds(now)); } catch { /* that game shows nothing this time */ } }));
-    // A round the player already picked is done for the card; the next open round of that game takes its place.
-    const todo = all.filter((r) => r.unread || r.existing == null);
-    const picked = D.nextOnly(all.filter((r) => !(r.unread || r.existing == null)), now).card;
-    const n = D.nextOnly(todo, now);
-    card = [...n.card, ...picked.filter((p) => !n.card.some((c) => c.game === p.game))];
-    rest = n.rest;
-    for (const k of [...choice.keys()]) if (!card.some((r) => r.key === k)) choice.delete(k);
+    card = all.filter((r) => r.locksAt - now >= D.LOCK_HIDE_MS || r.existing != null).sort((a, b) => a.locksAt - b.locksAt);
+    rest = [];
+    loadBasket();
+    // A pick that locked, or that the chain already holds (picked on the game's page), leaves the basket with a note.
+    const lk = B.dropLocked(basket, now);
+    for (const p of lk.dropped) notes.push(B.lockedLine(p, hm));
+    basket = lk.picks.filter((p) => { const r = all.find((x) => x.key === p.key); return !(r && r.existing != null && !r.unread); });
+    saveBasket();
     await readMeter();
     loaded = true;
     render();
@@ -155,7 +170,7 @@ function start() {
     renderRows(now);
     renderRibbon(st, now, weekLabel);
     renderRest(now, left, cap);
-    renderBar(now);
+    renderBar(now, left, cap);
   }
   function renderMissed(st, now) {
     const box = $("dc-missed"), m = me() ? D.missedDay(st, now) : null;
@@ -172,22 +187,32 @@ function start() {
       $("dc-missed-btns").replaceChildren(el("button", { type: "button", class: "btn ghost", onclick: () => { saveState(D.letReset(loadState(), Date.now())); render(); } }, "OK"));
     }
   }
+  function choose(r, c) {
+    const res = B.choose(basket, { key: r.key, game: r.game, round: String(r.round), choice: c.value, locksAt: r.locksAt, label: r.short || r.label, shown: r.shown(c.value) });
+    basket = res.picks;
+    if (res.did === "full") notes.push(B.fullScreen());
+    saveBasket();
+    render();
+  }
   function renderRows(now) {
     const box = $("dc-rows");
     if (!loaded) { box.replaceChildren(el("p", { text: "Loading tonight's calls…" })); return; }
     if (!card.length) { box.replaceChildren(el("p", { text: "No call is open on the card right now. The next round opens soon; Play the rest lists the game pages." })); return; }
+    const full = B.isFull(basket);
     box.replaceChildren(...card.map((r) => {
-      const lk = r.locksAt - now, done = r.existing != null && !r.unread, want = choice.get(r.key);
+      const lk = r.locksAt - now, done = r.existing != null && !r.unread, mine = inBasket(r.key), want = mine ? mine.choice : null;
       const btns = el("div", { class: "dc-choices", role: "group", "aria-label": r.label },
         ...r.choices.map((c) => el("button", {
           type: "button", class: "dc-choice", "aria-pressed": String((done ? String(r.existing) : want) === c.value),
-          disabled: done || r.unread || lk < D.LOCK_HIDE_MS || sending ? "" : null,
-          onclick: () => { if (choice.get(r.key) === c.value) choice.delete(r.key); else choice.set(r.key, c.value); render(); },
+          disabled: done || r.unread || lk < D.LOCK_HIDE_MS || sending || (full && !mine) ? "" : null,
+          onclick: () => choose(r, c),
         }, c.text)));
       const note = r.unread ? `${D.COPY.unreadRow}. It is left out of the send until it reads.`
         : done ? `✓ Your pick: ${r.shown(r.existing)}. Picked.`
-        : lk < D.LOCK_HIDE_MS ? "Locked." : r.window ? "" : `Locks in ${lockIn(lk)}.`;   // the open-for line already says when it locks
-      return el("article", { class: "dc-row" + (want ? " on" : "") },
+        : lk < D.LOCK_HIDE_MS ? "Locked."
+        : mine ? `In your picks: ${mine.shown}. Not sent yet.`
+        : full ? "Your picks are full. Send them to pick more." : r.window ? "" : `Locks in ${lockIn(lk)}.`;
+      return el("article", { class: "dc-row" + (mine ? " on" : "") },
         el("h3", { text: r.label }), el("p", { class: "dc-sub", text: r.sub }),
         r.window ? el("p", { class: "dc-small dc-open-for", text: D.openForLine({ ...r.window, locksAt: r.locksAt, now }, hm) }) : null, btns,
         el("p", { class: "dc-small", "aria-live": "polite", text: note }));
@@ -207,11 +232,17 @@ function start() {
     ];
     $("dc-rest-list").replaceChildren(...items);
   }
-  function chosenRows(now) { return D.sendable(card.map((r) => ({ ...r, choice: choice.get(r.key) ?? null })), now); }
-  function renderBar(now) {
-    const s = chosenRows(now), n = s.send.length;
-    $("dc-send").textContent = !me() ? "Play free" : n === 0 ? "Send my picks" : D.sendLabel(n);
+  /** Sponsored sends carry at most 7 picks (Vault); with no free Mana left the wallet pays and sends up to 10. */
+  const sponsoredNow = () => !meter || meter.left > 0n;
+  function renderBar(now, left, cap) {
+    const n = basket.length;
+    $("dc-send").textContent = !me() ? "Play free" : B.sendButton(n);
     $("dc-send").disabled = sending || (!!me() && (n === 0 || !picks));
+    const groups = B.batches(basket, sponsoredNow());
+    const asked = groups.reduce((sum, g) => { const m = D.manaForSend(sponsor, g.map(() => `${picksId}:${PICK}`)); return sum === null || m === null ? null : sum + m; }, 0n);
+    const lines = n === 0 ? ["Make at least one call to send."]
+      : [B.manaLine(asked, left === null ? null : String(left), cap === null ? null : String(cap)), B.splitLine(groups.map((g) => g.length)), B.isFull(basket) ? B.fullScreen() : ""];
+    $("dc-hint").textContent = [...lines, ...notes].filter(Boolean).join(" ") || D.COPY.sendHint;
   }
 
   // ── pop-up (confirm, sent, errors) ──
@@ -227,58 +258,68 @@ function start() {
   }
 
   // ── send ──
+  // One confirm for the whole basket. Locked picks are dropped first (with a note). Sponsored sends carry at most 7
+  // picks and at most 4 games. Each pick is read strictly right before signing (a failed read keeps it in the basket,
+  // never "no pick"). After the sends, every pick is read back: only picks the chain shows leave the basket.
   async function send() {
     if (!me()) { if (W && W.connect) { try { await W.connect(); } catch { /* the wallet says why */ } } return; }
-    if (sending || !picks) return;
-    const now = Date.now(), s0 = chosenRows(now);
-    if (!s0.send.length) return;
-    // At most 4 games in one send (the sponsor's player check, RL5 Low 3); the rest stay chosen for a second send.
-    const capped = D.capGames(s0.send);
-    const s = { ...s0, send: capped.now };
-    // Screen C: confirm, with a one-line list; blanks are skipped, never forced.
-    const lines = s.send.map((r) => `${r.label}: ${r.shown(r.choice)}`);
-    if (s.blank.length) lines.unshift(D.blankLine(s.blank.length, s.send.length));
-    if (capped.later.length) lines.push(D.laterLine(capped.later.length));
-    if (!(await pop(D.confirmTitle(s.send.length), lines, [[D.COPY.send, true, true], [D.COPY.cancel, false, false]]))) return;
-    sending = true; render();
-    const unreadNames = [];
+    if (sending || !picks || !basket.length) return;
+    const lk = B.dropLocked(basket, Date.now());
+    for (const p of lk.dropped) notes.push(B.lockedLine(p, hm));
+    basket = lk.picks; saveBasket();
+    if (!basket.length) { render(); return; }
+    const groups = B.batches(basket, sponsoredNow());
+    const lines = basket.map((p) => `${p.label}: ${p.shown}`);
+    const split = B.splitLine(groups.map((g) => g.length));
+    if (split) lines.push(split);
+    if (!(await pop(D.confirmTitle(basket.length), lines, [[D.COPY.send, true, true], [D.COPY.cancel, false, false]]))) return;
+    sending = true; notes.length = 0; render();
+    const tried = [], unreadNames = [];
+    let stop = null;
     try {
-      // The read right before signing is strict: a failed read leaves that row out (send-picks plan, never "no pick").
-      const items = [];
-      for (const r of s.send) {
-        const a = adapters.find((x) => x.game === r.game);
-        let existing;
-        try { existing = r.game === OU.GAME ? await readPicksNumber(r.game, OU.roundOfStart(Number(String(r.key).split(":")[1]))) : null; }
-        catch { unreadNames.push(a ? a.name : "this call"); continue; }
-        if (existing != null) continue;    // picked elsewhere meanwhile: the card never changes a pick
-        items.push({ key: r.key, label: r.label, op: await r.makeOp(r.choice), existing: null, wanted: String(r.choice), open: r.locksAt - Date.now() >= D.LOCK_HIDE_MS, locksAt: r.locksAt, resultAt: r.resultAt });
+      for (const g of groups) {
+        const capped = D.capGames(g);            // the rest of a 5th game waits in the basket for the next send
+        const items = [];
+        for (const p of capped.now) {
+          const r = card.find((x) => x.key === p.key);
+          if (!r) continue;                      // not on the card now: it stays in the basket
+          let existing;
+          try { existing = await readPicksNumber(r.game, Number(r.round)); } catch { unreadNames.push(r.gameName); continue; }
+          if (existing != null) continue;        // picked elsewhere meanwhile: the card never changes a pick
+          items.push({ key: p.key, label: p.label, op: await r.makeOp(p.choice), existing: null, wanted: p.choice, open: true, locksAt: r.locksAt, resultAt: r.resultAt });
+        }
+        const plan = SP.plan(items);
+        if (!plan.fresh.length) continue;
+        const need = D.manaForSend(sponsor, plan.fresh.map(() => `${picksId}:${PICK}`));
+        if (W.kind === "guest" && meter && need !== null && need > meter.left) { stop = D.manaCap(String(D.wholeMana(meter.cap)), D.resetET(Date.now())); break; }
+        await SP.send(W, { ...plan, changes: [] }, { label: "Tonight's card", stillOpen: (it) => it.locksAt - Date.now() >= D.LOCK_HIDE_MS });
+        tried.push(...plan.fresh);
+        if (meter && need !== null) meter = { ...meter, left: meter.left > need ? meter.left - need : 0n };
       }
-      const p = SP.plan(items);
-      if (!p.fresh.length) {
-        await pop("Nothing was sent", [unreadNames.length ? D.unreadSent(unreadNames[0], 0) : p.refused.length ? D.COPY.locked : "Those calls already have a pick."]);
-        return;
-      }
-      const batch = p.fresh.slice(0, 10);
-      // The free-Mana cap: refuse a send that would go over. Guests only: a wallet with its own Mana may pay for itself
-      // (sponsor selfPayMin), so for it the wallet decides. With no live meter there is no number and no refusal here.
-      const need = D.manaForSend(sponsor, batch.map(() => `${picksId}:${PICK}`));
-      if (W.kind === "guest" && meter && need !== null && need > meter.left) { await pop("Not sent", [D.manaCap(String(D.wholeMana(meter.cap)), D.resetET(Date.now()))]); return; }
-      const res = await SP.send(W, { ...p, changes: [], fresh: batch }, { label: "Tonight's card", stillOpen: (it) => it.locksAt - Date.now() >= D.LOCK_HIDE_MS });
-      const sent = res ? res.sent : batch.length;
-      for (const it of batch) choice.delete(it.key);
-      let st = D.markPlayed(loadState(), Date.now());   // a partial send counts as played today
-      saveState(st);
-      const back = D.soonestResult(batch.map((it) => it.resultAt));
-      await pop(D.sentTitle(sent), [
-        D.sentStreak(D.streakOf(st, Date.now())),
-        back ? D.comeBack(hm(back)) : null,
-        res && res.skipped ? D.COPY.locked : null,
-        unreadNames.length ? D.unreadSent(unreadNames[0], sent) : null,
-      ]);
     } catch (e) {
-      // Plain words only: raw error text never reaches the player (Repo Lens 4, L-2).
-      await pop("The send didn't finish", [D.plainError(e, meter ? String(D.wholeMana(meter.cap)) : null, D.resetET(Date.now()))]);
-    } finally { sending = false; await refresh(); }
+      stop = D.plainError(e, meter ? String(D.wholeMana(meter.cap)) : null, D.resetET(Date.now()));
+    }
+    // Read every tried pick back from the chain: only what it shows leaves the basket.
+    const confirmed = [];
+    for (const it of tried) {
+      const r = card.find((x) => x.key === it.key);
+      try { if (r && (await readPicksNumber(r.game, Number(r.round))) === String(it.wanted)) confirmed.push(it.key); } catch { /* not confirmed yet: it stays */ }
+    }
+    basket = B.afterSend(basket, confirmed); saveBasket();
+    let st = loadState();
+    if (confirmed.length) { st = D.markPlayed(st, Date.now()); saveState(st); }   // a partial send counts as played today
+    const inLines = tried.filter((it) => confirmed.includes(it.key)).map((it) => `✓ ${it.label}`);
+    const waitLines = tried.filter((it) => !confirmed.includes(it.key)).map((it) => `Not confirmed yet: ${it.label}. It stays in your picks; check My activity before you send it again.`);
+    const back = D.soonestResult(tried.filter((it) => confirmed.includes(it.key)).map((it) => it.resultAt));
+    await pop(confirmed.length ? D.sentTitle(confirmed.length) : "The send didn't finish", [
+      ...inLines, ...waitLines,
+      confirmed.length ? D.sentStreak(D.streakOf(st, Date.now())) : null,
+      back ? D.comeBack(hm(back)) : null,
+      basket.length ? B.waitingLine(basket.length) : null,
+      unreadNames.length ? `Couldn't check your current ${unreadNames[0]}, so that pick stays in your picks. Try again in a moment.` : null,
+      stop,
+    ]);
+    sending = false; await refresh();
   }
 
   // ── start ──

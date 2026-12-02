@@ -152,7 +152,7 @@ export const COPY = Object.freeze({
   restLink: "Play the rest",
   restSub: "More Block X blocks and the full game pages. Optional. Your streak is safe either way.",
   restTitle: "Play the rest",
-  restIntro: "Your streak is already safe today. These are optional first picks, still paid by the sponsor while your free picks for today last.",
+  restIntro: "Your streak is already safe today. These are optional first picks, still paid by the sponsor while today's free Mana lasts.",
   locked: "That round has locked. It wasn't included in this send.",
   cancelled: "Cancelled in your wallet. Nothing was sent.",
   unreadRow: "Couldn't check this call",

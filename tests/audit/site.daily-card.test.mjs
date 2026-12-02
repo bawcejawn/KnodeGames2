@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { JSDOM } from "jsdom";
 import * as OU from "../../games/overunder/math.js";
 import * as D from "../../web/js/lib/daily-card-math.js";
+import * as B from "../../web/js/lib/pick-basket.js";
 
 const require = createRequire(import.meta.url);
 const koilib = require("koilib");
@@ -30,8 +31,9 @@ async function until(fn, ms = 20000) { const t0 = Date.now(); for (;;) { const v
 
 /** Load the page with a fake wallet, fake Picks contract and fake sponsor. pickRead(round) returns the pick or throws. */
 let loads = 0;
-async function load({ pickRead, kind = "guest", abiFails = 0 } = {}) {
+async function load({ pickRead, kind = "guest", abiFails = 0, seed = {} } = {}) {
   let abiLeft = abiFails, timer = null;
+  const chain = new Map();   // round → number: what the fake chain holds after a send (read back by the page)
   const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ""), { url: "https://knodegames.com/daily-card.html", pretendToBeVisual: true });
   const w = dom.window, sent = [];
   const vb = (v) => { const o = []; v = BigInt(v); do { let x = Number(v & 0x7fn); v >>= 7n; if (v > 0n) x |= 0x80; o.push(x); } while (v > 0n); return o; };
@@ -40,7 +42,7 @@ async function load({ pickRead, kind = "guest", abiFails = 0 } = {}) {
     return { result: koilib.utils.encodeBase64url(new Uint8Array(b)) };
   } }
   class Contract { constructor() { this.functions = {
-    get_pick: async ({ round }) => { const n = await pickRead(Number(round)); return { result: n ? { pick: { number: n, time: "1" } } : {} }; },
+    get_pick: async ({ round }) => { const n = pickRead ? await pickRead(Number(round), chain) : (chain.get(Number(round)) ?? null); return { result: n ? { pick: { number: n, time: "1" } } : {} }; },
     pick: async (a) => ({ operation: { call_contract: { contract_id: "picks", entry_point: 0x8ce33c6c, args: JSON.stringify(a) } } }),
   }; } }
   const starts = OU.openStarts(Date.now());
@@ -56,9 +58,10 @@ async function load({ pickRead, kind = "guest", abiFails = 0 } = {}) {
   };
   w.koilib = { Provider, Contract, utils: koilib.utils };
   w.KWallet = { address: A, kind, init() {}, connect: async () => {}, label: () => "your wallet",
-    send: async (label, ops) => { sent.push(ops); return "tx1"; },
-    sendBatch: async (label, ops) => { sent.push(ops); return { id: "tx1", sent: ops.length, dropped: 0 }; } };
+    send: async (label, ops) => { sent.push(ops); for (const o of ops) { const x = JSON.parse(o.call_contract.args); chain.set(Number(x.round), x.number); } return "tx1"; },
+    sendBatch: async (label, ops) => { sent.push(ops); for (const o of ops) { const x = JSON.parse(o.call_contract.args); chain.set(Number(x.round), x.number); } return { id: "tx1", sent: ops.length, dropped: 0 }; } };
   w.KWeeks = { label: (x) => `Week ${x}`, of: (ms) => Math.floor((ms - 1792368000000) / 604800000) };
+  for (const [k, v] of Object.entries(seed)) w.localStorage.setItem(k, v);
   for (const k of ["window", "document", "localStorage", "location", "HTMLElement"]) globalThis[k] = k === "window" ? w : w[k];
   globalThis.fetch = w.fetch;
   globalThis.setInterval = (fn) => { timer = fn; return 0; };   // kept, not run: a test calls it to stand in for "a minute later"
@@ -67,19 +70,19 @@ async function load({ pickRead, kind = "guest", abiFails = 0 } = {}) {
   const copy = path.join(SITE, `daily-card-t${++loads}.js`);
   fs.copyFileSync(path.join(SITE, "daily-card.js"), copy);
   await import(`file://${copy}`);
-  return { w, doc: w.document, sent, starts, minute: () => timer && timer() };
+  return { w, doc: w.document, sent, starts, chain, minute: () => timer && timer() };
 }
 
-test("only the NEXT open More or Fewer game is on the card; the others are under Play the rest", async () => {
-  const { doc, starts } = await load({ pickRead: async () => null });
+test("D-1095: every open More or Fewer game is on the card (not only the next); each says how long it is open", async () => {
+  const { doc, starts } = await load({});
   await until(() => doc.querySelectorAll(".dc-row").length);
   assert.ok(starts.length >= 3, "3 or 4 games are open");
-  assert.equal(doc.querySelectorAll(".dc-row").length, 1);
-  assert.match(doc.querySelector(".dc-row h3").textContent, /^More or Fewer — the next open game$/);
-  const rest = [...doc.querySelectorAll("#dc-rest-list a")].map((a) => a.textContent);
-  assert.equal(rest.filter((t) => t.startsWith("More or Fewer:")).length, starts.length - 1);
+  assert.equal(doc.querySelectorAll(".dc-row").length, starts.filter((s) => OU.locksAt(s) - Date.now() >= 60000).length);
+  assert.match(doc.querySelector(".dc-row h3").textContent, /^More or Fewer — the game at \d{1,2}:\d{2} (AM|PM) ET$/);
   assert.match(doc.getElementById("dc-status").textContent, /^Week \d+ · \w+day · 28 of 40 free Mana left · resets 7 PM ET$/);
   assert.match(doc.querySelector(".dc-row .dc-open-for").textContent, /^Runs \d{1,2}:\d{2} (AM|PM) ET to \d{1,2}:\d{2} (AM|PM) ET \(14,400 blocks, about 12 hours\) · picks lock \d{1,2}:\d{2} (AM|PM) ET \(in .+\) · result soon after .+ ET\.$/);
+  assert.equal(doc.getElementById("dc-send").textContent, "Send my picks");
+  assert.match(doc.getElementById("dc-hint").textContent, /Make at least one call to send\./);
 });
 
 test("a failed get_pick leaves that row out: it shows \"Couldn't check this call\" and nothing can be sent for it", async () => {
@@ -93,25 +96,60 @@ test("a failed get_pick leaves that row out: it shows \"Couldn't check this call
   assert.equal(sent.length, 0);
 });
 
-test("a send goes through send-picks, one confirm, marks today played under this address only; blanks are never filled", async () => {
-  const { doc, w, sent } = await load({ pickRead: async () => null });
-  await until(() => doc.querySelectorAll(".dc-choice").length);
-  doc.querySelector(".dc-choice").click();                   // ▲ More
-  assert.equal(doc.getElementById("dc-send").textContent, "Send my pick");
+test("D-1095 basket: picks wait on the page, ONE send for all, read back from the chain, saved per wallet only", async () => {
+  const { doc, w, sent, chain } = await load({});
+  await until(() => doc.querySelectorAll(".dc-row").length >= 2);
+  const rows = doc.querySelectorAll(".dc-row");
+  rows[0].querySelector(".dc-choice").click();               // ▲ More on the first game
+  doc.querySelectorAll(".dc-row")[1].querySelectorAll(".dc-choice")[1].click();   // ▼ Fewer on the second
+  assert.equal(sent.length, 0, "nothing is sent while choosing");
+  assert.equal(doc.getElementById("dc-send").textContent, "Send my picks (2 of 10)");
+  assert.match(doc.getElementById("dc-hint").textContent, /This send: about 1\.9 Mana · 28 of 40 free Mana left/);
+  assert.match(doc.querySelectorAll(".dc-row")[0].textContent, /In your picks: More\. Not sent yet\./);
+  const saved = JSON.parse(w.localStorage.getItem(B.basketKey(A)));
+  assert.equal(saved.picks.length, 2, "the basket is saved for this wallet");
   doc.getElementById("dc-send").click();
   const pop = await until(() => !doc.getElementById("dc-pop").hidden && doc.getElementById("dc-pop"));
-  assert.equal(pop.querySelector("h3").textContent, "Send your 1 first pick?");
+  assert.equal(pop.querySelector("h3").textContent, "Send your 2 first picks?");
   [...pop.querySelectorAll("button")].find((b) => b.textContent === "Send").click();
   await until(() => sent.length);
-  assert.equal(sent[0].length, 1);
-  assert.equal(JSON.parse(sent[0][0].call_contract.args).number, String(OU.OVER));
+  assert.equal(sent.length, 1, "one send for the whole basket");
+  assert.equal(sent[0].length, 2);
+  assert.equal(chain.size, 2);
   const done = await until(() => !doc.getElementById("dc-pop").hidden && /Picks sent/.test(doc.getElementById("dc-pop").textContent) && doc.getElementById("dc-pop"));
-  assert.match(done.textContent, /Picks sent — 1 first pick is in\./);
+  assert.match(done.textContent, /Picks sent — 2 first picks are in\./);
+  assert.match(done.textContent, /✓ More or Fewer \d/);
   assert.match(done.textContent, /Your 1-day streak is safe for today\./);
-  assert.match(done.textContent, /Come back when the first result lands, around \d{1,2}:\d{2} (AM|PM) ET/);
-  const st = D.parseState(w.localStorage.getItem(D.storageKey(A)));
-  assert.deepEqual(st.played, [D.dayOf(Date.now())]);
-  assert.equal(w.localStorage.length, 1, "nothing saved under any other key");
+  assert.equal(JSON.parse(w.localStorage.getItem(B.basketKey(A))).picks.length, 0, "confirmed picks leave the basket");
+  assert.deepEqual(D.parseState(w.localStorage.getItem(D.storageKey(A))).played, [D.dayOf(Date.now())]);
+  assert.deepEqual([...Array(w.localStorage.length).keys()].map((i) => w.localStorage.key(i)).sort(), [B.basketKey(A), D.storageKey(A)].sort(), "nothing under any other key");
+});
+
+test("D-1095 basket: a pick the chain doesn't show after the send stays in the basket, with a plain line", async () => {
+  const { doc, w } = await load({ pickRead: async () => null });     // the chain never shows the pick
+  await until(() => doc.querySelectorAll(".dc-choice").length);
+  doc.querySelector(".dc-choice").click();
+  doc.getElementById("dc-send").click();
+  const pop = await until(() => !doc.getElementById("dc-pop").hidden && doc.getElementById("dc-pop"));
+  [...pop.querySelectorAll("button")].find((b) => b.textContent === "Send").click();
+  const done = await until(() => !doc.getElementById("dc-pop").hidden && /didn't finish/.test(doc.getElementById("dc-pop").textContent) && doc.getElementById("dc-pop"));
+  assert.match(done.textContent, /Not confirmed yet: More or Fewer .+ It stays in your picks; check My activity before you send it again\./);
+  assert.doesNotMatch(done.textContent, /Nothing was sent|Not sent/);
+  assert.equal(JSON.parse(w.localStorage.getItem(B.basketKey(A))).picks.length, 1);
+});
+
+test("D-1095 basket: on return the saved picks are back (\"N picks are waiting to send\"); a locked one is dropped with a note", async () => {
+  const s0 = OU.openStarts(Date.now())[0];
+  const ok = { key: `${OU.GAME}:${s0}`, game: OU.GAME, round: String(OU.roundOfStart(s0)), choice: String(OU.UNDER), locksAt: OU.locksAt(s0), label: "More or Fewer A", shown: "Fewer" };
+  const old = { key: `${OU.GAME}:1`, game: OU.GAME, round: "1", choice: "1", locksAt: Date.now() - 3600000, label: "More or Fewer old", shown: "More" };
+  const { doc, w } = await load({ seed: { [B.basketKey(A)]: JSON.stringify({ v: 1, picks: [ok, old] }) } });
+  await until(() => doc.querySelectorAll(".dc-row").length);
+  await until(() => /locked at/.test(doc.getElementById("dc-hint").textContent));
+  assert.match(doc.getElementById("dc-hint").textContent, /2 picks are waiting to send\./);
+  assert.match(doc.getElementById("dc-hint").textContent, /More or Fewer old: locked at .+ ET, not sent\./);
+  assert.equal(doc.getElementById("dc-send").textContent, "Send my picks (1 of 10)");
+  assert.equal(doc.querySelector(".dc-row .dc-choice[aria-pressed=\"true\"]").textContent, "▼ Fewer");
+  assert.equal(JSON.parse(w.localStorage.getItem(B.basketKey(A))).picks.length, 1);
 });
 
 test("the page source: sends only through send-picks, no Change action, textContent only, no betting words, mobile rules", () => {
@@ -151,7 +189,7 @@ test("words: Vault's money lines and RL6's replacements are in; the old lines ar
     "More Block X blocks and the full game pages. Optional. Your streak is safe either way.",
     "Same-producer bonus: a small extra line",
     "Your streak is saved in this browser for now. Keeping it across devices with a wallet comes later.",
-    "still paid by the sponsor while your free picks for today last."]) assert.ok(html.includes(w), w);
+    "still paid by the sponsor while today's free Mana lasts."]) assert.ok(html.includes(w), w);
   for (const old of ["No fees, ever", "paid from Monday", "Block Clock", "Thesis points", "if you have Mana left", "for now it stays in this browser"])
     assert.equal(all.includes(old), false, old);
   assert.equal((html.match(/<link rel="manifest" href="manifest\.webmanifest">/g) || []).length, 1);
