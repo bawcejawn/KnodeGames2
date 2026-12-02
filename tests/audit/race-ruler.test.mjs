@@ -427,7 +427,8 @@ test("capacity: every published file warns past 60% of the 2 MB publish limit (1
   assert.match(sizeNote("R005-1.json", 1.3 * 1048576, "the ruler's cards would be held"), /^R005-1\.json is 1\.30 MB, over 60% of the 2 MB publish limit \(the ruler's cards would be held\): tell the Race chat$/);
   // the recorder uses it for the W, T and R files
   const src = fs.readFileSync(path.join(APP, "bot/race.ts"), "utf8");
-  for (const f of ["`W${String(w).padStart(3, \"0\")}.json`", "`T${String(w).padStart(3, \"0\")}.json`", "RR.rulerName(w)", "RR.rulerName(w, t)"]) assert.ok(src.includes(`writeWarned(${f}`), f);
+  for (const f of ["`W${String(w).padStart(3, \"0\")}.json`", "`T${String(w).padStart(3, \"0\")}.json`", "RR.rulerName(w)", "name"]) assert.ok(src.includes(`writeWarned(${f}`), f);
+  assert.ok(src.includes("for (const [name, part] of rulerOutFiles(w, t, rf)) writeWarned(name,"), "the typed R files (and the R-1 half-week parts) go through writeWarned too");
 });
 
 test("page (option A): the ruler box lists the race types' results and their void lines once the types are live (hidden before)", () => {

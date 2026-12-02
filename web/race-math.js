@@ -183,6 +183,39 @@
    *  once TYPES_READY (null otherwise). The publish job mirrors it with its own TYPES_FROM_WEEK line. */
   const TYPES_ON_WEEK = TYPES_READY ? TYPES_FROM_WEEK : null;
 
+  // ── R-1 half-week split (Option B, claude/architecture/TO-RACE-R1-SIZE-2026-11-30.md; D-1065) ──
+  // The 1-hour races' ruler file R<w>-1.json is ~1.6 MB at 168 races (the publish cap is 2 MB). From R1_SPLIT_FROM_WEEK
+  // on, races that START Monday 00:00 to Wednesday 24:00 UTC stay in R<w>-1.json and races that start Thursday 00:00 UTC
+  // to the week's end go to R<w>-5.json. No byte inside a race entry changes (AB-057 card hashes stay the same); only
+  // which file holds it. Ships DARK: null = off (one file, exactly as today). It is turned on only after the publish
+  // job (race.yml) accepts R###-5.json, as a `from week N` boundary change (a test keeps the two in step).
+  const R1_SPLIT_FROM_WEEK = null;
+  /** The second part's file suffix ("-5"): never a race type (types are 1-4). */
+  const R1_PART2 = 5;
+  const r1SplitOn = (w) => R1_SPLIT_FROM_WEEK !== null && Number.isInteger(w) && w >= R1_SPLIT_FROM_WEEK;
+  /** Which part file a 1-hour race's entry lives in: 1 (starts Mon-Wed UTC) or R1_PART2 (starts Thu-Sun UTC). An id that
+   *  isn't a 1-hour race id gives null (never guessed). */
+  function r1PartOf(id) {
+    const p = parseTypedId(id);
+    if (!p || p.type !== 1) return null;
+    const start = typedStart(1, p.index);
+    return start - weekStart(weekOf(start)) < 3 * DAY ? 1 : R1_PART2;
+  }
+  /** One week's 1-hour ruler file → its two parts [R<w>-1, R<w>-5], same header, every entry unchanged and in order. */
+  function r1Split(rf) {
+    const a = [], b = [];
+    for (const e of rf.races) (r1PartOf(e && e.id) === R1_PART2 ? b : a).push(e);
+    return [{ ...rf, races: a }, { ...rf, races: b }];
+  }
+  /** The two parts read back → one week file (part 1's header; part 5's if part 1 is missing). An entry in both is
+   *  kept once (part 1's). Either may be null (not published yet). */
+  function r1Join(p1, p5) {
+    if (!p1 && !p5) return null;
+    const head = p1 || p5, seen = new Set(), races = [];
+    for (const e of [...(p1 ? p1.races : []), ...(p5 ? p5.races : [])]) { const id = e && e.id; if (seen.has(id)) continue; seen.add(id); races.push(e); }
+    return { ...head, races };
+  }
+
   // ── seeded random numbers ──
   function rng(seed) {
     let a = seed >>> 0, spare = null;
@@ -338,6 +371,7 @@
     HOUR, RACE, LEG, LEGS, DAY, WEEK, GENESIS, MIN_K, SEED, TRIALS,
     raceIndex, raceStart, raceId, parseRaceId, raceAt, legOf, legsOf, weekOf, weekStart, dayOf, RHYTHM_FROM_WEEK, restRace, playEnd,
     TYPES, TYPES_FROM_WEEK, TYPES_READY, TYPES_ON_WEEK, POINTS_V3_FROM_WEEK, PLACES_V3, CAPS_V3, placesFor, capOf, capCounter, placesOn, legacyWeek, showPoints, pagePick, WEEK_OFFSET, contractRace, typedIndex, typedStart, typedId, parseTypedId, typedRace, typedRacesIn, pointsOf, typeCard, ledgerStandings, ledgerLine,
+    R1_SPLIT_FROM_WEEK, R1_PART2, r1SplitOn, r1PartOf, r1Split, r1Join,
     rng, handicapOf, winChances, calibrate, makeCard, cardForLeg, finishLine, standings, winners, shows, POINTS, track, LIVE_MAX, lowerBound,
   };
 })(typeof window !== "undefined" ? window : globalThis);
