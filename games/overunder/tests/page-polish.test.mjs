@@ -35,6 +35,17 @@ test("UI Hub (D-1095 wording): the Send bar is always in view and says 'Send my 
 test("RL6 #276 (rule 16 / F1): the Mana estimate and who pays under Send, same words as Block X", () => {
   assert.match(js, /`\$\{est !== null \? `About \$\{est\.toFixed\(1\)\} Mana\. ` : ""\}Free while today's free Mana lasts; after that your own Mana pays\.`/);
   assert.match(js, /n \? `\$\{whoPays\(n\)\} Picks can't be changed once sent\.`/);
-  assert.match(js, /BATCH = PICKS && gd && gd\.sponsor && gd\.sponsor\.batch \? \{ b: gd\.sponsor\.batch, k: `\$\{PICKS\}:8ce33c6c` \} : null;/);
+  assert.match(js, /BATCH_COST = PICKS && gd && gd\.sponsor && gd\.sponsor\.batch \? \{ b: gd\.sponsor\.batch, k: `\$\{PICKS\}:8ce33c6c` \} : null;/);
   assert.doesNotMatch(js, /A first pick is free: Knode's Mana sponsor pays/);
+});
+
+test("hotfix (RL6 audit 2 Dec): the page script parses (no name declared twice), so More or Fewer runs for every visitor", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const os = await import("node:os"), path = await import("node:path");
+  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ou-parse-")), "overunder.mjs");
+  fs.writeFileSync(tmp, js);
+  execFileSync(process.execPath, ["--check", tmp]);   // throws on a SyntaxError such as a duplicate "BATCH"
+  assert.match(js, /let BATCH_COST = null;/);
+  assert.match(js, /const GAME = F\.GAME, BATCH = 10,/);
+  assert.match(js, /p\.fresh\.slice\(0, BATCH\)/);
 });
