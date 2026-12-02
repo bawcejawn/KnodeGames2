@@ -30,3 +30,12 @@ test("who pays: own Mana too low stops before signing, with planBatch's sentence
 test("who pays: a failed planBatch never blocks the send (the wallet still shows its own prompt)", () => {
   assert.match(send, /\} catch \{ \/\* no estimate: the wallet still shows its own prompt \*\/ \}/);
 });
+
+// RL6 blank-screens audit item 6 (owner order 2:45 PM): when the chain read fails, the board does not also say it is waiting.
+test("one state at a time: a failed head read swaps the waiting line for 'shows once the network is back'", () => {
+  assert.match(js, /let netDown = false;/);
+  assert.match(js, /text: netDown \? "The handicap card shows once the network is back\." : "Waiting for the Producer Race's handicap card…"/);
+  assert.match(js, /catch \{ netDown = true; say\("Couldn't reach the Koinos network\. Trying again in a moment…"\); \}/);
+  assert.match(js, /readHead\(\)\.then\(\(\) => \{ netDown = false; say\(""\);/);
+  assert.match(js, /\.catch\(\(\) => \{ netDown = true; say\("Reconnecting to the Koinos network…"\);/);
+});

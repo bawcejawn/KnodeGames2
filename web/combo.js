@@ -46,6 +46,7 @@ import * as SP from "./js/lib/send-picks.js";
   async function fetchJson(url) { const r = await fetch(url, { cache: "no-cache" }); if (!r.ok) throw new Error(String(r.status)); return r.json(); }
 
   let head = null;                  // { height, time } of the chain's head block
+  let netDown = false;              // the last head read failed (RL6 blank-screens audit item 6: one state at a time)
   let races = [];                   // race records (this week and last) from race-data
   let card = null;                  // the price card: latest race card taken at or before now
   let filter = "all";               // which games the board shows
@@ -226,7 +227,7 @@ import * as SP from "./js/lib/send-picks.js";
   }
   function renderBoard() {
     const out = [];
-    if (!card) out.push(el("p", { class: "note", text: "Waiting for the Producer Race's handicap card…" }));
+    if (!card) out.push(el("p", { class: "note", text: netDown ? "The handicap card shows once the network is back." : "Waiting for the Producer Race's handicap card…" }));
     else {
       if (filter !== "block") {
         const rs = openRaces();
@@ -664,15 +665,15 @@ import * as SP from "./js/lib/send-picks.js";
   // ── start ──
   (async () => {
     loadDraft();
-    try { await readHead(); say(""); } catch { say("Couldn't reach the Koinos network. Trying again in a moment…"); }
+    try { await readHead(); netDown = false; say(""); } catch { netDown = true; say("Couldn't reach the Koinos network. Trying again in a moment…"); }
     await setupCards().catch(() => {});
     await loadRaces();
     dropLocked(); render();
     loadBoard();
     setInterval(() => {
       if (document.hidden) return;
-      readHead().then(() => { say(""); dropLocked(); if (!document.querySelector("#board :focus")) render(); else renderSlip(); })
-        .catch(() => say("Reconnecting to the Koinos network…"));
+      readHead().then(() => { netDown = false; say(""); dropLocked(); if (!document.querySelector("#board :focus")) render(); else renderSlip(); })
+        .catch(() => { netDown = true; say("Reconnecting to the Koinos network…"); if (!card && !document.querySelector("#board :focus")) render(); });
     }, 20000);
     setInterval(() => { if (!document.hidden) loadRaces().then(render); }, 300000);
     setInterval(() => { if (!document.hidden) loadBoard(); }, 600000);
