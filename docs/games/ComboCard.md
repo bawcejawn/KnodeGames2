@@ -4,7 +4,7 @@
 > **Legend:** ✅ verified · 💬 from a chat · 👤 owner · ❓ unknown
 
 ## Purpose
-A staked "parlay" game: combine several predictions from the Producer Race and Block X into one card. Every leg must hit, so longer cards are riskier but worth far more. It is the most advanced game and needs its own upgrade of the Picks contract (the CARD type).
+A points game: combine several picks from the Producer Race and Block X into one card. A card scores only if every pick on it is right; longer cards score more points. It is the most advanced game and needs its own upgrade of the Picks contract (the CARD type).
 
 ## Gameplay
 - **Legs:** Win, Show and Top half on 6-hour Producer Race races, plus Block X legs. Up to 3 legs per race (one of each kind); one leg per producer per card, Block X included. 💬
@@ -31,11 +31,23 @@ A staked "parlay" game: combine several predictions from the Producer Race and B
 - **The VHP ruler (D-new A; the Library, 12 Nov: on the ruler from Combo's first week).** `COMBO_RULER_FROM_WEEK` = N, read strictly by the record, verify and publish jobs: every race leg of a card whose UTC day is in an ON week is decided by the Race's own ruler card (`race-data` `R<week>.json`, by fpct; a voided producer = a loss, D-164; not in the race = a void leg, RL-16). Worths stay the handicap card's. Block X legs unchanged. Day files carry `ruled`, `board.json` carries `rulerFrom`; a change that would change a started week is refused. Needs the Race on the ruler (its R files) for every ON week: all three jobs refuse `COMBO_RULER_FROM_WEEK` < `RACE_RULER_FROM_WEEK` (Repo Lens #G-37). A missing ruler card is an outage (the card waits), never a void, until the Race itself has skipped the race (its final `race-data` `vault/W<week>.json` lists it in `skipped`; Repo Lens #J-10), or, if the race is final, 6 h before the week's Vault window closes (G51-1). The ruler's winner counts without a signed block, as in the Race (D-033). 💬
 - Block X targets are looked up by block height: Block X publishes hourly targets since vault week 3 (FC4-2). 💬
 
-## Current status (12 Nov)
-- Repo Lens #G-16 (fix-check 4 @ `ba2d9b30`): fix first; FC4-1..4 and its Info items fixed, `main` merged, the ruler switch built, the capacity standard's checks added. The delta round is next; then one PR. **Not merged, nothing deployed.**
-- Picks calendar (Block X chat, 12 Nov): owner handover proposed Mon 23 Nov, accepted Wed 25 Nov; Combo's v2 `upgrade-schedule` Wed 25 – Thu 26 Nov; upload from 48 h later; announce game 8 after v2; **realistic launch Mon 7 Dec (vault week 7)**. `upgrade-schedule` refuses while a handover is planned or proposed.
-- Testnet contract `1PQZWWHb…` (game 98); sponsored card costs were measured on testnet only — re-measure on mainnet before setting the row.
-- Work list: `../platform/CHAT_REQUESTS.md` → Combo Card.
+## Current status (Mon 30 Nov 2026)
+- **Live, practice play.** Picks v2 recorded (#63); Picks game 8 in force since Wed 25 Nov ~11:08 AM ET; `"cards": true` (#74); `COMBO_ENABLED` = true since Wed 25 Nov ~11:47 AM ET. The recorder runs every hour at :23 (Worker); week 5 is final.
+- **Staking:** vault game 8 added Mon 23 Nov (`--staked --free`, free prize OFF); `game-apply 8` Mon 30 Nov, so it earns from **vault week 7 (Sun 6 Dec, 7 PM ET)**. Weeks 5 and 6 are practice: nothing is paid. The page hides its practice note from week 7.
+- `COMBO_RULER_FROM_WEEK` = 6, `RACE_RULER_FROM_WEEK` = 4 (never change after the first publish).
+- **Kit (batch 2):** replay weeks 5 and 6; shadow from Mon 14 Dec; switch Wed 30 Dec after 7 PM ET (after Race and Block X reads are settled; Combo reads both).
+- Next: card builder v2 (names, live-game chips, card bar, Quick card); within-5/within-10 picks from Mon 14 Dec.
+
+## Runbook: it failed, do this
+1. **A Combo Card recorder run is red.** Open the red step, read the first red line.
+   - "game 8 is not on the Picks contract. Nothing recorded this run." → set the repo variable `COMBO_ENABLED` to `false`, tell the Combo chat.
+   - "COMBO_RULER_FROM_WEEK … needs RACE_RULER_FROM_WEEK …" → the two variables are wrong: set `COMBO_ENABLED` to `false`, tell the Combo chat. Never change `COMBO_RULER_FROM_WEEK` after the first publish.
+   - "race-data … no VHP samples" or a Block X file error → the Race or Block X recorder is behind; Combo cards wait and nothing is lost. Tell Race / Block X, then Combo.
+   - Anything else → leave everything, copy the red line to the Combo chat. Each run re-reads the chain, so a later green run catches up.
+2. **A run is "cancelled" (grey).** Run it again (Actions → Combo Card recorder → Run workflow → `main`). It shares a queue with other games.
+3. **The board is old** (`games-data:combo/index.json` `updated` more than 2 hours ago). Check the last Combo Card recorder runs; if none ran, the Worker or GitHub's timer missed: run it by hand.
+4. **A week's results file is missing** (`games-data:combo/vault/W<week>.json` more than 3 days after the week ends): a source never published (the recorder waits and raises an error, never a silent void). Tell the Combo chat and Vault; nothing is paid until it exists.
+5. **Never:** send chain transactions from a chat; change `COMBO_RULER_FROM_WEEK`; edit published files by hand.
 
 ## Size budget (the capacity standard, 12 Nov; measured on the recorder's own output)
 | File | Fixed part | Per item | Reaches 1.2 MB (warning) / 2 MB (cap) |

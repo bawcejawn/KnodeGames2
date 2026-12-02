@@ -17,7 +17,7 @@ project; steps for the owner: [OWNER-STEPS.md](OWNER-STEPS.md); the proposed sta
 |---|---|---|---|
 | Polling diet | `app.js` | Hidden tabs ask nothing; one shared head read (3 s); block strip every 12 s; questions re-read every minute only while waiting for a result, otherwise every 10 minutes | always on |
 | Page data switch | `data-source.js` (first script on every page) | Mirror: GitHub raw game files -> `data.knodegames.com`, falling back to GitHub. Live: `KGData.live()` gives the live file when fresh (< 20 s), else null | `ON = { mirror, live }`, both `false` until the owner's checks |
-| Data mirror | `ops/cloudflare/kg-data-worker.js` (Cloudflare Worker `kg-data`) | Same bytes as GitHub raw, kept 5 minutes; refuses anything that isn't a published `.json` on an allowed branch; stores the live file on an authorized PUT | Cloudflare custom domain |
+| Data mirror | `ops/cloudflare/kg-data-worker.js` (Cloudflare Worker `kg-data`) | Same bytes as GitHub raw, kept 5 minutes (question files on `game-data`: 60 s, read past GitHub's own cache); refuses anything that isn't a published `.json` on an allowed branch; stores the live file on an authorized PUT | Cloudflare custom domain |
 | Live-file uploader | `tools/capacity-live/uploader.mjs`, `ops/node/install-live-uploader.ps1` | On the owner's PC: reads the owner's own node every 5 s, sends the live file when there is a new block | Windows task "Knode live uploader" |
 | Tests on fake data | `tools/capacity-harness/` | T0-T2 file sizes and sponsor Mana, T3 page calls, T4 recorder run time, T5 mirror under load | run by hand |
 | Audit tests | `tests/audit/capacity-*.test.mjs` | Polling, data source, Worker, uploader end to end | CI |

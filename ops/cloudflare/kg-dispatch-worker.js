@@ -32,17 +32,21 @@ const REPO = "bawcejawn/KnodeGames2";
 // sees their runs and starts nothing. A duplicate is harmless: each workflow's concurrency group queues it.
 export const JOBS = {
   "22 * * * *": [
-    { workflow: "vhp-ruler.yml", windowMin: 30 }, { workflow: "stats.yml", windowMin: 110 },
+    { workflow: "vhp-ruler.yml", windowMin: 25 }, { workflow: "stats.yml", windowMin: 110 },
     { workflow: "combo.yml", windowMin: 50 }, { workflow: "lastnode.yml", windowMin: 10 },
   ],
   "41 * * * *": [{ workflow: "race.yml", windowMin: 30 }],
-  "51 * * * *": [{ workflow: "games.yml", windowMin: 30 }],
+  "51 * * * *": [{ workflow: "games.yml", windowMin: 30 }, { workflow: "vhp-ruler.yml", windowMin: 25 }],
   "7,37 * * * *": [
     { workflow: "race-samples.yml", windowMin: 30 }, { workflow: "kit-games.yml", windowMin: 25, ownOnly: true },
     { workflow: "bot.yml", windowMin: 50 }, { workflow: "names.yml", windowMin: 50 }, { workflow: "golf.yml", windowMin: 50 },
     { workflow: "lastnode.yml", windowMin: 10 }, { workflow: "watch.yml", windowMin: 25 },
   ],
 };
+// Sun 29 Nov (M-805, D-921/D-922): the VHP ruler also starts at :51 (window 25; :22 now 25 too), so it runs about every
+// 30 minutes. A block-hour is ready a little after a random minute (it needs the next block-hour irreversible); with one
+// start an hour a near miss waited 60 minutes (1:23 PM Wed 25), now at most about 30. Its own queue (knode-vhp-ruler)
+// keeps it apart from the games; a run with nothing ready takes ~25 s and records nothing.
 // Wed 25 Nov: GitHub's own timer started the node watchdog (watch.yml, every 30 min) only 3 times in 29 hours, so a
 // dead PC would go unreported. The Worker starts it at :07 and :37 (window 25: its GitHub run, if it came, counts).
 // Tue 24 Nov (AB-072): GitHub's own timer started combo.yml once and lastnode.yml twice in 14 hours on Mon 23, so the

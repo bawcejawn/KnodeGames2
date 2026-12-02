@@ -21,9 +21,9 @@ Block Golf scores every game, and there isn't enough Mana for everyone to play e
 |---|---|---|
 | Rules | `golf-math.js` | Place → strokes, the mulligan, points, places. |
 | Recorder | `bot/games/golf.ts` | Every hour: builds every player's scorecard from each game's results and writes `games-data/golf/`. Reads only; holds no key. |
-| Mainnet workflow | `.github/workflows/golf.yml` | Runs the recorder hourly at :57; its publish job pushes only `games-data/golf`. **Off until `GOLF_ENABLED` = `true`.** |
-| Page | `golf.html`, `golf.js`, `golf.css` | Your scorecard, holes you haven't played, the Staked and Free play boards, the stake badge and panel (game 6), nicknames. |
-| Listing | `games.json` → `golf` | `"status": "live"` (5 Nov); the board's columns, the Free play note and `free.byPlace` (medals by Golf's places). |
+| Mainnet workflow | `.github/workflows/golf.yml` | Runs the recorder every hour (GitHub's :57 timer, and the Worker at :07 or :37 when none ran in 50 minutes; own queue `knode-golf`); its publish job pushes only `games-data/golf`. On while `GOLF_ENABLED` = `true`. |
+| Page | `golf.html`, `golf.js`, `golf.css` | The shared box, your scorecard, holes you haven't played, links to the Results tab and the leaderboard, two closed rows ("For the curious", "Rules"), and the stake panel (Withdraw only) for a wallet that still has stake in game 6. |
+| Listing | `games.json` → `golf` | `"status": "live"`, `kinds: ["free"]`, `"results": true` (the Results tab); the board's columns and `free.byPlace` (medals by Golf's places). |
 
 ## How a game becomes a hole
 
@@ -141,89 +141,27 @@ The publish job runs no repository code; its checks are inline in `golf.yml` and
   week never change; and a week turns final only if the published file before it carried the `check` stamp of exactly
   that week, at least an hour old (Repo Lens G-5).
 
-## Turn on practice scorecards
-
-Practice weeks are free, pay nothing and are Block Golf's trial on mainnet (no testnet run, owner 28 Oct). Golf is
-already listed as live in `games.json` and the menus, so the page and its Leaders tab appear as soon as the PR merges.
-
-1. The owner merges both Block Golf PRs (`golf-v2`, then `golf-launch`; the second adds the `npm run golf` script the
-   hourly recorder runs, so turn the recorder on only after it).
-2. GitHub → Settings → Secrets and variables → Actions → Variables → New variable: `GOLF_ENABLED` = `true`.
-3. GitHub → Actions → "Block Golf recorder" → Run workflow. It should finish green.
-4. Check from `C:\kprediction` (read-only):
-
-   ```powershell
-   cd C:\kprediction
-   git branch --show-current
-   git pull
-   npm run golf -- status
-   ```
-
-   It lists the course, each week's state (in play / results being checked / waiting for its second matching run /
-   FINAL), each hole and why it is waiting, and the three switches below.
-
-The first run puts every game that is already live on the course straight away (this week is a practice week).
-
 ## The switches (GitHub repository variables)
 
-| Variable | Value | What it does | When |
-|---|---|---|---|
-| `GOLF_ENABLED` | `true` | turns the hourly recorder on (`false` or deleted: off; the page keeps the last published files) | once, after the merge |
-| `GOLF_STAKED_FROM_WEEK` | a vault week, e.g. `5` | the first staked week; earlier weeks are practice | once, **after** `game-apply 6` succeeds (`games` shows "from week N") and **before** that week's first run (Monday 00:57 UTC = Sunday 7:57 PM ET in winter, 8:57 PM ET in summer); never change it afterwards (the publish job refuses a change) |
-| `GOLF_HOLD_WEEKS` | `5` or `5,6` | holds those weeks from going final (no vault file) | any time you want to look at a week before it pays; delete it, or remove the week, to release it (the vault takes results until Thursday 00:00 UTC) |
+| Variable | Value | What it does |
+|---|---|---|
+| `GOLF_ENABLED` | `true` | turns the hourly recorder on (`false`: off; the page keeps the last published files) |
+| `GOLF_STAKED_FROM_WEEK` | `5` | **a label only since D-586. Never change or delete it**: `index.json` keeps `"stakedFromWeek": 5` and the publish job refuses any change |
+| `GOLF_HOLD_WEEKS` | `7` or `7,8` | holds those weeks from going final; delete it, or remove the week, to release |
 
-## Staked Block Golf
+What to do when something fails: `GOLF-RUNBOOK.md`.
 
-Order: practice running → free-prize switch OFF → register game 6 → 48 h → apply → set `GOLF_STAKED_FROM_WEEK`.
+## Before D-586 (history)
+Weeks 2 to 4 were practice weeks. Golf was registered as vault game 6 for staked weeks from week 5 (`game-add 6`, Thu 12 Nov), then made free to play only (D-586, Sat 21 Nov): game 6 is stopped on chain, no vault file is written from week 5, and the staked rules (fields weighted by VHP, `MIN_FIELD` 5 and `MIN_FIELD_VHP` 10, the Staked and Free play boards, `notFree`) no longer apply. The code for them stays in `golf.ts` and `golf-math.js` for the weeks before 5. A free prize comes back only after the kit switch: the owner first withdraws his 10 VHP from game 6, then the owner restarts it with `game-add 6 "Block Golf" --free` (dry run, checked by Vault, then sent by the owner) (D-1036; steps in `GOLF-RUNBOOK.md` section 7).
 
-- Free prize switch first (D-082): `npm run prizes -- off 6 --send` (admin panel → Knode Vault → Free prizes), so the
-  Free play board pays nothing until the owner switches it on.
-- Register in the vault (48-hour notice, then apply within 7 days): `game-add 6 "Block Golf" --staked --free --season 1`.
-  A game earns from the vault week after its `game-apply`.
-  **Timing (Week 2 launch):** `game-add 6` was sent Thu 12 Nov 2026 at about 3:16 PM ET. The apply opens 48 h later and
-  the announcement expires 7 days after that. To earn from vault week 5 (Week 2, Mon 23 Nov) the apply must land in
-  vault week 4: **after Sun 15 Nov 7:00 PM ET (Mon 16 Nov 00:00 UTC) and before Sat 21 Nov 3:16 PM ET**. An apply before
-  Sun 15 Nov 7:00 PM ET lands in vault week 3 and makes the game earn in Week 1, when Golf is practice-only. Check with
-  `npm run bot -- games`: it must show `game 6 Block Golf: staked + free prize, from week 5`.
-- Set `GOLF_STAKED_FROM_WEEK` (a GitHub variable) to that first earning week: the number in the W file names, e.g. `5`
-  for `W005.json` (vault week 5, site "Week 2", Mon 23 Nov 2026). It can't change once a week has been published with it.
-- Two boards (D-081): **Staked** = staked in Block Golf that week (`week_stake` at least the vault's minimum);
-  **Free play** = everyone else, ranked the same way. A wallet whose Block Golf stake reached the minimum **at any
-  point** that week (`peak_stake`, as Block X reads it) is never on the Free play prize list, even if it withdrew
-  (Repo Lens G-1); it shows with the week's stakers on the board and is listed in the week file's `notFree`.
-  The vault file always lists the Free play board's 1st and 2nd in `first`/`second` (ties share; 2nd only when 1st is
-  untied; more than 10 tied leaves that place empty); the vault bot holds them back while game 6's switch is off.
-  Practice weeks: everyone is on the Free play board.
-- For each final staked week the recorder writes the Vault's file `games-data:golf/vault/W<week>.json` (game 6; every
-  player staked in Block Golf that week, `week_stake` at least that week's Vault minimum, with 1+ points, 1–255; empty
-  rows when nobody staked scored; `first`/`second` from the Free play board). The hourly vault bot posts it, and checks it
-  against `games-data:golf/board.json`. `game-data/deployment.json` → `vaultGames` already has
-  `"6": { "name": "Block Golf", "results": "games-data:golf/vault" }`. File names have no padding (`W57.json`). A sent
-  file can't be changed by the recorder (the publish job refuses it); corrections go through the owner's 24-hour
-  correction window on the Vault.
-
-## Practice and staked weeks
-
-- Until `GOLF_STAKED_FROM_WEEK` is set, every week is practice: every player who scored on a game counts, and 3 make a hole.
-- From that week a hole's field is the players **staked in Block Golf** that week (at least 1 VHP, read from the vault on
-  two nodes) who scored on that game, **counted by whole VHP staked, not by wallets** (owner, 2026-10-28). Your own stake
-  never moves you, so moving VHP into idle wallets changes nothing. A hole needs at least 5 Block Golf stakers AND 10 VHP
-  of Block Golf stake among its scorers (`MIN_FIELD` and `MIN_FIELD_VHP` in `golf-math.js`; to revisit with real stake
-  data, I-060). A week with no staked scorecards gets a vault file with empty rows, so the Vault rolls that bucket over.
-- The question game hole keeps Block Golf's simple rule (owner, 2026-10-28).
-- A hole in a staked week becomes final only after the stakes are read once the week has ended; if they still can't be
-  read 66 hours after the week, the hole is skipped rather than scored on older reads.
-- The vault takes only scorecards with at least 1 point.
-- **The mulligan** (owner, 6 Nov; Repo Lens C13-L1): each week the worst hole of any kind is dropped, a missed game
-  included. Playing a game never scores worse than skipping it; a play that scores nothing (6 strokes) is worth at
-  most 1 point, so it can't shield a good hole from the mulligan.
+**The mulligan** (owner, 6 Nov; Repo Lens C13-L1): each week the worst hole of any kind is dropped, a missed game included. Playing a game never scores worse than skipping it.
 
 ## Running it on your PC (optional)
 
 With the race and games files copied into two folders:
 
 ```powershell
-cd C:\kprediction
+cd C:\knodegames2
 git branch --show-current
 $env:RACE_DATA = "C:\temp\race-data"; $env:GAMES_DATA = "C:\temp\games-data"; $env:GOLF_OUT = "C:\temp\golf"
 npm run golf

@@ -42,9 +42,9 @@ test("card shape: 2 to 10 legs (owner, D-180), known codes, valid producers", ()
 test("per race: up to 3 legs, one of each type, on different horses; same type twice refused; one leg per block", () => {
   const H3 = CARD.field[3].a, H5 = CARD.field[5].a;
   assert.equal(C.cardProblem([leg(C.WIN, R, TOP), leg(C.SHOW, R, LAST), leg(C.HALF, R, H5)], head), null, "Win + Show + Top half on one race");
-  for (const a of [C.WIN, C.SHOW, C.HALF]) assert.match(C.cardProblem([leg(a, R, TOP), leg(a, R, LAST)], head), new RegExp(`Only one ${C.NAMES[a]} leg per race`), `${a} twice`);
-  assert.match(C.cardProblem([leg(C.WIN, R, TOP), leg(C.SHOW, R, LAST), leg(C.HALF, R, H5), leg(C.HALF, R, H3)], head), /Only one Top half leg per race/);
-  assert.match(C.cardProblem([leg(C.BLOCK, B, TOP), leg(C.BLOCK, B, LAST)], head), /one leg per block/);
+  for (const a of [C.WIN, C.SHOW, C.HALF]) assert.match(C.cardProblem([leg(a, R, TOP), leg(a, R, LAST)], head), /Only one pick of each kind per race/, `${a} twice`);
+  assert.match(C.cardProblem([leg(C.WIN, R, TOP), leg(C.SHOW, R, LAST), leg(C.HALF, R, H5), leg(C.HALF, R, H3)], head), /Only one pick of each kind per race/);
+  assert.match(C.cardProblem([leg(C.BLOCK, B, TOP), leg(C.BLOCK, B, LAST)], head), /one pick per block/);
   assert.equal(C.cardProblem([leg(C.WIN, R, TOP), leg(C.SHOW, R + 1, LAST), leg(C.HALF, R + 2, H5), leg(C.BLOCK, B, H3)], head), null);
   // A race index and a block round with the same number are different things.
   assert.equal(C.cardProblem([leg(C.SHOW, 12345), leg(C.BLOCK, 12345, LAST)], { height: 12345 * X.ROUND - 5000, time: M.raceStart(12345) - 3 * M.HOUR }), null);
@@ -68,7 +68,7 @@ test("race legs lock 25 minutes before the start and open 24 h ahead (time); Blo
   assert.ok(!C.legOpen(leg(C.BLOCK, B), at(NOW, t - 28801)), "more than 28,800 blocks ahead");
   // The card is refused if any one leg is locked, and its lock is the earliest leg's.
   const legs = [leg(C.SHOW, R), leg(C.BLOCK, B)];
-  assert.match(C.cardProblem(legs, at(start - 60000)), /Show leg is locked/);
+  assert.match(C.cardProblem(legs, at(start - 60000)), /A pick is locked or not open yet/);
   assert.equal(C.cardLockTime(legs, head), Math.min(start - 25 * 60000, X.aboutTime(X.target(B) - 500, H, NOW)));
 });
 
@@ -291,8 +291,8 @@ test("combo page: sends only a Combo card through the Picks contract's pick, onl
   // board (Staked or Free play), and the page says the Free play board pays no VHP for now.
   assert.doesNotMatch(js, /W\.kind === "guest"\) (why|\{ toast) = "The Combo Card is a staked game/);
   assert.doesNotMatch(js, /stake !== true\) \{ toast/);
-  assert.match(js, /stake === false \? "Free play: your cards count on the Free play board, which pays no VHP for now\./);
-  assert.match(js, /free: \{ show: 6, prize: "The Free play board pays no VHP for now\." \}/);
+  assert.match(js, /stake === false \? "Free play: your cards count on the Free play board, which gives no VHP for now\./);
+  assert.match(js, /free: \{ show: 6, prize: "The Free play board gives no VHP for now\." }/);
   assert.match(js, /return w > 0n && w >= minStakeFor\(cfg, week\);/, "the stake that counts this week only (CC-C5), at least the vault's minimum");
   assert.match(js, /new URL\("game\/abi\/kpred-v6\.koilib\.json", ROOT\)/, "read with the Vault v6 ABI (Repo Lens RL-4)");
   assert.doesNotMatch(js, /stake === null\) why = "Reading your stake/, "an unknown stake no longer blocks Send (D-081)");
@@ -320,7 +320,7 @@ test("combo page: sends only a Combo card through the Picks contract's pick, onl
 test("combo page: its rules text matches the math (locks, per-race and per-producer rules); base and cap come from the math", () => {
   assert.match(page, /Races lock 25 minutes before the start, Block X 500 blocks/);
   assert.equal(C.RACE_LEAD_MS, 25 * 60000); assert.equal(C.BLOCK_LEAD, 500);
-  assert.match(page, /Up to 3 legs a race \(one Win, one Show, one Top half\) and one per block\. Each producer can be on your card once\./);
+  assert.match(page, /Up to 3 picks a race \(one of each kind\) and one per block\. Each producer can be on your card once\./);
   assert.match(js, /\$\("base-table"\)\.replaceChildren/, "the base table is drawn from C.BASE, never typed in");
   assert.match(js, /C\.MAX_LEGS/);
 });
