@@ -1486,7 +1486,7 @@
     const posting = !!round && !skippedRound && !S.questions.some((q) => num(q.lockTime) === round.lockTime);
     const late = posting && now >= round.releaseAt + 2 * 3600000; // still not out two hours after the release
     const emptyText = late
-      ? "The new questions are running late. They'll show up here as soon as they're posted; this page checks every minute."
+      ? "Updating. The new questions show up here as soon as they're posted; this page checks every minute."
       : posting
         ? `New questions are on their way. They're posted on the Koinos chain at ${localTime(round.releaseAt)} your time and show up here within a few minutes. This page checks every minute, so there's no need to refresh.`
         : `No open questions right now. ${nextRound ? `The next ones come out ${dayTime(nextRound.releaseAt)}.` : `New questions arrive Monday to Saturday at ${localHour(12)} your time.`}`;
