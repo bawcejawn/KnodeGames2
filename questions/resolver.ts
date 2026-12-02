@@ -257,6 +257,11 @@ export function optionAt(q: QuestionInput, win: Blk[], upto: number): number | u
   return undefined;
 }
 
+/** Audit AB-059 takes effect from the week starting Mon 7 Dec 2026 00:00 UTC (Sun 6 Dec, 7 PM ET): a scoring-rule
+ *  change for a live game goes in at a week boundary (Library, 1 Dec). A question whose window starts earlier keeps the
+ *  rule it was released under (decided = decidedHeight alone), so replays of past weeks score exactly as before. */
+export const AB059_FROM_MS = Date.UTC(2026, 11, 7);
+
 export type AnswerResult = {
   void: boolean;
   option?: number;
@@ -388,8 +393,8 @@ export function scoreQuestion(q: QuestionInput, blocks: Blk[], opts: { vhpReadin
   // Audit AB-059: "decided" before the last block is a statistical bound from each producer's blocks so far. A producer
   // that boosts its VHP after that block can still change the answer, and readings and silences after it don't count.
   // So if the answer at the end differs from the answer at the "decided" block, it wasn't decided: the whole window
-  // counts (every VHP reading in it, and every block for the offline rule).
-  if (decided < q.windowEnd) {
+  // counts (every VHP reading in it, and every block for the offline rule). Only for windows from AB059_FROM_MS on.
+  if (decided < q.windowEnd && win[0].ts >= AB059_FROM_MS) {
     const early = optionAt(q, win, decided - q.windowStart + 1);
     if (early !== undefined && early !== option) decided = q.windowEnd;
   }

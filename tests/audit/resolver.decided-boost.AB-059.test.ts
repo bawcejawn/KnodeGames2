@@ -6,12 +6,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { scoreQuestion, decidedHeight, optionAt } from "../../questions/resolver.ts";
+import { scoreQuestion, decidedHeight, optionAt, AB059_FROM_MS } from "../../questions/resolver.ts";
 import { optionFor } from "../../questions/common.ts";
 
 const day = JSON.parse(fs.readFileSync("tests/audit/fixtures/W000-D3.at-6b37c46.json", "utf8"));
 const RELEASE = 100_000_000_000_000n;
-const T0 = 1_792_627_200_000;
+// Windows from the week the rule takes effect (Mon 7 Dec 2026 00:00 UTC); OLD is a window in an earlier week.
+const T0 = AB059_FROM_MS;
+const OLD = 1_792_627_200_000;
 const FILLER = "1Filler";
 
 function m9(rate: number) {
@@ -22,13 +24,13 @@ function m9(rate: number) {
   q.model.voidVhpSwing = 0.1;
   return q;
 }
-function spread(q: any, rate: number) {
+function spread(q: any, rate: number, t0 = T0) {
   const width = q.windowEnd - q.windowStart + 1;
   let acc = 0;
   return Array.from({ length: width }, (_, i) => {
     acc += rate; let s = FILLER;
     if (acc >= 1) { s = q.subjects[0]; acc -= 1; }
-    return { h: q.windowStart + i, ts: T0 + i * 3000, signer: s, ntx: 0, compute: 0 };
+    return { h: q.windowStart + i, ts: t0 + i * 3000, signer: s, ntx: 0, compute: 0 };
   });
 }
 const boosted = (q: any) => ({ [q.subjects[0]]: ((RELEASE * 300n) / 100n).toString() });
@@ -68,4 +70,21 @@ test("AB-059: optionAt matches the full score at the last block for every kind i
   assert.ok(full.ok);
   assert.equal(optionAt(q, win, win.length), full.result.option);
   assert.equal(optionAt({ ...q, template: "M4" }, win, win.length), undefined, "interval questions are decided only when certain");
+});
+
+test("AB-059 takes effect at a week boundary: a window that starts before Mon 7 Dec 2026 00:00 UTC scores as it was released", () => {
+  assert.equal(AB059_FROM_MS, Date.UTC(2026, 11, 7), "Sun 6 Dec 2026, 7 PM ET");
+  const q = m9(0.0075);
+  const honest = spread(q, 0.0075, OLD);
+  const d = decidedHeight(q, honest);
+  const cut = d - q.windowStart + 1;
+  const win = honest.map((b, i) => (i >= cut && i < cut + 200 ? { ...b, signer: q.subjects[0] } : b));
+  const r = scoreQuestion(q, win, { vhpReadings: [{ height: d + 50, values: boosted(q) }] });
+  assert.ok(r.ok, r.ok ? "" : r.reason);
+  assert.equal(r.result.vhpCheck?.decidedHeight, d, "the old rule: decided at d, the later swing doesn't count");
+  assert.equal(r.result.void, false);
+  // the same blocks one millisecond into the rule's first week: the new rule
+  const late = win.map((b, i) => ({ ...b, ts: AB059_FROM_MS + i * 3000 }));
+  const r2 = scoreQuestion(q, late, { vhpReadings: [{ height: d + 50, values: boosted(q) }] });
+  assert.ok(r2.ok && r2.result.void && r2.result.vhpCheck?.decidedHeight === q.windowEnd);
 });
