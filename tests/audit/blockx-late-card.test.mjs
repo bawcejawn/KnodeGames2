@@ -70,7 +70,8 @@ test("the page: producers from the card in force (this race or the one before), 
   assert.match(body, /else if \(!failed\) \{ card = null; cardAt = 0; \}/, "no card in force: no chips (BX-24)");
   assert.match(body, /if \(!TESTNET && card && !\(card\.at <= now && now - card\.at <= X\.CARD_MAX_AGE_MS\)\) \{ card = null; cardAt = 0; \}/, "a kept card stops at 3 hours");
   assert.match(js, /if \(card && !TESTNET && Date\.now\(\) - card\.at > X\.CARD_LATE_MS\) whoLine\.append\(/, "the late note");
-  assert.match(js, /the next card is late/);
+  assert.match(js, /\. Updating\. \$\{nextRunText\(Date\.now\(\)\)/, "D-963: calm words, the next update time");
+  assert.doesNotMatch(js, /the next card is late/);
   assert.match(js, /if \(!card && !TESTNET\) return \[\];/, "BX-24 kept: no card, no chips");
 });
 
