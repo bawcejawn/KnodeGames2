@@ -677,7 +677,7 @@ export function readWeekFolder(dir, cfg) {
   return { manifest: m, week: partsToWeek(parts, cfg) };
 }
 
-const NAMES = new RegExp(`^(board\\.json|live\\.json|alltime\\.json|W([0-9]{3}|[1-9][0-9]{3})\\.json|vault/(HOLD-|RELEASE-)?W${VNUM}\\.json|inputs/W${VNUM}\\.json|schedule/r[0-9]{5}\\.json)$`);
+const NAMES = new RegExp(`^(board\\.json|live\\.json|alltime\\.json|health\\.json|W([0-9]{3}|[1-9][0-9]{3})\\.json|vault/(HOLD-|RELEASE-)?W${VNUM}\\.json|inputs/W${VNUM}\\.json|schedule/r[0-9]{5}\\.json)$`);
 const ISO = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/;
 const same = (a, b) => a !== null && b !== null && Buffer.compare(a, b) === 0;
 const isHold = (h, cfg, w) => !!h && typeof h === "object" && Object.keys(h).join() === "game,week,reason" && h.game === cfg.game && h.week === w && typeof h.reason === "string" && h.reason.length > 0 && h.reason.length <= 300;
@@ -891,6 +891,20 @@ export function checkGame(cfg, inDir, pubDir, now, release = "", cardsOk = null,
     else if (lw.final !== false || lw.start !== k.start(cw) || !Array.isArray(lw.rows) || !lw.rows.every(rowOk)) hold("live.json", "not an open week's board rows");
     else if (Date.parse(b.updated) > now + FUTURE_SLACK_MS) hold("live.json", "updated in the future by this job's clock");
     else publish.push("live.json");
+  }
+
+  // Recorder health (claude/architecture/RECORDER-HEALTH-DESIGN-2026-12-02.md): health.json is for the owner's alerts
+  // and the watchdog; nothing is paid from it and no page reads it. Judged by its shape and clock only.
+  if (files.includes("health.json")) {
+    const p = parseCanon(readRaw(inDir, "health.json"));
+    const b = p.ok ? p.v : null, op = b?.open;
+    const entryOk = ([key, e]) => typeof key === "string" && key.length <= 120 && e && typeof e === "object" && !Array.isArray(e)
+      && Object.keys(e).join() === "first,text" && nat(e.first) && e.first <= b.at && typeof e.text === "string" && e.text.length <= 300;
+    if (!p.ok) hold("health.json", p.why);
+    else if (!b || Object.keys(b).join() !== "v,at,target,open" || b.v !== 1 || !nat(b.at) || !nat(b.target) || b.target < 1_800_000 || b.target > 172_800_000
+      || !op || typeof op !== "object" || Array.isArray(op) || Object.keys(op).length > 50 || !Object.entries(op).every(entryOk)) hold("health.json", "not the health file's shape");
+    else if (b.at > now + FUTURE_SLACK_MS) hold("health.json", "stamped in the future by this job's clock");
+    else publish.push("health.json");
   }
 
   // Vault files: HOLD only added; RELEASE only the owner's (KC-3); W<n> only for a final week, inside the vault's window,

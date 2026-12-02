@@ -13,6 +13,8 @@ import { at, DAY, GENESIS, HOUR as H, WEEK } from "../testing/fake-clock.ts";
 import { PENDING, type GameModule, type Round } from "../recorder/types.ts";
 import { validateManifest } from "../../tools/game-manifest.mjs";
 import { kitConfig } from "../recorder/manifest.ts";
+/** Recorder health (2 Dec): every run also publishes health.json; these tests are about the game files. */
+const noHealth = (xs: string[]) => xs.filter((f) => f !== "health.json");
 
 const A = "1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", B = "1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
 const TEAM = 40;
@@ -80,14 +82,14 @@ test("firstWeek 5: hourly runs in weeks 3 and 4 raise no error and record nothin
     assert.equal(h.error, undefined, h.error);
     assert.deepEqual(h.result!.alerts.errors, [], `${new Date(t).toISOString()}: ${h.result!.alerts.errors}`);
     assert.equal(h.result!.state, "before-first-week");
-    assert.deepEqual(h.published, [], "nothing published before the first week");
+    assert.deepEqual(noHealth(h.published), [], "nothing published before the first week");
   }
   assert.equal(rp.read("inputs/W4.json"), null, "no inputs file for a week before firstWeek");
   assert.equal(rp.read("W002.json"), null); assert.equal(rp.read("W003.json"), null);
   // Saturday 01:00 before week 5: week 5's inputs file is made, still with no error for week 3
   const h = await hour(rp, wd, at(5) - 2 * DAY + H);
   assert.deepEqual(h.result!.alerts.errors, [], String(h.result!.alerts.errors));
-  assert.ok(h.published.includes("inputs/W5.json"), JSON.stringify(h.published));
+  assert.ok(noHealth(h.published).includes("inputs/W5.json"), JSON.stringify(noHealth(h.published)));
   assert.deepEqual(rp.read("inputs/W5.json").data, { prices: { P1: 10, P2: 20 } });
   // the rest of week 4 (records week 3): still nothing
   const h4 = await hour(rp, wd, at(5) - H);
