@@ -164,6 +164,22 @@ export function batchMana(sponsor, picksContractId, n) {
   return f === null || m === null || p === null ? null : f + n * p + m;
 }
 
+/** F4: the "last night" line. The last decided play day of the season view: how many players lost a life or went out
+ *  that day, and what happened to `who` (life / safe / null when not in it). null before any day is decided. */
+export function lastNight(view, who) {
+  if (!view || !view.decided) return null;
+  const n = view.decided, day = view.days.find((x) => x.n === n);
+  if (!day || day.skip) return day ? { n, day: day.day, skip: true, lost: 0, out: 0, mine: null } : null;
+  let lost = 0, out = 0, mine = null;
+  for (const x of view.players) {
+    const e = x.log.find((l) => l.n === n);
+    if (!e) continue;
+    if (e.what === "life") { lost++; if (x.outN === n) out++; }
+    if (x.a === who) mine = e.what === "life" ? (x.outN === n ? "out" : "life") : e.what === "safe" ? "safe" : null;
+  }
+  return { n, day: day.day, skip: false, lost, out, mine };
+}
+
 /** One board's places (math.js rank: lasted longest, then lives, then total; equal on all three share a place). */
 export const placesOf = (players, board) => S.rank(players.filter((x) => x.board === board));
 
@@ -395,7 +411,7 @@ function start() {
   let daysKey = "";
   function renderDays(force = false) {
     const list = $("days");
-    if (!force && list.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
+    if (!force && (list.contains(document.activeElement) || $("days-ahead").contains(document.activeElement)) && document.activeElement.tagName === "INPUT") return;
     const who = me(), t = now(), days = openDays();
     const key = JSON.stringify([who, W && W.kind, days[0], sending, mineOk, !!picksContract, gameChanged, producers.length, usage && usage.picks_today, [...myPicks.entries()].map(([d, p]) => [d, p.producers && p.producers[0]]), view && view.decided, [...drafts.entries()]]);
     if (!force && key === daysKey && list.childElementCount) { updateTimes(); return; }
@@ -423,20 +439,25 @@ function start() {
       else if (!canPickDay(d)) cell = el("div", { class: "bx-now", text: `You're not in season ${sd.season} (or you're out). Join the next one by picking for its day 1.` });
       else if (!who) cell = el("div", { class: "bx-now", text: mineP ? `Your pick: ${nameOf(mineP)}` : "–" });
       else {
-        const sel = el("select", { "aria-label": `Producer for ${dayName(d)}` },
-          el("option", { value: "", text: !producers.length ? "Reading the producers…" : mineP ? "Change to…" : "Choose a producer" }),
+        // F4 (UI Hub plan): the producers as a grid of cards, one tap = into your basket. The meter is the producer's
+        // blocks in the last day against the busiest producer's (steady signers fill it). A used producer is greyed.
+        const guestChange = !!(mineP && W && W.kind === "guest");   // D-278: a change uses your own Mana; a guest wallet has none
+        const off = !producers.length || guestChange || sending || !mineOk || (pick && Number(pick.changes) >= MAX_CHANGES);
+        const top = producers.reduce((m, p) => Math.max(m, p.blocks), 0) || 1, chosen = drafts.get(d) || mineP;
+        const grid = el("div", { class: "kg-grid sv-grid", role: "radiogroup", "aria-label": `Producer for ${dayName(d)}` },
           ...producers.map((p) => {
             const why = p.a !== mineP ? blocked.get(p.a) : null;
-            const o = el("option", { value: p.a, text: `${nameOf(p.a)} · ${fmt(p.blocks)} blocks in the last day${why ? ` · ${why}` : ""}` });
-            if (why) o.disabled = true;
-            if (p.a === (drafts.get(d) || mineP)) o.selected = true;
-            return o;
+            const input = el("input", { type: "radio", name: `sv-pick-${d}`, value: p.a });
+            if (p.a === chosen) input.checked = true;
+            if (why || off) input.disabled = true;
+            input.addEventListener("change", () => { if (input.value !== mineP) drafts.set(d, input.value); else drafts.delete(d); saveBasket(); renderDays(true); });
+            const meter = el("span", { class: "kg-meter", "aria-hidden": "true" }, el("i", {}));
+            meter.style.setProperty("--v", String(Math.round((100 * p.blocks) / top)));
+            return el("label", { class: `sv-prod${why ? " used" : ""}${p.a === mineP ? " mine" : ""}`, title: `${nameOf(p.a)}: ${fmt(p.blocks)} blocks in the last day${why ? ` (${why})` : ""}` },
+              input, el("span", { class: "sv-prod-body" }, el("span", { class: "kg-who", text: nameOf(p.a) }),
+                el("span", { class: "sv-prod-sub" }, meter, el("span", { text: why ? why : `${fmt(p.blocks)} blocks` }))));
           }));
-        if (!producers.length) sel.disabled = true;
-        sel.addEventListener("change", () => { if (sel.value && sel.value !== mineP) drafts.set(d, sel.value); else drafts.delete(d); saveBasket(); renderDays(true); });
-        const guestChange = !!(mineP && W && W.kind === "guest");   // D-278: a change uses your own Mana; a guest wallet has none
-        if (guestChange) sel.disabled = true;
-        if (sending || !mineOk || (pick && Number(pick.changes) >= MAX_CHANGES)) sel.disabled = true;
+        if (!producers.length) grid.replaceChildren(el("div", { class: "bx-now", text: "Reading the producers…" }));
         const notes = [], drafted = drafts.get(d);
         if (drafted && drafted !== mineP) notes.push(el("div", { class: "bx-now sv-in-basket", text: `In your basket: ${nameOf(drafted)}${mineP ? ` (a change from ${nameOf(mineP)})` : ""}. Send it with "Send my picks".` }));
         if (guestChange) notes.push(el("div", { class: "bx-now", text: SP.GUEST_CHANGE }));
@@ -446,7 +467,7 @@ function start() {
         else if (sd.n > 1 && d === days[0]) notes.push(el("div", { class: "bx-now warn", text: "No pick yet: a day without a pick costs a life." }));
         if (W && W.kind === "guest" && !mineP) notes.push(el("div", { class: "bx-now", text: "Guest picks use the shared free Mana pool, which can run out late in the day: pick early." }));
         if (d === days[0]) notes.push(el("div", { class: "bx-now", text: "Tip: pick a producer that signs blocks steadily. One with too few blocks that day costs a life." }));
-        cell = el("div", { class: "bx-pick" }, sel, ...notes);
+        cell = el("div", { class: "bx-pick" }, grid, ...notes);
       }
       rows.push(el("div", { class: `bx-row${mineP ? " mine" : ""}${drafts.has(d) ? " drafted" : ""}` }, when, cell));
     }
@@ -469,12 +490,11 @@ function start() {
     const alive = ps.filter((x) => x.outN === null).length;
     $("now-season").textContent = t < first ? `Season 1 starts ${dayName(first)}. It's practice: free, nothing is paid.`
       : !s ? "Between seasons."
-      : ps.length ? `Season ${s.season}: ${alive} of ${ps.length} player${ps.length === 1 ? "" : "s"} still in.`
       : `Season ${s.season} is on.`;
     const btn = $("now-btn");
     const show = (text, onclick) => { btn.textContent = text; btn.onclick = onclick; btn.hidden = false; };
     btn.hidden = true;
-    const focusDay = () => { const sel = $("days").querySelector("select"); const row = $("days").firstElementChild; if (row) row.scrollIntoView({ block: "center" }); if (sel && !sel.disabled) sel.focus(); };
+    const focusDay = () => { const r = $("days").querySelector("input:not(:disabled)"); const row = $("days").firstElementChild; if (row) row.scrollIntoView({ block: "start" }); if (r) r.focus(); };
     const pickD0 = d0 ? myPicks.get(d0) : null, mineP0 = pickD0 && pickD0.producers && pickD0.producers[0];
     let you;
     if (!picksContract || gameChanged) you = "Picks open soon.";
@@ -484,6 +504,17 @@ function start() {
     else if (!canPickDay(d0)) you = `You're not in this season. Join the next one by picking for its day 1.`;
     else if (mineP0) { you = `${mine ? `${hearts(mine.lives)} ` : ""}Your pick for ${dayName(d0)}: ${nameOf(mineP0)}. You can change it until ${localTime(S.lockTime(d0))}.`; if (days.length > 1) show("Pick ahead", () => { $("ahead").open = true; $("ahead").scrollIntoView({ block: "start" }); }); }
     else { you = `${mine ? `${hearts(mine.lives)} ` : ""}Next: pick a producer for ${dayName(d0)} before ${localTime(S.lockTime(d0))}.`; show(`Pick for ${dayName(d0)}`, focusDay); }
+    // F4 hero: three numbers, big (UI Hub plan): your lives, players still in, the next lock (ET).
+    $("stat-lives").textContent = mine ? (mine.outN === null ? hearts(mine.lives) : "Out") : "♥♥";
+    $("stat-lives-l").textContent = mine ? (mine.outN === null ? `${mine.lives} ${mine.lives === 1 ? "life" : "lives"} left` : `out on day ${mine.outN}`) : "2 lives to start";
+    $("stat-alive").textContent = ps.length ? `${alive} of ${ps.length}` : "–";
+    $("stat-lock").textContent = d0 ? etTime(S.lockTime(d0)).replace(/ ET$/, "") : "–";
+    $("stat-lock-l").textContent = d0 ? `ET, next lock (${dayName(d0)})` : "next lock";
+    const ln = lastNight(view, who), night = $("night-line");
+    night.hidden = !ln;
+    if (ln) night.textContent = ln.skip ? `Day ${ln.n} (${dayName(ln.day)}) didn't count: no ruler card, nobody lost a life.`
+      : `Day ${ln.n} (${dayName(ln.day)}): ${ln.lost ? `${ln.lost} player${ln.lost === 1 ? "" : "s"} lost a life${ln.out ? `, ${ln.out} went out` : ""}` : "nobody lost a life"}.${ln.mine === "safe" ? " You're safe ✓" : ln.mine === "life" ? " You lost a life." : ln.mine === "out" ? " You're out." : ""}`;
+    night.className = `sv-night${ln && (ln.mine === "life" || ln.mine === "out") ? " warn" : ln && ln.mine === "safe" ? " ok" : ""}`;
     const bp = who && picksContract && !gameChanged ? basketPlan(drafts, myPicks, days).items : [];
     if (bp.length) show(`Send my picks (${Math.min(bp.length, BASKET_MAX)})`, () => sendBasket());
     $("now-you").textContent = you;

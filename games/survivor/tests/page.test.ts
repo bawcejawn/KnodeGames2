@@ -219,3 +219,35 @@ test("RL6 #296: times players read are in ET, never UTC, in the basket and its m
   const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8");
   assert.ok(html.includes("A day locks at 6:55 PM ET the evening before (7:55 PM ET in summer)") && !html.includes("locks at 23:55 UTC"), "the rules say the lock in ET (UI Hub)");
 });
+
+test("F4 last night: the last decided day, how many lost a life or went out, and what happened to me", () => {
+  const { lastNight } = page;
+  assert.equal(lastNight(null, W[0]), null);
+  assert.equal(lastNight({ decided: 0, days: [], players: [] }, W[0]), null);
+  const view = {
+    decided: 2,
+    days: [{ n: 1, day: 100, skip: false }, { n: 2, day: 200, skip: false }],
+    players: [
+      { a: W[0], outN: null, log: [{ n: 1, what: "safe" }, { n: 2, what: "safe" }] },
+      { a: W[1], outN: null, log: [{ n: 1, what: "safe" }, { n: 2, what: "life" }] },
+      { a: W[2], outN: 2, log: [{ n: 1, what: "life" }, { n: 2, what: "life" }] },
+      { a: W[3], outN: 1, log: [{ n: 1, what: "life" }] },
+    ],
+  };
+  assert.deepEqual(lastNight(view, W[0]), { n: 2, day: 200, skip: false, lost: 2, out: 1, mine: "safe" });
+  assert.equal(lastNight(view, W[1]).mine, "life");
+  assert.equal(lastNight(view, W[2]).mine, "out");
+  assert.equal(lastNight(view, W[3]).mine, null, "out before: not in that day");
+  assert.equal(lastNight(view, W[5]).mine, null);
+  const skipped = { ...view, days: [view.days[0], { n: 2, day: 200, skip: true }] };
+  assert.deepEqual(lastNight(skipped, W[0]), { n: 2, day: 200, skip: true, lost: 0, out: 0, mine: null });
+});
+
+test("F4 look (UI Hub plan): hero with three big numbers, last-night line, producers as kit cards with a meter", () => {
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(/class="kg-card sv-now sv-hero" id="now-box"/.test(html) && /id="stat-lives"/.test(html) && /id="stat-alive"/.test(html) && /id="stat-lock"/.test(html));
+  assert.ok(/id="night-line" hidden/.test(html));
+  assert.ok(/class: "kg-grid sv-grid", role: "radiogroup"/.test(js) && /type: "radio", name: `sv-pick-\$\{d\}`/.test(js) && /class: "kg-meter"/.test(js));
+  assert.ok(!/el\("select"/.test(js), "no dropdown left");
+  assert.ok(/\$\("stat-lock"\)\.textContent = d0 \? etTime\(/.test(js) && /ET, next lock/.test(js), "the next lock in ET");
+});

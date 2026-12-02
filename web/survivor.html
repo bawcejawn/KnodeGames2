@@ -138,6 +138,23 @@
     .sv-now-you { font-size: 16px; }
     .sv-now-btn { display: block; width: 100%; max-width: 360px; margin: 10px 0 8px; min-height: 44px; font-weight: 700; }
     .sv-now-next { margin: 0; }
+    /* F4 redesign (UI Hub plan): a hero with three big numbers, a "last night" line, producers as cards. */
+    .sv-hero { border-top: 4px solid var(--rose, #e5484d); }
+    .sv-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+    .sv-stats > div { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+    .sv-stats b { font-family: var(--display, inherit); font-size: clamp(18px, 5.4vw, 26px); line-height: 1.15; color: var(--ink); overflow-wrap: anywhere; }
+    #stat-lives { color: var(--rose, #e5484d); letter-spacing: .05em; }
+    .sv-stats span { font-size: 13px; color: var(--muted); }
+    .sv-night { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--r-sm, 10px); background: var(--sun-soft, rgba(255,200,0,.15)); font-weight: 600; }
+    .sv-night.ok { background: var(--mint-soft, rgba(0,200,120,.12)); }
+    .sv-night.warn { background: var(--rose-soft, rgba(229,72,77,.12)); color: var(--rose, #e5484d); }
+    .kg-grid.sv-grid { margin: 8px 0; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+    .kg-grid.sv-grid > label.sv-prod { padding: 8px 10px; gap: 8px; }
+    .sv-grid > label.sv-prod { align-items: flex-start; }
+    .sv-prod-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+    .sv-prod-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .sv-grid > label.used { opacity: .5; cursor: not-allowed; }
+    .sv-grid > label.mine { border-color: var(--violet, #5a43e6); }
     .sv-ahead { margin-top: 10px; }
     .sv-ahead > .bx-list { margin-top: 8px; }
     .sv-basket { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--violet, #5a43e6); border-radius: 14px; background: var(--surface, #fff); }
@@ -211,7 +228,13 @@
 
     <section class="card" id="pick-box">
       <p class="status" id="status" role="status">Reading the chain…</p>
-      <div class="sv-now" id="now-box">
+      <div class="kg-card sv-now sv-hero" id="now-box">
+        <div class="sv-stats">
+          <div><b id="stat-lives">♥♥</b><span id="stat-lives-l">2 lives to start</span></div>
+          <div><b id="stat-alive">–</b><span>still in</span></div>
+          <div><b id="stat-lock">–</b><span id="stat-lock-l">next lock</span></div>
+        </div>
+        <p class="sv-night" id="night-line" hidden></p>
         <p class="sv-now-season" id="now-season"></p>
         <p class="sv-now-you" id="now-you"></p>
         <button class="btn btn-primary sv-now-btn" type="button" id="now-btn" hidden></button>
