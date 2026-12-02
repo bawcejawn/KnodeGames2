@@ -86,7 +86,7 @@ jobs:
             while IFS= read -r -d '' f; do
               # D-166: T<week>.json, the race types' ledger and results, comes back to the recorder too.
               # The VHP ruler: R<week>.json, the ruler's cards and the switch value they were made with, comes back too.
-              if [[ "$f" =~ ^(index|board|[RWT][0-9]{3}|R[0-9]{3}-[1-4])\.json$ ]]; then git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/prev/$f"; fi
+              if [[ "$f" =~ ^(index|board|[RWT][0-9]{3}|R[0-9]{3}-[1-5])\.json$ ]]; then git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/prev/$f"; fi
               if [[ "$f" =~ ^vault/(PENDING-)?W[0-9]{1,4}\.json$ ]]; then mkdir -p "$RUNNER_TEMP/prev/vault"; git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/prev/$f"; fi
             done < "$RUNNER_TEMP/prev-files"
           fi
@@ -1990,7 +1990,7 @@ jobs:
               rm -f "$tf"
             fi
           done
-          bad=$(find "$IN" -mindepth 1 \( -type l -o \( -type d ! -path "$IN/vault" \) -o \( -type f ! -regex "$IN/\(index\|board\|[RWT][0-9][0-9][0-9]\|R[0-9][0-9][0-9]-[1-4]\)\.json" ! -regex "$IN/vault/\(PENDING-\)?W[0-9][0-9]?[0-9]?[0-9]?\.json" \) \) -print)
+          bad=$(find "$IN" -mindepth 1 \( -type l -o \( -type d ! -path "$IN/vault" \) -o \( -type f ! -regex "$IN/\(index\|board\|[RWT][0-9][0-9][0-9]\|R[0-9][0-9][0-9]-[1-5]\)\.json" ! -regex "$IN/vault/\(PENDING-\)?W[0-9][0-9]?[0-9]?[0-9]?\.json" \) \) -print)
           if [ -n "$bad" ]; then echo "::error::Refusing to publish unexpected files: $bad"; exit 1; fi
           big=$(find "$IN" -type f -size +2048k -print)
           if [ -n "$big" ]; then echo "::error::Refusing to publish files over 2 MB: $big"; exit 1; fi
@@ -2008,7 +2008,7 @@ jobs:
           if git -C work fetch -q --depth 1 "$remote" race-data 2>/dev/null; then
             parent=$(git -C work rev-parse FETCH_HEAD)
             git -C work ls-tree --name-only FETCH_HEAD | while IFS= read -r f; do
-              if [[ "$f" =~ ^([RWT][0-9]{3}|R[0-9]{3}-[1-4]|index)\.json$ ]]; then git -C work show "FETCH_HEAD:$f" > "$RUNNER_TEMP/published/$f"; fi
+              if [[ "$f" =~ ^([RWT][0-9]{3}|R[0-9]{3}-[1-5]|index)\.json$ ]]; then git -C work show "FETCH_HEAD:$f" > "$RUNNER_TEMP/published/$f"; fi
             done
             # I-034: the published vault files, to check the hold (a final file needs its pending file, published earlier).
             git -C work ls-tree --name-only FETCH_HEAD vault/ | while IFS= read -r f; do
@@ -2101,6 +2101,11 @@ jobs:
           # while it is null; tests only set RACE_TYPES_FROM). Before it a T file is refused; from it a final vault week
           # needs its T file with every typed race final.
           TYPES_OFF = 1000000
+          # D-1065 (Race's half-week split): from this week on, the 1-hour races that start Thursday 00:00 UTC or later are in
+          # R<week>-5.json, the rest stay in R<week>-1.json. None = off (one file, as today). Equal to R1_SPLIT_FROM_WEEK in
+          # web/race-math.js (a test keeps the two in step); it can't be set until this file accepts R###-5.json.
+          R1_SPLIT_FROM_WEEK = None
+          R1_SPLIT_FROM = int(os.environ["RACE_R1_SPLIT_FROM"]) if os.environ.get("RACE_R1_SPLIT_FROM") else R1_SPLIT_FROM_WEEK   # the tests set RACE_R1_SPLIT_FROM; the workflow never does
           NOCARD_FROM_WEEK = 5   # = NOCARD_FROM_WEEK in bot/race.ts (Fix 1, owner 14 Nov: from Week 2; a test checks they match)
           NOCARD_FROM = int(os.environ.get("RACE_NOCARD_FROM") or NOCARD_FROM_WEEK)   # the tests set RACE_NOCARD_FROM; the workflow never does
           TYPES_FROM_WEEK = 5   # = M.TYPES_FROM_WEEK (owner, 13 Nov: vault week 5, Mon 23 Nov 2026; a test checks they match)
@@ -2211,6 +2216,9 @@ jobs:
                   for ty in (1, 2, 3, 4):
                       rf = week_json(w, "R%03d-" + str(ty) + ".json")
                       if type(rf) is not dict or rf.get("week") != w or rf.get("mode") != "on" or type(rf.get("races")) is not list: rf = {"races": []}
+                      if ty == 1:   # D-1065: the 1-hour races' Thu-Sun half is in R<week>-5.json
+                          r5 = week_json(w, "R%03d-5.json")
+                          if type(r5) is dict and r5.get("week") == w and r5.get("mode") == "on" and type(r5.get("races")) is list: rf = {"races": list(rf["races"]) + list(r5["races"])}
                       rule = {e.get("id"): e for e in rf["races"] if type(e) is dict}
                       for r in rs:
                           if type(r) is not dict or r.get("type") != ty: continue
@@ -2498,8 +2506,16 @@ jobs:
               assert js_safe(j), f + ": a value the recorder (JavaScript) can't read back exactly"
               assert type(j) is dict and set(j) == {"v", "week", "rulerFrom", "mode", "shadow", "races"} and one(j["v"]) and type(j["week"]) is int and 0 <= j["week"] < 10000, f
               w = j["week"]
-              ty = 0 if f == "R%03d.json" % w else next((t for t in (1, 2, 3, 4) if f == "R%03d-%d.json" % (w, t)), None)
-              assert ty is not None, f + ": its name isn't its week's"
+              part = 0 if f == "R%03d.json" % w else next((t for t in (1, 2, 3, 4, 5) if f == "R%03d-%d.json" % (w, t)), None)
+              assert part is not None, f + ": its name isn't its week's"
+              # D-1065: part 5 is the 1-hour races' Thu-Sun half (type 1); part 1 holds the rest (all of a week before the split).
+              ty = 1 if part == 5 else part
+              def split_on(wk): return R1_SPLIT_FROM is not None and wk >= R1_SPLIT_FROM
+              assert part != 5 or split_on(w), f + ": R###-5.json exists only in a week the half-week split is on (R1_SPLIT_FROM_WEEK)"
+              def late_half(i):
+                  import datetime as _d5
+                  m_ = re.search(r"([0-9]{4}-[0-9]{2}-[0-9]{2})T", i if type(i) is str else "")
+                  return bool(m_) and _d5.date.fromisoformat(m_.group(1)).weekday() >= 3
               assert (j["rulerFrom"] is None and RULER_FROM is None) or (type(j["rulerFrom"]) is int and j["rulerFrom"] == RULER_FROM), f + ": it wasn't made with the switch as set (RACE_RULER_FROM_WEEK)"
               assert j["mode"] == ruler_mode(w) and j["shadow"] is (j["mode"] == "shadow"), f + ": its mode isn't the switch's"
               rs = j["races"]
@@ -2514,13 +2530,17 @@ jobs:
                   wf = week_json(w)
                   byid = {r.get("id"): r for r in (wf.get("races", []) if type(wf) is dict and wf.get("week") == w else []) if type(r) is dict}
               old = {}
-              if pub and os.path.isfile(os.path.join(pub, f)):
-                  try: old = {e.get("id"): e for e in json.load(open(os.path.join(pub, f), encoding="utf-8")).get("races", []) if type(e) is dict}
-                  except Exception: old = {}
+              # D-1065: a 1-hour race may have been published in either half's file (part 1 before the split), so both count
+              for g in ([("R%03d-1.json" % w), ("R%03d-5.json" % w)] if ty == 1 else [f]):
+                  if pub and os.path.isfile(os.path.join(pub, g)):
+                      try: old.update({e.get("id"): e for e in json.load(open(os.path.join(pub, g), encoding="utf-8")).get("races", []) if type(e) is dict})
+                      except Exception: pass
               seen = set()
               for e in rs:
                   assert type(e) is dict and set(e) == {"id", "round", "window", "card", "note", "placings"} and type(e["id"]) is str and e["id"] not in seen, f + ": an entry"
                   seen.add(e["id"])
+                  if part == 5: assert late_half(e["id"]), f + " " + e["id"] + ": part 5 holds only Thursday-Sunday 1-hour races"
+                  if part == 1 and split_on(w): assert not late_half(e["id"]), f + " " + e["id"] + ": in a split week part 1 holds only Monday-Wednesday 1-hour races"
                   r = byid.get(e["id"]); res = r.get("result") if r else None
                   # the window comes from the race's own blocks (the 6-hour race's recorded heights; a typed race's hour
                   # ledger), never from the entry
@@ -2583,7 +2603,7 @@ jobs:
                           held_out()
                           os.remove(os.path.join(d, f, g))
                   continue
-              if re.fullmatch(r"R[0-9]{3}(-[1-4])?\.json", f):
+              if re.fullmatch(r"R[0-9]{3}(-[1-5])?\.json", f):
                   # The VHP ruler's week file: one that fails any check is held on its own (removed from this push, with an
                   # alert); the vault recount then reads the published one, so a board that used it won't match: held.
                   try:

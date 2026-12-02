@@ -84,8 +84,10 @@ import * as SP from "./js/lib/send-picks.js";
   const $ = (id) => document.getElementById(id);
   const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } for (const c of kids) if (c != null) e.append(c); return e; };
   const isAddr = (a) => typeof a === "string" && /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a);
-  // Producer and player nicknames (D-078): names.js (KNames.of), else the built-in names and the short address.
-  const nameOf = (a) => (!isAddr(a) ? "–" : window.KNames && typeof window.KNames.of === "function" ? window.KNames.of(a) : NAMES[a] || a.slice(0, 5) + "…" + a.slice(-4));
+  // Producer and player nicknames (D-078; owner F3, 2 Dec): the nickname alone when there is one, else the short address.
+  // Never "nickname · address" (names.js KNames.name / KNames.short; the built-in names if names.js isn't loaded).
+  const shortAddr = (a) => (window.KNames && typeof window.KNames.short === "function" ? window.KNames.short(a) : a.slice(0, 6) + "…" + a.slice(-4));
+  const nameOf = (a) => (!isAddr(a) ? "–" : (window.KNames && typeof window.KNames.name === "function" && window.KNames.name(a)) || NAMES[a] || shortAddr(a));
   const fmt = (n, d = 0) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const dayTime = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
@@ -269,7 +271,7 @@ import * as SP from "./js/lib/send-picks.js";
       $("ev-clockbox").className = "ln-clock";
       setClock(timer(nx.start - now));
       $("ev-clock-label").textContent = `until the ${clock(nx.start)} drop`;
-      $("ev-sub").textContent = df && df.void ? `No race this time: ${df.void}.` : RULER ? "The field is set from the VHP ruler's field card (the biggest 23 producers with entry), before picks open." : "The field is set from a Producer Race card and each node's form, a few minutes after picks open.";
+      $("ev-sub").textContent = df && df.void ? `No race this time: ${df.void}.` : RULER ? "The field is the biggest 23 producers with entry, set before picks open." : "The field is set from a Producer Race card and each node's form, a few minutes after picks open.";
       track.replaceChildren(el("p", { class: "note", style: "margin:6px 2px", text: `No race in the arena right now. The next one starts at ${clock(nx.start)}: pick your node below.` }));
       $("fallen").replaceChildren();
       legendYou(ev, null);
@@ -464,7 +466,7 @@ import * as SP from "./js/lib/send-picks.js";
   function renderField(df) {
     if (RULER) {
       const rel = reliability(df);
-      $("field-sub").textContent = !df || !df.field ? "The field is published before picks open." : `${df.field.nodes.length} nodes, from the VHP ruler's field card (VHP as of ${clock(df.field.at)} the day before the race). Every node has the same chance: each hour's cut is by luck against the whole network, not by size.`;
+      $("field-sub").textContent = !df || !df.field ? "The field is published before picks open." : `${df.field.nodes.length} nodes, from the field list (VHP as of ${clock(df.field.at)} the day before the race). Every node has the same chance: each hour's cut is by luck against the whole network, not by size.`;
       // Owner, 1 Dec (D-1081): one line per node; Expected and Luck stay hidden until the race has a recorded hour.
       $("field-box").classList.toggle("ln-no-hour", !(df && df.hours && df.hours.length));
       $("field-box").classList.toggle("ln-no-rel", !(df && df.field && df.field.nodes.some((nd) => Number.isFinite(rel.get(nd.a)))));
