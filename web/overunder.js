@@ -27,6 +27,8 @@ function start() {
 
   // ── small helpers ──
   const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v); } for (const c of kids) if (c != null) e.append(c); return e; };
+  // D-1081: a game card shows ONE name style: the @name or node name alone, else the short address (full label = tooltip)
+  const cardName = (a) => (!F.isAddr(a) ? "–" : window.KNames && typeof window.KNames.name === "function" && window.KNames.name(a) ? window.KNames.name(a) : NAMES[a] || a.slice(0, 6) + "…" + a.slice(-4));
   const nameOf = (a) => (!F.isAddr(a) ? "–" : window.KNames && typeof window.KNames.of === "function" ? window.KNames.of(a) : NAMES[a] || a.slice(0, 5) + "…" + a.slice(-4));
   /** The lock countdown: minutes, then minutes:seconds in the last 10 minutes (it ticks every second then). */
   const lockText = (lk) => lk < 60000 ? "Locked" : lk < 600000 ? `Locks in ${Math.floor(lk / 60000)}:${String(Math.floor((lk % 60000) / 1000)).padStart(2, "0")}` : `Locks in ${dur(lk)}`;
@@ -115,11 +117,13 @@ function start() {
   }
   /** Starts whose pick was just sent: their cards flash once (owner default; none with reduced motion, see the CSS). */
   const flashed = new Set();
+  let moreOpen = false;
   function render() {
     // Owner (M-703): a cancelled start (no schedule file) is not shown at all; the count is on the admin page.
     const now = Date.now(), starts = [...games.keys()].filter((s) => games.get(s)).sort((a, b) => a - b), box = $("ou-games");
     if (!starts.length) { box.replaceChildren(el("p", { class: "ou-none", text: "No game is open right now. A new game starts every 30 minutes; picks open 2 hours before the start." })); }
-    else box.replaceChildren(...starts.map((s) => {
+    else {
+    const cards = starts.map((s) => {
       const e = games.get(s), mine = saved.get(s), want = draft.get(s), lk = F.locksAt(s) - now;
       const head = el("div", { class: "ou-g-head" },
         el("span", { class: "ou-g-when", text: `Starts ${hm(s)}` }),
@@ -129,17 +133,32 @@ function start() {
         "aria-label": `${txt.toLowerCase()} than ${lineText(e.line)} blocks for ${nameOf(e.producer)}`, disabled: !open(s, now) || !!mine ? "" : null, onclick: () => choose(s, c) },
         txt === "More" ? "▲ More" : "▼ Fewer", el("span", { text: sub }));
       return el("article", { class: "ou-g" + (want ? " on" : "") + (flashed.has(s) ? " sent" : "") }, head,
-        el("p", { class: "ou-g-who" }, el("b", { text: nameOf(e.producer) }), el("span", { class: "ou-form", text: ` · ${label}` })),
+        el("p", { class: "ou-g-who", title: nameOf(e.producer) }, el("b", { text: cardName(e.producer) }), el("span", { class: "ou-form", text: ` · ${label}` })),
         el("p", { class: "ou-g-line" }, el("span", { text: "The number" }), el("span", { class: "ou-num" }, `${lineText(e.line)} `, el("small", { text: "blocks" })), el("span", { text: " in its next 14,400 blocks (about 12 hours)" })),
         el("div", { class: "ou-btns" }, btn(F.OVER, "More", "than the number", "ou-o"), btn(F.UNDER, "Fewer", "than the number", "ou-u")),
         el("p", { class: "ou-small", text: mine ? `Your pick: ${mine === "1" ? "More" : "Fewer"}. No changes.` : unread.has(s) ? "Couldn't read your pick for this game. Nothing is sent for it until it reads." : "" }));
-    }));
+    });
+    // D-1081 (pattern rule 4): the next game first; the other open games in one closed "More" row that stays open once
+    // the player opens it (a re-render keeps it), or opens by itself when one of them already has a pick in the draft.
+    // The card in front is the first game still open for picks (a game that just locked is not the next step).
+    const lead = Math.max(0, starts.findIndex((s) => open(s, now)));
+    const rest = cards.filter((_, i) => i !== lead), restStarts = starts.filter((_, i) => i !== lead);
+    if (!rest.length) box.replaceChildren(cards[lead]);
+    else {
+      const more = el("details", { class: "kg-more ou-more" }, el("summary", { text: `${rest.length} more open game${rest.length === 1 ? "" : "s"}` }), ...rest);
+      if (moreOpen || restStarts.some((s) => draft.has(s))) more.open = true;
+      more.addEventListener("toggle", () => { moreOpen = more.open; });
+      box.replaceChildren(cards[lead], more);
+    }
+    }
     const n = [...draft.keys()].filter((s) => open(s, now) && games.get(s) && !unread.has(s)).length;
-    $("ou-send").disabled = sending || !picks || n === 0;
+    // D-1081 (pattern rule 2): never grey when it can be pressed: with no wallet it connects; with a wallet it waits for a pick
+    // and the line under it says why.
+    $("ou-send").disabled = sending || (me() ? (!picks || n === 0) : false);
     $("ou-actions").classList.toggle("ready", n > 0);
     strip(now);
-    $("ou-send").textContent = !me() ? "Connect to send" : n > 1 ? `Send my ${n} picks` : "Send my pick";
-    $("ou-check").textContent = !me() ? "Connect a wallet to send picks." : n ? "A first pick is free: Knode's Mana sponsor pays. Picks can't be changed once sent." : "Tap More or Fewer on any open game.";
+    $("ou-send").textContent = !me() ? "Connect a wallet" : n > 1 ? `Send my ${n} picks` : "Send my pick";
+    $("ou-check").textContent = !me() ? "Connect a wallet to send your picks. A first pick is free." : n ? "A first pick is free: Knode's Mana sponsor pays. Picks can't be changed once sent." : "Tap More or Fewer on any open game.";
     renderLeague();
   }
 
