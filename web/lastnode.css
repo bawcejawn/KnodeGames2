@@ -195,16 +195,16 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
    At 390 px it went from 8.2 screens (live, 30 Nov) to about 2.5. */
 #me-box { margin: 0 0 16px; }
 #field-box, #board-box, #lastnode-stake { margin-top: 16px; }
-.ln-fold > summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 12px; }
-.ln-fold > summary > .note { grid-column: 1 / -1; grid-row: 2; margin: 0; }
-.ln-fold > summary::-webkit-details-marker { display: none; }
-.ln-fold > summary h2 { margin: 0; }
-.ln-fold > summary::after { content: "Show"; grid-column: 2; grid-row: 1; font-size: 14px; font-weight: 700; color: var(--ln-accent); }
-.ln-fold[open] > summary::after { content: "Hide"; }
-.ln-fold[open] > summary { margin-bottom: 10px; }
-.ln-fold-note > summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--ln-muted); margin-top: 10px; }
+/* Follow-up (UI Hub's look on #269): the folds are the kit's kg-more rows (52 px, "›", hub-ui.css). hub-ui.css loads after
+   this file, so these Last Node rules name the element too: the Scouting report keeps its two-line header (title, then the note). */
+.ln details.ln-fold > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; }
+.ln details.ln-fold > summary > .note { grid-column: 1 / -1; grid-row: 2; margin: 0; font-weight: 400; }
+.ln details.ln-fold > summary h2 { margin: 0; }
+.ln details.ln-fold > summary::after { grid-column: 2; grid-row: 1; }
+.ln details.ln-fold[open] > summary { margin-bottom: 10px; }
+.ln details.ln-fold-note { margin-top: 10px; }
 .ln-more { align-self: center; margin-top: 2px; padding: 8px 16px; border-radius: 99px; border: 1px solid var(--ln-line); background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
-.ln-fold > summary:focus-visible, .ln-fold-note > summary:focus-visible, .ln-more:focus-visible { outline: 2px solid var(--ln-accent); outline-offset: 2px; }
+.kg-more > summary:focus-visible, .ln-more:focus-visible { outline: 2px solid var(--ln-accent); outline-offset: 2px; }
 @media (max-width: 640px) {
   /* DoD-4: one short row per lane on a phone. The VHP line stays for your node, the winner, the node at risk and the one just cut. */
   .ln-lane { grid-template-rows: auto auto; padding: 6px 10px; row-gap: 4px; }
