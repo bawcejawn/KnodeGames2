@@ -1794,6 +1794,43 @@ jobs:
               return errs
 
 
+          PRODUCERS_FILE = "p/producers.json"
+
+
+          def producers_check(tree, text, prev_text):
+              """The recorder's p/producers.json against the data it will be published with (tree: the h/ and d/ files after
+              this run). Every number is rebuilt here; only the week and its first block are taken from the file, and those are
+              checked against the last published file. Returns a list of errors (empty = OK)."""
+              try:
+                  f = json.loads(text)
+              except Exception:
+                  return ["p/producers.json isn't JSON"]
+              if not isinstance(f, dict) or list(f.keys()) != ["v", "asOfBlock", "week", "weekFromBlock", "producers"] or f["v"] != 1:
+                  return ["p/producers.json isn't a version-1 producers file"]
+              week, wfb = f["week"], f["weekFromBlock"]
+              if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in (week, wfb)):
+                  return ["p/producers.json: week and weekFromBlock must be whole numbers"]
+              try:
+                  L, _ = ledger_of_tree(tree)
+              except Exception as e:
+                  return ["p/producers.json: the data doesn't load (%s)" % str(e)[:200]]
+              if f["asOfBlock"] != L.to:
+                  return ["p/producers.json is as of block %s, the data ends at %d" % (f["asOfBlock"], L.to)]
+              if wfb > L.to:
+                  return ["p/producers.json: the week starts after the data ends"]
+              if prev_text:
+                  try:
+                      pv = json.loads(prev_text)
+                      pw, pb = int(pv["week"]), int(pv["weekFromBlock"])
+                  except Exception:
+                      pw = pb = None
+                  if pw is not None and (week < pw or (week == pw and wfb != pb) or (week > pw and wfb <= pb)):
+                      return ["p/producers.json: week %d from block %d doesn't follow the published week %d from block %d" % (week, wfb, pw, pb)]
+              if producers_file(L, week, wfb) != text:
+                  return ["p/producers.json: the numbers aren't the ruler's (rebuilt here from the data)"]
+              return []
+
+
           def publish_main(argv):
               """argv: incoming dir, published dir, keep days. Env RPC_VERIFY (a third node, optional) or RPC_CHECK: every new
               block is read again there by this job. Exit 0 = publish, 1 = refuse."""
@@ -1807,8 +1844,28 @@ jobs:
                   with open(rf, encoding="utf-8") as fh:
                       removals = [x for x in fh.read().split("\n") if x]
               errs, warns = publish_check(incoming, published, removals, keep)
+              prod = None
+              if PRODUCERS_FILE in other and not os.path.islink(os.path.join(inc_dir, "p", "producers.json")):
+                  other = [p for p in other if p != PRODUCERS_FILE]
+                  with open(os.path.join(inc_dir, "p", "producers.json"), "rb") as fh:
+                      prod = fh.read().decode("utf-8", "replace")
               for p in other:
                   errs.append("unexpected file %s" % p)
+              if prod is not None and not errs:
+                  tree = {p: t for p, t in published.items() if p not in removals}
+                  tree.update({p: t for p, t in incoming.items() if p not in removals})
+                  prev = None
+                  pf = os.path.join(pub_dir, "p", "producers.json")
+                  if os.path.isfile(pf) and not os.path.islink(pf):
+                      with open(pf, "rb") as fh:
+                          prev = fh.read().decode("utf-8", "replace")
+                  perrs = producers_check(tree, prod, prev)
+                  if perrs:
+                      # the hours were checked on their own: they still go; only the producers file is held back (removed here,
+                      # so the push step never copies it), with a red line for a look
+                      os.remove(os.path.join(inc_dir, "p", "producers.json"))
+                      for e in perrs:
+                          print("::error::" + e + " (the producers file is not published this run; the hours are)")
               new_hours = [t for p, t in sorted(incoming.items()) if p.startswith("h/") and p not in published]
               if not errs and new_hours:
                   # #D-10 M-1: the record job runs repository code and npm packages; this job runs neither, and reads every new
@@ -1835,6 +1892,11 @@ jobs:
               """A Ledger over the published vhp-data (h/ and d/ files), every hour checked in order. For a game's publish job:
               recompute its cards from the ruler's data (§7). Returns (Ledger, checks)."""
               tree, _ = _read_tree(data_dir)
+              return ledger_of_tree(tree)
+
+
+          def ledger_of_tree(tree):
+              """load_ledger over {path: text} (h/ and d/ files) instead of a folder."""
               texts = {}
               for p, t in tree.items():
                   m = _DAY_FILE.fullmatch(p)

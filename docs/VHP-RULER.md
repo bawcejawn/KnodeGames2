@@ -22,6 +22,21 @@ what and how to run it. Built by the VHP Ruler chat (R-RULER-1) on branch `vhp-r
 4. In the game's publish job: `python3 vhp_ruler.py`'s `recompute_main([vhp-data dir, card file, settings file])` (embedded, like the ruler's own publish job) refuses any card the data doesn't give byte for byte. The settings file is the game's own `{game, round, window, c, minK, poolRule, ownRule, paying, pooled}`, every key, from the game's code, never from the card.
 5. A paying card isn't made, or scored, while a chained catch-up hour that no live hour has checked yet is in its windows ("not yet"): try again after the next live hour.
 
+## The public producers file (`p/producers.json`; M-719, D-1094)
+One file on `vhp-data`, replaced whenever new hours are recorded: every producer that signed a block in the last 28,800
+blocks, as of the data's last block (`asOfBlock`). Per producer: `vhp` (effective VHP, 1e-8 units), `share` (of all
+VHP, millionths), `form` (14-day signed ÷ expected, millionths, uncapped: a card caps it at 104%), `blocks24h` /
+`expected24h` / `luck24h` and the same for the vault week (`week`, from block `weekFromBlock`), `lastBlock`, `active`
+(signed in the last 7,200 blocks) and `listed` (active with 10+ blocks in the last 28,800). Our own nodes are in it like
+any other producer (D-1096). Sorted by VHP, then address; no names; big numbers as whole-number text.
+- **Built** by `producersFile` (vhp-ruler.js) in the recorder; the week and its first block come from block times read
+  on both nodes, which must agree (reused while the week is the same).
+- **Checked** by the publish job: its Python twin `producers_file` rebuilds the file from the data it is about to
+  publish and must get the same bytes; the week may not go back, nor its first block move within a week. A file that
+  fails is held back with a red line, and the hours still go (the last good file stays). Nothing else is allowed under
+  `p/`.
+- **Lag:** as the hours (about 20 to 35 minutes behind the chain). A card made from it records `asOfBlock`.
+
 ## Turning it on (owner, after Repo Lens review 2)
 1. Merge the PR (the owner merges).
 2. Optional: a repository variable `RPC_VERIFY` naming a third Koinos node. The publish job (which runs no repo code)
