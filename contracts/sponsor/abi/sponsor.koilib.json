@@ -158,6 +158,13 @@
                 "options": {
                   "jstype": "JS_STRING"
                 }
+              },
+              "wallet_mana": {
+                "type": "uint64",
+                "id": 17,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
               }
             }
           },
@@ -210,6 +217,24 @@
               "game_arg": {
                 "type": "uint32",
                 "id": 5
+              }
+            }
+          },
+          "bucket": {
+            "fields": {
+              "level": {
+                "type": "uint64",
+                "id": 1,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
+              },
+              "at_ms": {
+                "type": "uint64",
+                "id": 2,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
               }
             }
           },
@@ -282,6 +307,13 @@
               "free": {
                 "type": "bool",
                 "id": 6
+              },
+              "left_wallet": {
+                "type": "uint64",
+                "id": 7,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
               }
             }
           },

@@ -16,6 +16,8 @@ const CONFIG_SPACE = 0;
 const ACCOUNT_USAGE_SPACE = 1;
 const TOTAL_USAGE_SPACE = 2;
 const FREE_USAGE_SPACE = 3;
+/** v4: each wallet's refilling allowance (config.wallet_mana). */
+const ACCOUNT_BUCKET_SPACE = 4;
 
 const ADDRESS_LENGTH = 25;
 const SIGNATURE_LENGTH = 65;
@@ -73,6 +75,21 @@ export const NOT_A_PLAYER = "SPONSOR: only players with a stake in a Knode game 
 export const FREE_USED_UP = "SPONSOR: today's free-player Mana is used up (more is released on the hour)";
 /** v4: the payee already has enough Mana of its own (config.self_pay_mana), so it pays for itself. */
 export const OWN_MANA = "SPONSOR: this wallet has its own Mana, so it pays for itself";
+/** v4: the wallet's refilling allowance can't cover this send yet. */
+export const WALLET_USED_UP = "SPONSOR: this wallet's sponsored Mana is used up for now (it refills through the day)";
+/** v4: the most config.wallet_mana may be (1,000 Mana), so the refill sum below can't overflow. */
+export const MAX_WALLET_MANA: u64 = 100000000000;
+
+/** v4: what a wallet's allowance holds at `now`: it refills evenly, c over 24 hours, up to c. A never-used wallet is full. */
+export function bucketLeft(c: u64, b: sponsor.bucket, now: u64): u64 {
+  if (b.at_ms == 0) return c;
+  const level = b.level > c ? c : b.level;          // the owner may have lowered c since
+  if (now <= b.at_ms) return level;
+  const elapsed = now - b.at_ms;
+  if (elapsed >= MS_PER_DAY) return c;
+  const added = elapsed * c / MS_PER_DAY;           // < 86,400,000 x 1e11: fits in u64
+  return level + added >= c ? c : level + added;
+}
 
 /** v4 test build only: a stand-in for each account's Mana (the mock VM can't answer get_account_rc). */
 const TEST_MANA_SPACE = 98;
@@ -125,6 +142,15 @@ export class Sponsor {
     sponsor.usage.decode,
     sponsor.usage.encode,
     () => new sponsor.usage()
+  );
+
+  /** v4: each wallet's refilling allowance (config.wallet_mana). */
+  accountBucket: Storage.Map<Uint8Array, sponsor.bucket> = new Storage.Map(
+    this.contractId,
+    ACCOUNT_BUCKET_SPACE,
+    sponsor.bucket.decode,
+    sponsor.bucket.encode,
+    () => new sponsor.bucket()
   );
 
   /** Everyone's Mana today for answers by free (non-player) wallets: day and used_day only. */
@@ -203,6 +229,12 @@ export class Sponsor {
       allDay <= cfg.max_mana_per_day && rcLimit <= cfg.max_mana_per_day - allDay,
       "SPONSOR: today's sponsored mana is used up"
     );
+    // v4: the wallet's refilling allowance (C over 24 hours).
+    let walletLeft: u64 = 0;
+    if (cfg.wallet_mana > 0) {
+      walletLeft = bucketLeft(cfg.wallet_mana, this.accountBucket.get(payee)!, now);
+      System.require(rcLimit <= walletLeft, WALLET_USED_UP);
+    }
 
     // Last, the player rule (the only check that reads other contracts). Anything but answers: real players only,
     // and a failed read fails closed. Answers: anyone, but a wallet that isn't a real player (or can't be read)
@@ -223,6 +255,7 @@ export class Sponsor {
 
     this.accountUsage.put(payee, new sponsor.usage(day, mineDay + rcLimit, week, mineWeek + rcLimit));
     this.totalUsage.put(new sponsor.usage(day, allDay + rcLimit, 0, 0));
+    if (cfg.wallet_mana > 0) this.accountBucket.put(payee, new sponsor.bucket(walletLeft - rcLimit, now));
     return new authority.authorize_result(true);
   }
 
@@ -264,10 +297,13 @@ export class Sponsor {
     const leftAll = cfg.max_mana_per_day > t.used_day ? cfg.max_mana_per_day - t.used_day : 0;
     out.left_today = leftDay < leftAll ? leftDay : leftAll;
     out.left_this_week = leftWeek;
+    const walletLeft: u64 = cfg.wallet_mana > 0 ? bucketLeft(cfg.wallet_mana, this.accountBucket.get(args.account!)!, System.getHeadInfo().head_block_time) : 0;
+    out.left_wallet = walletLeft;
     const rc = args.rc_limit;
     if (!cfg.enabled) out.reason = "switched off";
     else if (cfg.self_pay_mana > 0 && ownMana(args.account!) >= cfg.self_pay_mana) out.reason = "this wallet has its own Mana, so it pays for itself";
     else if (rc == 0 || rc > cfg.max_mana_per_tx) out.reason = "mana limit above the per-transaction cap";
+    else if (cfg.wallet_mana > 0 && rc > walletLeft) out.reason = "this wallet's sponsored Mana is used up for now (it refills through the day)";
     else if (rc > leftDay) out.reason = "this player's daily sponsored mana is used up";
     else if (rc > leftWeek) out.reason = "this player's weekly sponsored mana is used up";
     else if (rc > leftAll) out.reason = "today's sponsored mana is used up";
@@ -367,6 +403,11 @@ export class Sponsor {
     System.require(
       cfg.self_pay_mana == 0 || (cfg.self_pay_mana >= cfg.max_mana_per_tx && cfg.self_pay_mana <= CAP_LIMIT),
       "SPONSOR: self-pay Mana must be 0 or between the per-transaction cap and 5,000 Mana"
+    );
+    // v4: 0 (off), or at least one transaction's Mana and at most 1,000 Mana a day per wallet.
+    System.require(
+      cfg.wallet_mana == 0 || (cfg.wallet_mana >= cfg.max_mana_per_tx && cfg.wallet_mana <= MAX_WALLET_MANA),
+      "SPONSOR: wallet Mana must be 0 or between the per-transaction cap and 1,000 Mana"
     );
     System.require(cfg.max_mana_per_account_week <= 7 * CAP_LIMIT, "SPONSOR: weekly cap above 35,000 mana");
     System.require(!cfg.enabled || cfg.max_mana_per_tx > 0, "SPONSOR: switched on with a zero cap");
