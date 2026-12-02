@@ -20,7 +20,7 @@ const NOW = Date.UTC(2026, 11, 2, 13, 0);
 function load({ account = "1Player", count = 4, answered = {}, failOn = null } = {}) {
   const w = new JSDOM('<!doctype html><html><body><div id="open-questions"></div></body></html>', { runScripts: "outside-only", url: "https://knodegames.com/" }).window;
   w.eval(flowJs);
-  const questions = Array.from({ length: count }, (_, i) => ({ chainId: 100 + i, lockTime: NOW + 3600000, hashOk: true, text: "Q" + i }));
+  const questions = Array.from({ length: count }, (_, i) => ({ chainId: 100 + i, lockTime: NOW + 3600000, hashOk: true, text: "Q" + i, options: [{ index: 0 }, { index: 1 }] }));
   const S = { account, demo: false, questions, sending: {} };
   const mine = { ...answered };
   const sent = [];
@@ -142,4 +142,35 @@ test("renderPlay tries card mode first; the old list is the fallback; buttons st
   assert.match(app, /if \(!renderCards\(oq, open, now, nextRound\)\)\n      oq\.replaceChildren\(/);
   assert.match(app, /const CARD_MAX = 4;/);
   assert.match(app, /\{ onclick: \(\) => answer\(q, o\.index\) \}/);
+});
+
+test("an edited saved pick (not one of the card's choices) is never sent", async () => {
+  const { w, draw, $, sent, ctx } = load({ count: 1 });
+  w.localStorage.setItem("kg-basket:questions:1Player", JSON.stringify([{ id: "100", value: 7, label: "x", at: 1 }]));
+  draw();
+  $(".kg-flow-bar button").click();
+  for (let i = 0; i < 4; i++) await tick();
+  assert.deepEqual(sent, [], "option 7 is not on the card");
+  assert.equal(ctx.CARD.busy, false);
+});
+
+test("a saved pick already answered on chain (another tab) leaves the basket without a send; a locked one is dropped with a note", async () => {
+  const a = load({ count: 2, answered: { 100: 1 } });
+  a.w.localStorage.setItem("kg-basket:questions:1Player", JSON.stringify([{ id: "100", value: 0, label: "x", at: 1 }, { id: "101", value: 1, label: "y", at: 1 }]));
+  a.draw();
+  a.$(".kg-flow-bar button").click();
+  for (let i = 0; i < 6; i++) await tick();
+  assert.deepEqual(a.sent, [[101, 1]]);
+  assert.match(a.$(".kg-flow-note").textContent, /2 picks sent/);
+  const b = load({ count: 1 });
+  b.S.questions[0].lockTime = NOW - 1;
+  b.S.questions.push({ chainId: 200, lockTime: NOW + 3600000, hashOk: true, options: [{ index: 0 }, { index: 1 }] });
+  b.w.localStorage.setItem("kg-basket:questions:1Player", JSON.stringify([{ id: "100", value: 0, label: "x", at: 1 }]));
+  b.draw();
+  assert.match(b.$(".kg-flow-note").textContent, /locked while you were away/);
+});
+
+test("no page redraw of the card while a send is running", () => {
+  assert.match(app, /if \(sig !== CARD\.sig && !CARD\.busy\)/);
+  assert.match(app, /\} finally \{ CARD\.busy = false; \}/);
 });

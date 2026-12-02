@@ -1458,7 +1458,7 @@
   // UI Hub's KCardFlow (card-flow.js) shows one open question at a time; each answer goes into a basket on this device
   // and "Send my picks" sends them, one answer per transaction (the sponsor batch has no Vault answer row). After the
   // last one: "All done. Next questions in X". Without card-flow.js, or with no open questions, the page works as before.
-  const CARD = { root: null, flow: null, fold: null, sig: "" };
+  const CARD = { root: null, flow: null, fold: null, sig: "", busy: false };
   const CARD_MAX = 4;   // one round
   const qById = (id) => S.questions.find((q) => String(q.chainId) === String(id));
   /** Can this question be answered from this page now (the same test as the answer buttons). */
@@ -1475,12 +1475,17 @@
   /** Send the basket in turn, one answer per transaction; report which went in. */
   async function sendPicks(picks) {
     const sent = [], failed = [];
-    for (const p of picks) {
-      const q = qById(p.id);
-      const ok = q && Number.isInteger(p.value) ? await answer(q, p.value) : false;
-      (ok ? sent : failed).push(p.id);
-      if (!ok && !S.account) break;   // no wallet (closed the connect box): stop asking
-    }
+    CARD.busy = true;
+    try {
+      for (const p of picks) {
+        const q = qById(p.id);
+        if (q && myAnswer(q) !== null) { sent.push(p.id); continue; }   // already in on chain (another tab or device): nothing to send
+        // A saved pick comes from this browser's storage, which can be edited: send it only if it is a choice the card offers.
+        const ok = q && (q.options || []).some((o) => o.index === p.value) ? await answer(q, p.value) : false;
+        (ok ? sent : failed).push(p.id);
+        if (!ok && !S.account) break;   // no wallet (closed the connect box): stop asking
+      }
+    } finally { CARD.busy = false; }
     return { sent, failed };
   }
   /** Card mode in #open-questions. Returns false when the page should show its usual list instead. */
@@ -1502,7 +1507,8 @@
         // A card is just { id } (the chain id): the basket saved on this device never holds the question itself.
         next: (basket) => { const q = nextCard(S.questions.filter((x) => nowMs() < x.lockTime).sort((a, b) => a.chainId - b.chainId), basket, nowMs()); return q ? { id: String(q.chainId) } : null; },
         render: (c, pick) => questionCard(qById(c.id), "open", { pick }),
-        stillOpen: (p) => { const q = qById(p.id); return !!q && nowMs() < q.lockTime && myAnswer(q) === null; },
+        // Locked = past its close time. Before any question has loaded a saved pick is kept; after, an unknown id is dropped.
+        stillOpen: (p) => { const q = qById(p.id); return q ? nowMs() < q.lockTime : S.questions.length === 0; },
         send: sendPicks,
         doneText: () => nextQuestionsText(roundsAt(nowMs()).next, nowMs()),
         progress: () => {
@@ -1518,7 +1524,7 @@
     // Redraw only when what the player sees changes (a new card, a send, a wallet switch, the minute on All done),
     // so the card doesn't slide out and back in on every page tick.
     const sig = cardSig(open, inBasket, now, nextRound);
-    if (sig !== CARD.sig) { CARD.sig = sig; CARD.flow.refresh(); }
+    if (sig !== CARD.sig && !CARD.busy) { CARD.sig = sig; CARD.flow.refresh(); }   // never mid-send: the flow redraws itself after
     return true;
   }
   function cardSig(open, inBasket, now, nextRound) {
