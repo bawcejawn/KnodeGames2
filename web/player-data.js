@@ -3,15 +3,16 @@
    - "How many players?"          KPlayers.counts() → players per game and in total, staked and free.
    Read-only: no wallet, no transaction, no storage. Boards are the recorders' own board.json files (the same ones the
    Leaderboards page shows), listed in games.json; each file and row is checked again here, and nothing is ever built
-   from HTML. Daily Questions has no board file (its table comes from the chain), so it is not in these numbers yet. */
+   from HTML. Daily Questions has no board file (its table comes from the chain), so it comes from stats-data/stats.json (players.byGame) instead. */
 (() => {
   "use strict";
   const RAW = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/";
   const ADDR = /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/;
   const BOARD = /^(race-data|games-data)\/([a-z0-9-]{1,24}\/)?board\.json$/;
   const FRESH_MS = 120000;
-  /** Level steps by total points across the games (a proposal for the Library to confirm: it is only a label). */
+  /** Level steps by total points across the games, and each level's name (D-976). */
   const LEVELS = [0, 10, 50, 150, 400, 1000];
+  const RANKS = ["Rookie", "Scout", "Tracker", "Ranger", "Champion", "Legend"];
 
   async function fetchJson(url) { const r = await fetch(url, { cache: "no-cache" }); if (!r.ok) throw new Error(String(r.status)); return r.json(); }
   const rowsOf = (part) => (part && Array.isArray(part.rows) ? part.rows.filter((r) => r && typeof r === "object" && ADDR.test(r.a || "")) : []);
@@ -46,7 +47,7 @@
   function levelOf(points) {
     let n = 1; for (let i = 1; i < LEVELS.length; i++) if (points >= LEVELS[i]) n = i + 1;
     const next = LEVELS[n] === undefined ? null : LEVELS[n];
-    return { level: n, next, toNext: next === null ? 0 : Math.max(0, next - points) };
+    return { level: n, name: RANKS[n - 1], next, toNext: next === null ? 0 : Math.max(0, next - points) };
   }
 
   /** One wallet's numbers in every game (a game it never played has played: false). */
@@ -86,6 +87,30 @@
   /** Real numbers always; under 10 players the page says "Be one of the first" instead of a small number. */
   const countText = (n) => (n >= 10 ? n.toLocaleString("en-US") : "Be one of the first");
 
+  /** stats-data/stats.json (Architecture, #187): players this week / ever, and top-level `byGame` = { slug: { week, lastWeek } } (Architecture's file has it beside `players`, not inside).
+   *  One file for the counts, Daily Questions included. null when it can't be read; the board counts are used then. */
+  const STATS = RAW + "stats-data/stats.json";
+  const int = (n) => Number.isSafeInteger(n) && n >= 0;
+  async function statsFile() {
+    try {
+      const d = await fetchJson(STATS), p = d && d.players;
+      if (!p || !int(p.week) || !int(p.allTime)) return null;
+      const by = {};
+      if (d.byGame && typeof d.byGame === "object") for (const [k, v] of Object.entries(d.byGame)) if (/^[a-z0-9-]{1,24}$/.test(k) && v && int(v.week) && int(v.lastWeek)) by[k] = { week: v.week, lastWeek: v.lastWeek };
+      return { week: p.week, allTime: p.allTime, by };
+    } catch { return null; }
+  }
+  /** Lays the stats file over the board counts: totals come from it (every wallet once, Daily Questions included), and each
+   *  game's week count too; staked / free stay from the boards (the file has no split). Daily Questions has no board, so it
+   *  is added here with no split. */
+  function withStats(c, st) {
+    if (!st) return c;
+    const games = c.games.map((g) => (st.by[g.id] ? { ...g, week: Math.max(g.week, st.by[g.id].week) } : g));
+    if (st.by.questions && !games.some((g) => g.id === "questions")) {
+      games.unshift({ id: "questions", name: "Daily Questions", icon: "🎯", href: "index.html#play", readable: true, week: st.by.questions.week, staked: null, free: null, all: null });
+    }
+    return { ...c, games, totalAll: Math.max(c.totalAll, st.allTime), totalWeek: Math.max(c.totalWeek, st.week) };
+  }
   /** A real Koinos address: base58, 25 bytes, first byte 0, and the last 4 bytes are the start of the double SHA-256 of the
    *  first 21 (so a mistyped address is caught before anything is looked up). */
   const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -114,6 +139,6 @@
   window.KPlayers = {
     load, isKoinosAddress, findByName, statsOf, countsOf, countText, levelOf, ADDR,
     statsFor: async (address) => statsOf(await load(), address),
-    counts: async () => countsOf(await load()),
+    counts: async () => withStats(countsOf(await load()), await statsFile()),
   };
 })();
