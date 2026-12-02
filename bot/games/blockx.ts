@@ -1271,7 +1271,11 @@ export async function run(o: Opts) {
   fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify({ v: 1, updated: new Date(head.time).toISOString(), weeks: [...known].sort((a, b) => a - b), contract: contract || null, game: VG, prizesFromWeek: PRIZES_FROM,
     // Repo Lens #G-35 G35-2: the ruler switch this run used (null = unset), recorded every run, so the publish job always
     // knows the last published value (a switch change that would rescore a started week is refused against it).
-    rulerFrom: RULER_FROM }) + "\n");
+    rulerFrom: RULER_FROM,
+    // D-1099: with Within 5 / 10 on, the start block and the first counted week (null = shadow), so the page can say
+    // "shadow week: not counted yet" and the publish job refuses a count change that would rescore a started week.
+    // Absent with the switch off (today's file, byte for byte).
+    ...(WITHIN_FROM !== null ? { withinFrom: WITHIN_FROM, withinCount: WITHIN_COUNT } : {}) }) + "\n");
   // Board on KG parts (shape doc BLOCKX-BOARD-PARTS-SHAPE): OFF unless BLOCKX_PARTS=on, so board.json stays v1 (the shipped
   // readers only know v1) until the owner switches it, after Golf's reader and the Vault fallback reader are merged.
   if (E.BLOCKX_PARTS === "on") {

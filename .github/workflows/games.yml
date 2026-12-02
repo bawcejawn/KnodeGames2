@@ -2565,6 +2565,13 @@ jobs:
           if _prev_from is not None or RULER_FROM is not None:
               _why = VR().switch_change("" if _prev_from is None else _prev_from, "" if RULER_FROM is None else RULER_FROM, cw)
               if _why: sys.exit("::error::The Block X ruler switch change is refused, nothing was published this run: " + re.sub(r"[^A-Za-z0-9 ./:,_()'-]", "?", _why)[:300] + ". Set BLOCKX_RULER_FROM_WEEK back, or to a later week (the owner's check: node tools/vhp-ruler-switch.mjs).")
+          # D-1099 (Vault): the week Within 5 / 10 starts counting never changes for a week that has started. This run's value
+          # against the last published index.json's (absent or null = never counted); the earlier of the two must be a future
+          # week. Refused: nothing is published, and the run fails (GitHub emails the owner).
+          _prev_wc = _pidx.get("withinCount") if type(_pidx) is dict else None
+          if _prev_wc is not None and not (type(_prev_wc) is int and 1 <= _prev_wc <= 999999): _prev_wc = None
+          if _prev_wc != WITHIN_COUNT and min(x for x in (_prev_wc, WITHIN_COUNT) if x is not None) <= cw:
+              sys.exit("::error::The Block X within-N count week change is refused, nothing was published this run: it would change how week %d (already started) counts. Set BLOCKX_WITHIN_COUNT_FROM_WEEK back to %s, or to a week after %d." % (min(x for x in (_prev_wc, WITHIN_COUNT) if x is not None), "empty" if _prev_wc is None else _prev_wc, cw))
           def check_x(f, j):
               assert js_safe(j), f + ": a value the recorder (JavaScript) can't read back exactly"
               assert type(j) is dict and set(j) == {"v", "week", "day", "rulerFrom", "mode", "shadow", "targets"} and one(j["v"]) and nat(j["week"]) and type(j["day"]) is int and 0 <= j["day"] <= 6 and f == "X%03d-%d.json" % (j["week"], j["day"]), f + ": not a ruler day file"
@@ -2688,7 +2695,12 @@ jobs:
                   continue
               if f == "index.json":
                   # (Repo Lens #G-35 G35-2: rulerFrom, the ruler switch the recorder used, null = unset; older files have none)
-                  assert set(j) in ({"v", "updated", "weeks", "contract", "game", "prizesFromWeek"}, {"v", "updated", "weeks", "contract", "game", "prizesFromWeek", "rulerFrom"}) and one(j["v"]) and iso.fullmatch(str(j["updated"])), f
+                  # (D-1099: withinFrom + withinCount only with Within 5 / 10 on, both or neither; they must be this run's switches)
+                  _base = {"v", "updated", "weeks", "contract", "game", "prizesFromWeek"}
+                  assert set(j) in (_base, _base | {"rulerFrom"}, _base | {"rulerFrom", "withinFrom", "withinCount"}) and one(j["v"]) and iso.fullmatch(str(j["updated"])), f
+                  if "withinFrom" in j:
+                      assert type(j["withinFrom"]) is int and 1 <= j["withinFrom"] <= 999999999999 and (j["withinCount"] is None or (type(j["withinCount"]) is int and 1 <= j["withinCount"] <= 999999)), f
+                      assert j["withinCount"] == WITHIN_COUNT, f + ": withinCount isn't BLOCKX_WITHIN_COUNT_FROM_WEEK"
                   assert type(j["weeks"]) is list and len(j["weeks"]) <= 10000 and all(type(w) is int and 0 <= w < 10000 for w in j["weeks"]), f
                   assert (type(j["game"]) is int and j["game"] == gid) and (j["prizesFromWeek"] is None or nat(j["prizesFromWeek"])), f
                   assert j["contract"] is None or isaddr(j["contract"]), f
