@@ -517,9 +517,10 @@
       el("button", { class: "btn", type: "button", disabled: sending || undefined, onclick: sendQueue }, `Send ${n === queue.size ? "my" : "the first"} ${n} pick${n === 1 ? "" : "s"}`),
       el("button", { class: "btn ghost", type: "button", disabled: sending || undefined, onclick: () => { queue.clear(); renderQueue(); renderTargets(true); } }, "Clear"));
   }
-  /** F1: picks per send (the sponsor's 7-operation limit) and the Mana a send of n picks asks for, from the live batch
+  /** F1: picks per send (the sponsor takes 1 to 10 operations a send; its limit is 4.5 Mana a send, which 10 picks at
+   *  3.9 Mana stay under: Vault, 2 Dec 11:00 AM) and the Mana a send of n picks asks for, from the live batch
    *  numbers in game-data/deployment.json (fixed + n × per pick + margin; 6 picks ≈ 2.9 Mana). null: not measured. */
-  const SEND_MAX = 7;
+  const SEND_MAX = 10;
   const batchMana = (n) => {
     const b = W && W.sponsor && W.sponsor.batch, k = NET.picks ? `${NET.picks}:8ce33c6c` : "";
     const raw = (v) => (typeof v === "string" && /^[0-9]{1,16}$/.test(v) ? Number(v) / 1e8 : null);
@@ -536,8 +537,8 @@
     const used = usage ? Number(usage.picks_today) || 0 : 0, max = usage ? Number(usage.max_picks_per_day) || G.PICKS_PER_DAY : G.PICKS_PER_DAY;
     const open = (r) => G.lockHeight(r) - head.height > 20;
     const mineSame = (r) => { const m = myPicks.get(r); return !!(m && m.producers && m.producers[0] === queue.get(r)); };
-    // F1 (owner, 2 Dec): the Knode Mana sponsor pays at most 7 operations per send (Vault), so one send carries at most 7
-    // picks; the rest stay in the list for the next send.
+    // F1 (owner, 2 Dec): one send carries at most 10 picks (the sponsor's 1-to-10 operations, 4.5 Mana a send; Vault
+    // 2 Dec 11:00 AM: there is no 7-pick limit); any more stay in the list for the next send.
     let rounds = [...queue.keys()].filter((r) => open(r) && !mineSame(r)).slice(0, SEND_MAX);
     // D-743 / D-278: a change never goes in a batch (the sponsor pays first picks only). This page's list can be a minute old
     // and a pick made on another device would go out as a sponsored "first pick" that is really a change, so each round is
