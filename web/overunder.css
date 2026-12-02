@@ -83,7 +83,8 @@
 .ou-actions .btn { min-height: 48px; padding: 12px 22px; font-size: 1rem; }
 /* phones: the Send bar sticks to the bottom once a pick is chosen (owner default) */
 @media (max-width: 720px) {
-  .ou-actions.ready { position: sticky; bottom: calc(var(--ou-tabbar-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; margin: 8px -14px; padding: 10px 14px; background: var(--surface, #fff); box-shadow: var(--ou-bar-shadow); }
+  .ou-actions.ready { position: fixed; left: 0; right: 0; bottom: calc(var(--ou-tabbar-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; margin: 0; padding: 10px 14px; background: var(--surface, #fff); box-shadow: var(--ou-bar-shadow); }
+  main { padding-bottom: calc(var(--ou-tabbar-h) + 84px); }
   .ou-actions.ready .btn { flex: 1; }
 }
 .ou-small { font-size: 12px; color: var(--muted, #4B4766); margin: 4px 0; }
