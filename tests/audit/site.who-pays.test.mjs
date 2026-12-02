@@ -39,7 +39,7 @@ test("guests are held to the free budget as well; other wallets are not", () => 
 test("plain words for each wallet and state: one short line (RL6 audit #8); times in ET; no gambling words", () => {
   assert.equal(words("", "ok").who, "Free to play. Mana paid by Knode Games.");
   assert.equal(words("guest", "ok").who, "Free to play. Mana paid by Knode Games.");
-  assert.match(words("kondor", "ok").who, /^Free while Knode Games' free Mana lasts, then your own Mana\.$/);
+  assert.match(words("kondor", "ok").who, /^Free while Knode Games' free Mana lasts, then your own Mana \(a wallet with 25\+ Mana of its own pays first\)\.$/, "Vault #312: 25+ Mana pays first");
   assert.match(words("vault", "ok").who, /KOIN Vault chooses who pays/);
   assert.equal(words("guest", "ok").now, "", "nothing more to say when free Mana is there");
   assert.match(words("guest", "used").now, /^Free Mana is used up until \d{1,2}:00 PM ET\. Connect a wallet to keep playing\.$/);
@@ -50,7 +50,7 @@ test("plain words for each wallet and state: one short line (RL6 audit #8); time
   for (const k of ["guest", "kondor", "vault", ""]) for (const s of ["ok", "low", "used", "off", "unknown"]) {
     const w = words(k, s);
     assert.doesNotMatch(JSON.stringify(w), /\b(earn|bet|odds|gambl\w*|guaranteed|APY)\b/i);
-    assert.ok((w.who + " " + w.now).length <= 130, `${k}/${s} stays short`);
+    assert.ok((w.who + " " + w.now).length <= 180, `${k}/${s} stays short`);
   }
 });
 

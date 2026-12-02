@@ -13,7 +13,7 @@
     // RL6 audit #8 (owner 2:45 PM, 2 Dec): one short line under the title, not a box that pushes the game down.
     // The full "who pays" detail is shown next to Send on every page (INBOX rule 16).
     const who = kind === "vault" ? "KOIN Vault chooses who pays the Mana."
-      : kind === "kondor" ? "Free while Knode Games' free Mana lasts, then your own Mana."
+      : kind === "kondor" ? "Free while Knode Games' free Mana lasts, then your own Mana (a wallet with 25+ Mana of its own pays first)."
       : "Free to play. Mana paid by Knode Games.";
     const now = state === "low" ? "Free Mana is running low today."
       : state === "used" ? "Free Mana is used up until " + resetTime() + "." + (kind === "kondor" || kind === "vault" ? " Your own Mana still works." : " Connect a wallet to keep playing.")
