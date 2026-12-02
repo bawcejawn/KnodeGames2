@@ -31,6 +31,7 @@
   let weeks = { this: null, last: null };
   let showing = "this";
   let club = null;
+  let readFailed = false;   // the last read of the week files failed (not a 404): the card says nothing about the course
   const me = () => (window.KWallet && isAddr(window.KWallet.address) ? window.KWallet.address : "");
 
   // The key in How it works: one row per score.
@@ -66,18 +67,20 @@
     $("wk-last").setAttribute("aria-pressed", String(showing === "last"));
     const body = $("card-rows");
     if (!wf) {
-      body.replaceChildren(el("tr", {}, el("td", { colspan: "5", text: "No Block Golf week here yet. The course opens with the first week its games are live." })));
+      // RL6 #237: after a failed read the page can't tell whether the course is open, so it claims nothing (a dash).
+      body.replaceChildren(el("tr", {}, el("td", { colspan: "5", text: readFailed ? "–" : "No Block Golf week here yet. The course opens with the first week its games are live." })));
       $("card-sub").textContent = "–";
       $("par-total").textContent = "–"; $("strokes-total").textContent = "–"; $("mull-note").textContent = "";
-      setTotal(null, "none");
+      setTotal(null, readFailed ? "failed" : "none");
       return;
     }
     const { card, whose } = pick(wf, who);
     const live = wf.holes.filter((h) => h.status !== "skipped");
     const counted = live.length >= 2 ? live.length - 1 : 0;
     const state = wf.final ? "final" : Date.now() >= wf.end ? "results being checked" : "in play";
-    $("card-sub").textContent = `${weekLabel(wf.week)}, from ${day(wf.start)} (UTC) · ${state}${wf.practice ? " · free play (no prizes)" : ""} · ${live.length} holes, par ${G.PAR * counted} after the mulligan`
-      + (whose === "leader" ? " · showing the leader's card" : "");
+    // D-1081 / UI Hub rule 3: numbers first, words short. "Free play" and "after the mulligan" live in the Rules fold.
+    $("card-sub").textContent = `${weekLabel(wf.week)} · ${state} · ${live.length} holes · par ${G.PAR * counted}`
+      + (whose === "leader" ? " · the leader's card" : "");
     const byHole = new Map(card ? card.holes.map((x) => [x[0], x]) : []);
     let n = 0;
     body.replaceChildren(...wf.holes.map((h) => {
@@ -114,13 +117,32 @@
     if (!card) {
       b.textContent = "–";
       $("total-label").textContent = "Your week";
-      $("total-line").textContent = whose === "me-empty" ? "No holes played yet this week" : whose === "none" ? "The course isn't open yet" : "Connect a wallet to see your card";
+      $("total-line").textContent = whose === "me-empty" ? "No holes played yet this week" : whose === "none" ? "The course isn't open yet" : whose === "failed" ? "–" : "Connect a wallet to see your card";
       return;
     }
     b.textContent = G.toParText(card.toPar);
     if (card.toPar < 0) b.className = "under"; else if (card.toPar > 0) b.className = "over";
     $("total-label").textContent = whose === "leader" ? "This week's leader" : showing === "last" ? "Your last week" : "Your week";
     $("total-line").textContent = `${card.strokes} on par ${card.par} · ${card.pts} pts · ${ord(card.place)} of ${wf.cards.length}${whose === "leader" ? ` · ${nameOf(card.a)}` : ""}`;
+  }
+
+  // "Your move" (D-1081, UI Hub rule 2): one sentence and one primary button. A guest is sent to the games list;
+  // a wallet sees its round in one line and the next hole it can still play.
+  function drawNext() {
+    const wf = weeks.this, who = me(), t = $("next-t"), btn = $("next-btn");
+    const go = (text, label, href) => { t.textContent = text; btn.textContent = label; btn.setAttribute("href", href); };
+    if (!wf || wf.final || !who) return go("No round yet: play any game this week to start one.", "Play a game", "games.html");
+    const live = wf.holes.filter((h) => h.status !== "skipped");
+    const card = wf.cards.find((c) => c.a === who);
+    const played = new Set(card ? card.holes.filter((x) => x[2] !== null).map((x) => x[0]) : []);
+    const n = live.filter((h) => played.has(h.id)).length;
+    const so = card ? ` · ${G.toParText(card.toPar)} so far` : "";
+    const next = live.find((h) => h.id !== G.CLUBHOUSE && !played.has(h.id));
+    if (!next) return go(`Your round: all ${live.length} holes played${so}.`, "See the leaderboard", "index.html#leaderboard/golf");
+    const g = games.get(next.id);
+    const href = g && typeof g.href === "string" && /^[a-z0-9-]+\.html(#[a-z0-9/-]*)?$/.test(g.href) ? g.href : "games.html";
+    const name = (g && g.name) || next.name;
+    go(`Your round: ${n} of ${live.length} holes played${so} · next: ${name}.`, `Play ${name}`, href);
   }
 
   function drawTodo() {
@@ -158,7 +180,7 @@
   }
   // GAME-PAGE-STANDARD (M-607): the board lives on the Leaderboards page (index.html#leaderboard/golf), not here.
   function drawAll() {
-    drawCard(); drawTodo(); drawClub();
+    drawCard(); drawNext(); drawTodo(); drawClub();
     // Repo Lens #R3-29: the "For the curious" row shows only when something inside it does (not for a guest, a final
     // week, or before the Clubhouse is on the course).
     $("curious").hidden = $("todo-box").hidden && $("clubhouse").hidden;
@@ -192,8 +214,12 @@
       weeks.last = ok.length > 1 ? ok[ok.length - 2] : null;
       club = await fetchJson(DATA + "clubhouse.json").catch(() => null);
       say(weeks.this ? "" : "No Block Golf week yet.");
-    } catch {
-      say("The first Block Golf scorecards appear within an hour of the course opening. Until then, play the games: every one of them is a hole.");
+      readFailed = false;
+      if (window.KDataNote) window.KDataNote.set($("card-box"), true);
+    } catch (e) {
+      // UI Hub: a failed read says so and tries again; "not published yet" (404) keeps the course-opening line
+      if (window.KDataNote && window.KDataNote.failed(e)) { readFailed = true; say(""); window.KDataNote.set($("card-box"), false, load); }
+      else say("The first Block Golf scorecards appear within an hour of the course opening. Until then, play the games: every one of them is a hole.");
     }
     drawAll();
   }

@@ -89,8 +89,10 @@
   }
   // D-730: the start box's "Rules" link opens the "How it works" fold-out and scrolls to it (no hash change, so nothing reloads).
   const rulesLink = $("rules-link");
-  if (rulesLink) rulesLink.addEventListener("click", (e) => { const d = $("how"); if (!d) return; e.preventDefault(); d.open = true; d.scrollIntoView({ block: "start" }); });
+  if (rulesLink) rulesLink.addEventListener("click", (e) => { const d = $("how"); if (!d) return; e.preventDefault(); if ($("more-all")) $("more-all").open = true; d.open = true; d.scrollIntoView({ block: "start" }); });
   /** Testnet: one button per game in the settings (the real settings, and the fast test game). */
+  /** D-963 (UI Hub): the next recorder run, at :22 or :51 past the hour, in the player's own clock. */
+  const nextRunText = (now) => { for (let i = 1; i <= 60; i++) { const t = new Date(now + i * 60000); const m = t.getUTCMinutes(); if (m === 22 || m === 51) return t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } return ""; };
   function renderGameTabs() {
     const box = $("game-tabs");
     if (!box || !NET.games) return;
@@ -255,8 +257,9 @@
     const left = secsTo(lock);
     $("lock-clock").textContent = mmss(left);
     const line = $("lock-line");
-    line.replaceChildren(...[el("b", { id: "lock-clock", text: mmss(left) }), `until picks lock for block ${fmt(x)}`,
-      mineP ? el("span", { class: "mine", text: `Your pick: ${nameOf(mineP)}` }) : null].filter(Boolean));
+    line.replaceChildren(el("b", { id: "lock-clock", text: mmss(left) }), `until picks lock for block ${fmt(x)}`);
+    // D-1081: this round's pick on its own line, right above the one button.
+    if ($("your-pick")) $("your-pick").textContent = mineP ? `Your pick: ${nameOf(mineP)}` : "You haven't picked this round yet.";
     const span = G.ROUND, done = Math.min(span, Math.max(0, head.height - (lock - span)));
     $("lock-bar").style.setProperty("--p", `${(done / span) * 100}%`);
     $("cta").textContent = mineP ? "Change your pick" : "Pick who signs it";
@@ -283,7 +286,7 @@
     if (!card && ps.length) whoLine.append("Showing the producers signing right now. Points appear with the first handicap card (the recorder takes one within the hour).");
     if (!card && !TESTNET && picksContract && rounds.length) whoLine.append("Picks open when the next handicap card is published (within the hour).");
     // Late-card rule: the producers come from a card more than 2 hours old (the race recorder is late).
-    if (card && !TESTNET && Date.now() - card.at > X.CARD_LATE_MS) whoLine.append(el("span", { class: "bx-late", text: `Producers from the last handicap card (${dayTime(card.at)}); the next card is late. ` }));
+    if (card && !TESTNET && Date.now() - card.at > X.CARD_LATE_MS) whoLine.append(el("span", { class: "bx-late", text: `Producers from the last handicap card (${dayTime(card.at)}). Updating. ${nextRunText(Date.now()) ? `Next update about ${nextRunText(Date.now())}. ` : ""}` }));
     if (funs) whoLine.append(el("span", { class: "bx-rest", text: " Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday). Sunday (UTC) targets are fun rounds: they count on Today and All time, not the week." }));
     // R-BX-25: once the every-2-hours game's last target has passed, point to the hourly game.
     const ended = PERIOD.to !== Infinity && about(head.height) >= PERIOD.to - 10 * 60000 - G.LEAD * X.BLOCK_MS;
@@ -439,6 +442,7 @@
     ], [el("button", { class: "btn", type: "button", onclick: () => copy(`/faucet ${who}`) }, "Copy the message"), okBtn("Done")]);
   }
   function goPick() {
+    const box = $("pick-box"); if (box) box.open = true;   // D-1081: the picker is folded until the button opens it
     const t = document.querySelector("#targets .bx-t");
     if (!t) return;
     t.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
@@ -699,8 +703,10 @@
       if (w < 0) continue;
       try { const j = await fetchJson(`${NET.data}W${String(w).padStart(3, "0")}.json`); if (j && j.v === 1 && j.week === w && Array.isArray(j.targets)) weeks.set(w, j); } catch { /* none yet */ }
     }
-    try { const b = await fetchJson(NET.data + "board.json"); if (b && b.v === 1) board = withPoints(b); } catch { /* none yet */ }
+    let boardErr = null;
+    try { const b = await fetchJson(NET.data + "board.json"); if (b && b.v === 1) board = withPoints(b); } catch (e) { boardErr = e; /* none yet, or unreadable */ }
     renderResults(); renderBoard();
+    if (window.KDataNote) window.KDataNote.set($("stage"), !window.KDataNote.failed(boardErr), loadResults);   // UI Hub: "Couldn't load" line; D-1081 (RL6): on the round card, the one thing a player always sees
     loadRuler().catch(() => {});
   }
   // ── the VHP ruler (owner, 11 Nov 2026): X<week>-<d>.json, one entry per target ──

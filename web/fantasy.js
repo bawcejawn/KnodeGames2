@@ -105,9 +105,12 @@ function start() {
   const pad = (w) => String(w).padStart(3, "0");
   async function loadFiles() {
     const wNow = weekOf(Date.now());
-    const get = async (name) => { try { return await fetchJson(DATA + name); } catch { return null; } };
+    let boardErr = null;
+    const get = async (name) => { try { return await fetchJson(DATA + name); } catch (e) { if (name === "board.json") boardErr = e; return null; } };
     const [board, alltime] = await Promise.all([get("board.json"), get("alltime.json")]);
     files.board = board && board.v === 1 ? board : null;
+    // UI Hub: "Couldn't load" line, in the team card (the league card sits inside two closed folds, where nobody would see it)
+    if (window.KDataNote) window.KDataNote.set($("sheet"), !window.KDataNote.failed(boardErr), () => loadFiles().then(refreshMine));
     files.alltime = alltime && alltime.v === 1 ? alltime : null;
     await Promise.all([wNow - 1, wNow, wNow + 1].filter((w) => w >= 0).map(async (w) => {
       // Day parts (from the parts PR): the week is the folder W<NNN>/; a week written before parts is one file.
@@ -352,6 +355,15 @@ function start() {
     const q = ($("fx-q") && $("fx-q").value.trim().toLowerCase()) || "";
     const shown = q ? rows.filter((r) => r.a.toLowerCase().includes(q) || nameOf(r.a).toLowerCase().includes(q)) : rows;
     const full = draft.length >= F.TEAM, price = priceMap(l), spent = draft.reduce((t, a) => t + (price.get(a) || 0), 0);
+    // Price movers (IDEAS #5): each price against the same producer's price on last week's list, when the page has it.
+    const prevList = listOf(weekOf(l.start) - 1), before = prevList ? priceMap(prevList) : null;
+    const move = (r) => {
+      if (!before) return null;
+      if (!before.has(r.a)) return el("span", { class: "fx-move new", title: "Not on last week's list", text: "new" });
+      const d = r.price - before.get(r.a);
+      if (!d) return null;
+      return el("span", { class: `fx-move ${d > 0 ? "up" : "down"}`, title: `${Math.abs(d)} ${d > 0 ? "more" : "less"} than last week (${before.get(r.a)})`, text: `${d > 0 ? "▲" : "▼"}${Math.abs(d)}` });
+    };
     const meter = (h) => { const v = pts(h), m = el("span", { class: "fx-meter" + (v == null ? "" : v >= 103 ? " hi" : v < 90 ? " lo" : "") }, el("i"), el("b", { text: v == null ? "–" : fmt(v, 0) })); m.firstChild.style.setProperty("--p", `${v == null ? 0 : Math.max(4, Math.min(100, (v / 150) * 100))}%`); return m; };
     tbody.replaceChildren(...shown.map((r) => {
       const on = draft.includes(r.a), fits = spent + r.price <= l.budget;
@@ -361,13 +373,13 @@ function start() {
       const little = r.days < F.FORM_DAYS;
       return el("tr", { class: on ? "on" : null },
         el("td", {}, el("span", { class: "fx-prod" }, nameCell(r.a), little ? el("span", { class: "fx-steady s0", title: "Its form is from fewer than 7 days, so its price is less certain" }, el("i"), `Little history · ${r.days} of 7 days`) : null)),
-        el("td", { class: "num" }, el("span", { class: "fx-price", text: String(r.price) })), el("td", { class: "fx-td-form" }, meter(r.form)),
+        el("td", { class: "num" }, el("span", { class: "fx-price", text: String(r.price) }), move(r)), el("td", { class: "fx-td-form" }, meter(r.form)),
         el("td", { class: "num hide-sm", text: `${r.days} / ${F.FORM_DAYS}` }), el("td", { class: "num" }, btn));
     }));
     if (!shown.length) tbody.replaceChildren(el("tr", {}, el("td", { colspan: "5", class: "fx-none", text: `No producer matches "${q}".` })));
     $("pool-sub").textContent = `${l.pool.length} producers to choose from. ${full ? "Your team is full: remove one to add another." : `You have ${Math.max(0, l.budget - spent)} left to spend.`}`;
     const w = weekOf(l.start);
-    $("pool-note").textContent = `Prices are fixed for ${WL(w)}: published once before it started and never changed. Form is from ${dayLabel(dayNo(F.formDays(l.start)[0] ))} to ${dayLabel(dayNo(F.formDays(l.start)[F.FORM_DAYS - 1]))}; the pool is every producer past the VHP Ruler's form gate.${w !== mine.tw ? ` ${WL(mine.tw)}'s list comes out ${when(sheetTime(mine.tw))}.` : ""}`;
+    $("pool-note").textContent = `Prices are fixed for ${WL(w)}: published once before it started and never changed.${before ? ` ▲ and ▼ show the change from ${WL(w - 1)}'s price.` : ""} Form is from ${dayLabel(dayNo(F.formDays(l.start)[0] ))} to ${dayLabel(dayNo(F.formDays(l.start)[F.FORM_DAYS - 1]))}; the pool is every producer past the VHP Ruler's form gate.${w !== mine.tw ? ` ${WL(mine.tw)}'s list comes out ${when(sheetTime(mine.tw))}.` : ""}`;
   }
 
   // ── your week ──
