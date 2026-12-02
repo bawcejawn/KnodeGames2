@@ -170,6 +170,18 @@
 .fx-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; padding: 10px 0; }
 .fx-search input:focus-visible { outline: 0; }
 .fx-search:focus-within { outline: 3px solid var(--gold); outline-offset: 1px; }
+/* Price movers (IDEAS #5): change from last week's price */
+.fx-move { display: block; font-size: 10px; font-weight: 700; line-height: 1.1; margin-top: 2px; white-space: nowrap; }
+.fx-move.up { color: #b4232f; }
+.fx-move.down { color: #1f7a3d; }
+.fx-move.new { color: var(--navy-muted); font-weight: 600; }
+:root[data-theme="dark"] .fx-move.up { color: #ff8a93; }
+:root[data-theme="dark"] .fx-move.down { color: #6fdc95; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fx-move.up { color: #ff8a93; } :root:not([data-theme="light"]) .fx-move.down { color: #6fdc95; } }
+/* 320 px: the players table's hidden header text (.sr, absolute) and the search box made the page 15 px wider than the
+   screen when the Players row is open. Keep both inside. */
+.fx-scroll { position: relative; }
+.fx-search { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .fx-filter { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .fx-filter-l { font-size: 13px; color: var(--muted); font-weight: 700; margin-right: 4px; }
 .fx-filter button { font-size: 13.5px; font-weight: 700; padding: 7px 12px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--ink); }
@@ -375,16 +387,3 @@ table.fx-t { width: 100%; border-collapse: collapse; font-size: 14px; }
   .fx-lock b { font-size: 16px; }
   .fx-open .who { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; line-height: 1.2; }
 }
-
-/* Price movers (IDEAS #5): change from last week's price */
-.fx-move { display: block; font-size: 10px; font-weight: 700; line-height: 1.1; margin-top: 2px; white-space: nowrap; }
-.fx-move.up { color: #b4232f; }
-.fx-move.down { color: #1f7a3d; }
-.fx-move.new { color: var(--navy-muted); font-weight: 600; }
-:root[data-theme="dark"] .fx-move.up { color: #ff8a93; }
-:root[data-theme="dark"] .fx-move.down { color: #6fdc95; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fx-move.up { color: #ff8a93; } :root:not([data-theme="light"]) .fx-move.down { color: #6fdc95; } }
-/* 320 px: the players table's hidden header text (.sr, absolute) and the search box made the page 15 px wider than the
-   screen when the Players row is open. Keep both inside. */
-.fx-scroll { position: relative; }
-.fx-search { min-width: 0; max-width: 100%; box-sizing: border-box; }
