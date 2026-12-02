@@ -102,6 +102,178 @@ export namespace picks {
     }
   }
 
+  @unmanaged
+  export class leg_type {
+    static encode(message: leg_type, writer: Writer): void {
+      if (message.code != 0) {
+        writer.uint32(8);
+        writer.uint32(message.code);
+      }
+
+      if (message.lock_mode != 0) {
+        writer.uint32(16);
+        writer.uint32(message.lock_mode);
+      }
+
+      if (message.round_size != 0) {
+        writer.uint32(24);
+        writer.uint64(message.round_size);
+      }
+
+      if (message.round_offset != 0) {
+        writer.uint32(32);
+        writer.uint64(message.round_offset);
+      }
+
+      if (message.lead != 0) {
+        writer.uint32(40);
+        writer.uint64(message.lead);
+      }
+
+      if (message.ahead != 0) {
+        writer.uint32(48);
+        writer.uint64(message.ahead);
+      }
+
+      if (message.enabled != false) {
+        writer.uint32(56);
+        writer.bool(message.enabled);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): leg_type {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new leg_type();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.code = reader.uint32();
+            break;
+
+          case 2:
+            message.lock_mode = reader.uint32();
+            break;
+
+          case 3:
+            message.round_size = reader.uint64();
+            break;
+
+          case 4:
+            message.round_offset = reader.uint64();
+            break;
+
+          case 5:
+            message.lead = reader.uint64();
+            break;
+
+          case 6:
+            message.ahead = reader.uint64();
+            break;
+
+          case 7:
+            message.enabled = reader.bool();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    code: u32;
+    lock_mode: u32;
+    round_size: u64;
+    round_offset: u64;
+    lead: u64;
+    ahead: u64;
+    enabled: bool;
+
+    constructor(
+      code: u32 = 0,
+      lock_mode: u32 = 0,
+      round_size: u64 = 0,
+      round_offset: u64 = 0,
+      lead: u64 = 0,
+      ahead: u64 = 0,
+      enabled: bool = false
+    ) {
+      this.code = code;
+      this.lock_mode = lock_mode;
+      this.round_size = round_size;
+      this.round_offset = round_offset;
+      this.lead = lead;
+      this.ahead = ahead;
+      this.enabled = enabled;
+    }
+  }
+
+  export class leg {
+    static encode(message: leg, writer: Writer): void {
+      if (message.code != 0) {
+        writer.uint32(8);
+        writer.uint32(message.code);
+      }
+
+      if (message.round != 0) {
+        writer.uint32(16);
+        writer.uint64(message.round);
+      }
+
+      const unique_name_producer = message.producer;
+      if (unique_name_producer !== null) {
+        writer.uint32(26);
+        writer.bytes(unique_name_producer);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): leg {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new leg();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.code = reader.uint32();
+            break;
+
+          case 2:
+            message.round = reader.uint64();
+            break;
+
+          case 3:
+            message.producer = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    code: u32;
+    round: u64;
+    producer: Uint8Array | null;
+
+    constructor(
+      code: u32 = 0,
+      round: u64 = 0,
+      producer: Uint8Array | null = null
+    ) {
+      this.code = code;
+      this.round = round;
+      this.producer = producer;
+    }
+  }
+
   export class game_config {
     static encode(message: game_config, writer: Writer): void {
       if (message.id != 0) {
@@ -174,6 +346,19 @@ export namespace picks {
         writer.uint32(112);
         writer.bool(message.enabled);
       }
+
+      const unique_name_leg_types = message.leg_types;
+      for (let i = 0; i < unique_name_leg_types.length; ++i) {
+        writer.uint32(122);
+        writer.fork();
+        leg_type.encode(unique_name_leg_types[i], writer);
+        writer.ldelim();
+      }
+
+      if (message.max_legs != 0) {
+        writer.uint32(128);
+        writer.uint32(message.max_legs);
+      }
     }
 
     static decode(reader: Reader, length: i32): game_config {
@@ -239,6 +424,14 @@ export namespace picks {
             message.enabled = reader.bool();
             break;
 
+          case 15:
+            message.leg_types.push(leg_type.decode(reader, reader.uint32()));
+            break;
+
+          case 16:
+            message.max_legs = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -262,6 +455,8 @@ export namespace picks {
     max_picks_per_day: u32;
     max_changes: u32;
     enabled: bool;
+    leg_types: Array<leg_type>;
+    max_legs: u32;
 
     constructor(
       id: u32 = 0,
@@ -277,7 +472,9 @@ export namespace picks {
       ahead: u64 = 0,
       max_picks_per_day: u32 = 0,
       max_changes: u32 = 0,
-      enabled: bool = false
+      enabled: bool = false,
+      leg_types: Array<leg_type> = [],
+      max_legs: u32 = 0
     ) {
       this.id = id;
       this.name = name;
@@ -293,6 +490,8 @@ export namespace picks {
       this.max_picks_per_day = max_picks_per_day;
       this.max_changes = max_changes;
       this.enabled = enabled;
+      this.leg_types = leg_types;
+      this.max_legs = max_legs;
     }
   }
 
@@ -389,6 +588,14 @@ export namespace picks {
         writer.uint32(40);
         writer.uint32(message.changes);
       }
+
+      const unique_name_legs = message.legs;
+      for (let i = 0; i < unique_name_legs.length; ++i) {
+        writer.uint32(50);
+        writer.fork();
+        leg.encode(unique_name_legs[i], writer);
+        writer.ldelim();
+      }
     }
 
     static decode(reader: Reader, length: i32): pick_object {
@@ -418,6 +625,10 @@ export namespace picks {
             message.changes = reader.uint32();
             break;
 
+          case 6:
+            message.legs.push(leg.decode(reader, reader.uint32()));
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -432,19 +643,22 @@ export namespace picks {
     height: u64;
     time: u64;
     changes: u32;
+    legs: Array<leg>;
 
     constructor(
       producers: Array<Uint8Array> = [],
       number: u64 = 0,
       height: u64 = 0,
       time: u64 = 0,
-      changes: u32 = 0
+      changes: u32 = 0,
+      legs: Array<leg> = []
     ) {
       this.producers = producers;
       this.number = number;
       this.height = height;
       this.time = time;
       this.changes = changes;
+      this.legs = legs;
     }
   }
 
@@ -584,6 +798,14 @@ export namespace picks {
         writer.uint32(40);
         writer.uint64(message.number);
       }
+
+      const unique_name_legs = message.legs;
+      for (let i = 0; i < unique_name_legs.length; ++i) {
+        writer.uint32(50);
+        writer.fork();
+        leg.encode(unique_name_legs[i], writer);
+        writer.ldelim();
+      }
     }
 
     static decode(reader: Reader, length: i32): pick_arguments {
@@ -613,6 +835,10 @@ export namespace picks {
             message.number = reader.uint64();
             break;
 
+          case 6:
+            message.legs.push(leg.decode(reader, reader.uint32()));
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -627,19 +853,22 @@ export namespace picks {
     round: u64;
     producers: Array<Uint8Array>;
     number: u64;
+    legs: Array<leg>;
 
     constructor(
       player: Uint8Array | null = null,
       game: u32 = 0,
       round: u64 = 0,
       producers: Array<Uint8Array> = [],
-      number: u64 = 0
+      number: u64 = 0,
+      legs: Array<leg> = []
     ) {
       this.player = player;
       this.game = game;
       this.round = round;
       this.producers = producers;
       this.number = number;
+      this.legs = legs;
     }
   }
 
@@ -688,6 +917,14 @@ export namespace picks {
         writer.uint32(64);
         writer.bool(message.change);
       }
+
+      const unique_name_legs = message.legs;
+      for (let i = 0; i < unique_name_legs.length; ++i) {
+        writer.uint32(74);
+        writer.fork();
+        leg.encode(unique_name_legs[i], writer);
+        writer.ldelim();
+      }
     }
 
     static decode(reader: Reader, length: i32): pick_event {
@@ -729,6 +966,10 @@ export namespace picks {
             message.change = reader.bool();
             break;
 
+          case 9:
+            message.legs.push(leg.decode(reader, reader.uint32()));
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -746,6 +987,7 @@ export namespace picks {
     height: u64;
     time: u64;
     change: bool;
+    legs: Array<leg>;
 
     constructor(
       player: Uint8Array | null = null,
@@ -755,7 +997,8 @@ export namespace picks {
       number: u64 = 0,
       height: u64 = 0,
       time: u64 = 0,
-      change: bool = false
+      change: bool = false,
+      legs: Array<leg> = []
     ) {
       this.player = player;
       this.game = game;
@@ -765,6 +1008,7 @@ export namespace picks {
       this.height = height;
       this.time = time;
       this.change = change;
+      this.legs = legs;
     }
   }
 
