@@ -180,6 +180,15 @@ export function lastNight(view, who) {
   return { n, day: day.day, skip: false, lost, out, mine };
 }
 
+/** Owner bot review (2 Dec): when can a newcomer join a season? Day 1's picks open 7 days ahead and lock 5 minutes
+ *  before day 1 (23:55 UTC the night before). { day1, opens, locks } in ms, or null for no such season. */
+export function joinWindow(season) {
+  const d = S.seasonDays(season);
+  if (!d.length) return null;
+  const day1 = d[0].day;
+  return { day1, opens: day1 - S.AHEAD_MS, locks: S.lockTime(day1) };
+}
+
 /** One board's places (math.js rank: lasted longest, then lives, then total; equal on all three share a place). */
 export const placesOf = (players, board) => S.rank(players.filter((x) => x.board === board));
 
@@ -469,7 +478,7 @@ function start() {
         if (d === days[0]) notes.push(el("div", { class: "bx-now", text: "Tip: pick a producer that signs blocks steadily. One with too few blocks that day costs a life." }));
         cell = el("div", { class: "bx-pick" }, grid, ...notes);
       }
-      rows.push(el("div", { class: `bx-row${mineP ? " mine" : ""}${drafts.has(d) ? " drafted" : ""}` }, when, cell));
+      rows.push(el("div", { class: `bx-row${mineP ? " mine" : ""}${drafts.has(d) ? " drafted" : ""}`, "data-day": String(d) }, when, cell));
     }
     if (!rows.length) rows.push(el("div", { class: "bx-now", text: t < first ? `No play day is open yet. The first opens ${localTime(first - S.AHEAD_MS)}.` : "No play day is open right now (Sundays rest, and a new season opens 7 days ahead)." }));
     // D-1081: the next day stays open; the days after it fold under "Pick ahead".
@@ -518,6 +527,27 @@ function start() {
     const bp = who && picksContract && !gameChanged ? basketPlan(drafts, myPicks, days).items : [];
     if (bp.length) show(`Send my picks (${Math.min(bp.length, BASKET_MAX)})`, () => sendBasket());
     $("now-you").textContent = you;
+    renderJoin(t, who, s, mine);
+  }
+
+  /** Owner bot review (2 Dec): a visitor who isn't in the running season gets a clear "join the next season" card:
+   *  the date, when picks for its day 1 open and close (ET), and what to get ready. Nothing to do yet is said plainly. */
+  function renderJoin(t, who, s, mine) {
+    const box = $("join-card");
+    const inNow = !!(mine && mine.outN === null) || (s && myPicks.has(S.seasonDays(s.season)[0].day) && !mine);
+    const next = s ? s.season + 1 : t < S.weekStart(S.FIRST_WEEK) ? 1 : null;
+    const w = next ? joinWindow(next) : null;
+    if (!w || inNow || t >= w.locks) { box.hidden = true; return; }
+    box.hidden = false;
+    const when = (x) => `${new Date(x).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/New_York" })}, ${etTime(x)}`;
+    $("join-title").textContent = `Join Season ${next}: it starts ${dayName(w.day1)}`;
+    $("join-when").textContent = t < w.opens
+      ? `Picks for its day 1 open ${when(w.opens)} and close ${when(w.locks)}. Pick for day 1 and you're in.`
+      : `Picks for its day 1 are open now, until ${when(w.locks)}. Pick for day 1 and you're in.`;
+    const btn = $("join-btn");
+    btn.hidden = true;
+    if (t >= w.opens && who && picksContract && !gameChanged) { btn.textContent = `Pick for Season ${next}, day 1`; btn.onclick = () => { const row = [...document.querySelectorAll("#days .bx-row, #days-ahead .bx-row")].find((r) => r.dataset.day === String(w.day1)); if (row) { $("ahead").open = true; row.scrollIntoView({ block: "start" }); } }; btn.hidden = false; }
+    else if (!who && W) { btn.textContent = "Get a wallet ready"; btn.onclick = () => W.connect(); btn.hidden = false; }
   }
   function updateTimes() {
     document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${localTime(t)} · in ${dur(t - now())}`; });

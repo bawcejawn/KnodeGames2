@@ -252,3 +252,15 @@ test("F4 look (UI Hub plan): hero with three big numbers, last-night line, produ
   assert.ok(!/el\("select"/.test(js), "no dropdown left");
   assert.ok(/\$\("stat-lock"\)\.textContent = d0 \? etTime\(/.test(js) && /ET, next lock/.test(js), "the next lock in ET");
 });
+
+test("Owner bot review: a newcomer sees when to join the next season (day 1 opens 7 days ahead, locks 23:55 UTC the night before)", () => {
+  const { joinWindow } = page;
+  const w = joinWindow(2);
+  assert.equal(new Date(w.day1).toISOString(), "2026-12-14T00:00:00.000Z", "Season 2 day 1 is Mon 14 Dec (UTC)");
+  assert.equal(new Date(w.opens).toISOString(), "2026-12-07T00:00:00.000Z", "picks open Sun 6 Dec 7 PM ET");
+  assert.equal(new Date(w.locks).toISOString(), "2026-12-13T23:55:00.000Z", "and close Sun 13 Dec 6:55 PM ET");
+  assert.equal(joinWindow(0), null);
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(/id="join-card" hidden/.test(html) && /id="join-btn" hidden/.test(html) && /function renderJoin\(/.test(js));
+  assert.ok(!/win|prize|paid/i.test(html.slice(html.indexOf('id="join-card"'), html.indexOf("</div>", html.indexOf('id="join-card"')))), "no prize promise in the join card");
+});

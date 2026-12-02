@@ -155,6 +155,8 @@
     .sv-prod-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
     .sv-grid > label.used { opacity: .5; cursor: not-allowed; }
     .sv-grid > label.mine { border-color: var(--violet, #5a43e6); }
+    .sv-join { border-left: 4px solid var(--violet, #5a43e6); }
+    .sv-join h3 { margin: 0 0 6px; font-size: 1.05rem; }
     .sv-field { margin-top: 14px; }
     .sv-field-rows tr.me { background: var(--violet-soft, rgba(90,67,230,.1)); font-weight: 700; }
     @media (max-width: 559px) {
@@ -249,6 +251,12 @@
         <p class="sv-now-you" id="now-you"></p>
         <button class="btn btn-primary sv-now-btn" type="button" id="now-btn" hidden></button>
         <p class="note sv-now-next">Play days are Monday to Saturday. Results show the morning after.</p>
+      </div>
+      <div class="kg-card sv-join" id="join-card" hidden>
+        <h3 id="join-title"></h3>
+        <p id="join-when"></p>
+        <p class="note">Meanwhile: watch the field below to see who goes out each day, and look at the producer cards: steady signers are the safe picks. You'll need a wallet (Kondor, KOIN Vault, or a free guest wallet). It's free to play.</p>
+        <button class="btn btn-primary sv-now-btn" type="button" id="join-btn" hidden></button>
       </div>
       <div class="head"><h2>Your picks</h2><span class="note" id="picks-left" style="margin:0"></span></div>
       <p class="season-line" id="season-line"></p>
