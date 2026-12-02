@@ -11,7 +11,8 @@ const VECTORS = {
 for (const [name, y] of Object.entries(VECTORS)) test(`N-C-2: site.ci-deps guard refuses ${name}`, () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "nc2-"));
   fs.cpSync(path.join(ROOT, ".github"), path.join(d, ".github"), { recursive: true });
-  for (const f of ["package.json", "package-lock.json"]) fs.copyFileSync(path.join(ROOT, f), path.join(d, f));
+  // D-1077: tools/npm-stub/package.json too (site.ci-deps checks the empty npm stand-in).
+  for (const f of ["package.json", "package-lock.json", "tools/npm-stub/package.json"]) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), path.join(d, f)); }
   const workspaces = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).workspaces || [];
   for (const sub of workspaces) {
     const src = path.join(ROOT, sub, "package.json");

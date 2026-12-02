@@ -21,7 +21,6 @@ import * as SP from "./js/lib/send-picks.js";
   const CARD_STALE_MS = 65 * 60000;     // race cards come every hour; older than this, a new one is due
   const SHOW_HORSES = 5;                // horses shown per race before "Show all"
   // Games that will add legs when they launch (shown as "soon"; owner, 2026-10-28).
-  const SOON = [["🛡️", "Survivor"], ["🏁", "Last Node"], ["🏆", "Bracket"], ["⛳", "Block Golf"]];
   // Plain pick names on the page (owner D-957: no betting words). The shared math keeps its own codes.
   const STAKED_FROM_WEEK = 7;
   const LBL = { 1: "Finishes 1st", 2: "Top 3", 3: "Top half", 4: "Signs block" };
@@ -35,7 +34,8 @@ import * as SP from "./js/lib/send-picks.js";
   if (rulesLink) rulesLink.addEventListener("click", (e) => { const d = $("rules"); if (!d) return; e.preventDefault(); d.open = true; d.scrollIntoView({ block: "start" }); });
   const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null || v === false) continue; if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v); } for (const c of kids) if (c != null) e.append(c); return e; };
   const isAddr = (a) => typeof a === "string" && /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a);
-  const nameOf = (a) => (isAddr(a) ? NAMES[a] || a.slice(0, 5) + "…" + a.slice(-4) : "–");
+  // Producer and player names: names.js (KNames.of: the name with the short address), else the short address.
+  const nameOf = (a) => (!isAddr(a) ? "–" : NAMES[a] ? NAMES[a] : window.KNames && typeof window.KNames.of === "function" ? window.KNames.of(a) : a.slice(0, 5) + "…" + a.slice(-4));
   const fmt = (n, d = 0) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   const pts = (h) => fmt(h / 100, h % 100 ? 2 : 0);
   const pct = (p) => (p == null ? "–" : `${fmt(p * 100, p < 0.01 ? 2 : p < 0.1 ? 1 : 0)}%`);
@@ -150,7 +150,7 @@ import * as SP from "./js/lib/send-picks.js";
     saveDraft();
     return true;
   }
-  /** Quick card: 3 random legs with at least a 1-in-5 chance each, following every rule. */
+  /** Quick card: the 3 most likely picks (at least 1 in 5 each), on different races/blocks and producers, following every rule. It only fills the card; it never sends. */
   function quickCard() {
     if (!card || !head) return;
     const cands = [];
@@ -158,11 +158,11 @@ import * as SP from "./js/lib/send-picks.js";
     const { m } = X.vhpOf(card);
     for (const r of openTargets()) for (const a of m.keys()) cands.push({ code: C.BLOCK, round: r, producer: a });
     const ok = cands.filter((l) => { const p = C.priceLeg(card, l); return p && p.chance != null && p.chance >= 0.2; });
-    for (let i = ok.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ok[i], ok[j]] = [ok[j], ok[i]]; }
+    ok.sort((a, b) => C.priceLeg(card, b).chance - C.priceLeg(card, a).chance);
     const pick = [], slots = new Set(), prods = new Set();
     for (const l of ok) { if (pick.length === 3) break; if (slots.has(C.slotKey(l)) || prods.has(l.producer)) continue; pick.push(l); slots.add(C.slotKey(l)); prods.add(l.producer); }
     if (pick.length < 2) return;
-    legs = pick; lastAdded = ""; toast = "Quick card: 3 random picks. Swap any you don't like.";
+    legs = pick; lastAdded = ""; toast = "Quick card: 3 picks filled in. Swap any you don't like.";
     saveDraft(); bump(); render();
   }
 
@@ -170,8 +170,7 @@ import * as SP from "./js/lib/send-picks.js";
   function renderGames() {
     const b = (id, label, count) => el("button", { type: "button", "aria-pressed": String(filter === id), "data-k": `g:${id}`, onclick: () => { filter = id; render(); } }, label, count != null ? el("small", { text: String(count) }) : null);
     $("games").replaceChildren(
-      b("all", "All"), b("race", "🏇 Races", openRaces().length), b("block", "🎯 Block X", openTargets().length),
-      ...SOON.map(([i, n]) => el("button", { type: "button", disabled: true, title: `${n} picks arrive when ${n} launches` }, `${i} ${n}`, el("small", { text: "soon" }))));
+      b("all", "All"), b("race", "🏇 Races", openRaces().length), b("block", "🎯 Block X", openTargets().length));
   }
   function priceBtn(l, label) {
     const p = card ? C.priceLeg(card, l) : null;
@@ -591,6 +590,8 @@ import * as SP from "./js/lib/send-picks.js";
 
   $("clear").onclick = () => { legs = []; toast = ""; saveDraft(); render(); };
   $("quick").onclick = quickCard;
+  // Names arrive once per page (names.json): redraw what shows a producer.
+  if (window.KNames && typeof window.KNames.onChange === "function") window.KNames.onChange(() => { try { render(); } catch { /* drawn later */ } });
 
   // ── how it works: the base table from the math ──
   (() => {
