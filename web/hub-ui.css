@@ -3,8 +3,8 @@
    Uses the tokens from styles.css (--hero-grad, --violet-2, --sky, --tile-*). Not loaded on race.html / golf.html yet (B2). */
 
 /* Header: a thin colour line under it, and a roomier logo. */
-.top { border-bottom: 0; box-shadow: 0 1px 0 var(--line); }
-.top::after { content: ""; display: block; height: 3px; background: linear-gradient(90deg, var(--violet), var(--violet-2) 45%, var(--sky)); }
+header.top { border-bottom: 0; box-shadow: 0 1px 0 var(--line); }
+header.top::after { content: ""; display: block; height: 3px; background: linear-gradient(90deg, var(--violet), var(--violet-2) 45%, var(--sky)); }
 .brand-name { font-weight: 900; }
 
 /* Top menu (computers and tablets): pill tabs, the current one filled with the brand gradient. */
