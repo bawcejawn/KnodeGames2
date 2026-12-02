@@ -89,7 +89,7 @@
   }
   // D-730: the start box's "Rules" link opens the "How it works" fold-out and scrolls to it (no hash change, so nothing reloads).
   const rulesLink = $("rules-link");
-  if (rulesLink) rulesLink.addEventListener("click", (e) => { const d = $("how"); if (!d) return; e.preventDefault(); d.open = true; d.scrollIntoView({ block: "start" }); });
+  if (rulesLink) rulesLink.addEventListener("click", (e) => { const d = $("how"); if (!d) return; e.preventDefault(); if ($("more-all")) $("more-all").open = true; d.open = true; d.scrollIntoView({ block: "start" }); });
   /** Testnet: one button per game in the settings (the real settings, and the fast test game). */
   function renderGameTabs() {
     const box = $("game-tabs");
@@ -255,8 +255,9 @@
     const left = secsTo(lock);
     $("lock-clock").textContent = mmss(left);
     const line = $("lock-line");
-    line.replaceChildren(...[el("b", { id: "lock-clock", text: mmss(left) }), `until picks lock for block ${fmt(x)}`,
-      mineP ? el("span", { class: "mine", text: `Your pick: ${nameOf(mineP)}` }) : null].filter(Boolean));
+    line.replaceChildren(el("b", { id: "lock-clock", text: mmss(left) }), `until picks lock for block ${fmt(x)}`);
+    // D-1081: this round's pick on its own line, right above the one button.
+    if ($("your-pick")) $("your-pick").textContent = mineP ? `Your pick: ${nameOf(mineP)}` : "You haven't picked this round yet.";
     const span = G.ROUND, done = Math.min(span, Math.max(0, head.height - (lock - span)));
     $("lock-bar").style.setProperty("--p", `${(done / span) * 100}%`);
     $("cta").textContent = mineP ? "Change your pick" : "Pick who signs it";
@@ -439,6 +440,7 @@
     ], [el("button", { class: "btn", type: "button", onclick: () => copy(`/faucet ${who}`) }, "Copy the message"), okBtn("Done")]);
   }
   function goPick() {
+    const box = $("pick-box"); if (box) box.open = true;   // D-1081: the picker is folded until the button opens it
     const t = document.querySelector("#targets .bx-t");
     if (!t) return;
     t.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
