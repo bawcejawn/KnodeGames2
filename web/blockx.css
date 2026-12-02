@@ -32,6 +32,9 @@
 .bx-lock { font-size: 15px; color: var(--navy-muted); }
 .bx-lock b { font-family: var(--num); font-size: 28px; font-weight: 800; color: var(--navy-ink); font-variant-numeric: tabular-nums; margin-right: 6px; }
 .bx-lock .mine { display: block; margin-top: 4px; color: var(--sun); font-weight: 700; }
+/* D-1081: this round's pick, one line between the clock and the one button (the button takes the full width on phones). */
+.bx-mypick { margin: 0; flex: 1 1 100%; font-size: 16px; font-weight: 700; color: var(--sun); }
+@media (max-width: 480px) { .bx-cta { width: 100%; } }
 .bx-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.12); margin-top: 14px; overflow: hidden; }
 .bx-bar i { display: block; height: 100%; width: var(--p, 0%); background: linear-gradient(90deg, var(--mint), var(--sun)); border-radius: inherit; transition: width .6s; }
 .bx-cta { font: inherit; font-weight: 800; font-size: 16px; padding: 13px 22px; border-radius: 99px; border: 0; background: var(--tang); color: var(--tang-ink); cursor: pointer; }

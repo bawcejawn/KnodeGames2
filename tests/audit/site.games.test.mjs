@@ -291,3 +291,14 @@ test("games.json: Fantasy publishes its board; Survivor's line makes no payment 
   assert.equal(by.fantasy.board.scale, 100);
   assert.doesNotMatch(by.survivor.line, /paid from Season 2/);
 });
+
+// Hub INBOX 3 (Library): Last Node's free prize is on from week 7, so games.json must not say it "pays no VHP prize for now".
+test("games.json: Last Node's Free play line names the 2 and 1 VHP prizes (on from week 7)", () => {
+  const g = JSON.parse(read("web/games.json")), by = Object.fromEntries((g.games || g).map((x) => [x.id, x]));
+  const p = by.lastnode.board.free.prize;
+  assert.match(p, /win 2 and 1 VHP/);
+  assert.match(p, /From week 7 \(Sun 6 Dec\)/);
+  assert.match(p, /3 or more days/);
+  assert.doesNotMatch(p, /pays no VHP prize/);
+  assert.equal(by.lastnode.board.free.minDays, 3);
+});

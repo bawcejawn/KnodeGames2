@@ -89,3 +89,9 @@ test("paint: with a notice box on the page the line is added inside it; without 
   assert.match(b.made[0].className, /^wp /);
   assert.match(read("web/who-pays.js"), /\.wp-in\{margin:8px 0 0;[^}]*min-height:44px/);
 });
+
+// RL3 (Tue 1 Dec 5 PM): the two sentences in the box never run together ("…as a guest.The free plays…").
+test("who-pays: a space separates the two sentences", () => {
+  const src = fs.readFileSync(new URL("../../web/who-pays.js", import.meta.url), "utf8");
+  assert.match(src, /el\("span", \{ text: " " \+ w\.now \}\)/);
+});

@@ -79,6 +79,7 @@ test("only the NEXT open More or Fewer game is on the card; the others are under
   const rest = [...doc.querySelectorAll("#dc-rest-list a")].map((a) => a.textContent);
   assert.equal(rest.filter((t) => t.startsWith("More or Fewer:")).length, starts.length - 1);
   assert.match(doc.getElementById("dc-status").textContent, /^Week \d+ · \w+day · 28 of 40 free Mana left · resets 7 PM ET$/);
+  assert.match(doc.querySelector(".dc-row .dc-open-for").textContent, /^Runs \d{1,2}:\d{2} (AM|PM) ET to \d{1,2}:\d{2} (AM|PM) ET \(14,400 blocks, about 12 hours\) · picks lock \d{1,2}:\d{2} (AM|PM) ET \(in .+\) · result soon after .+ ET\.$/);
 });
 
 test("a failed get_pick leaves that row out: it shows \"Couldn't check this call\" and nothing can be sent for it", async () => {
