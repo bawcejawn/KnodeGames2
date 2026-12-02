@@ -102,8 +102,6 @@ function start() {
     if (!open(s) || saved.has(s)) return;
     if (draft.get(s) === c) draft.delete(s); else draft.set(s, c);
     render();
-    // D-1095: the basket holds at most 10 picks; the 10th sends at once (with a wallet).
-    if (draft.size >= 10 && me() && !sending) send();
   }
   /** The status strip: the next open game and when its picks lock (owner standard: the page is never silent). */
   function strip(now = Date.now()) {
@@ -143,9 +141,11 @@ function start() {
     });
     // D-1094 CARD MODE (owner, Tue 1 Dec), on today's games (page-only): ONE game card at a time. Tapping More or Fewer
     // puts the pick in the basket and the next card comes in; "Skip for now" moves a card to the back. When every open
-    // game is answered, an "All done" screen. The basket sends up to 10 picks in one go, and a 10th pick sends at once.
+    // game is answered, an "All done" screen. The basket sends up to 10 picks in one go, only when the player presses Send.
     const byStart = new Map(starts.map((s, i) => [s, cards[i]]));
-    const queue = starts.filter((s) => open(s, now) && !saved.has(s) && !draft.has(s)).sort((a, b) => (skipped.get(a) || 0) - (skipped.get(b) || 0) || a - b);
+    // D-1095 correction (owner): nothing goes on chain until the player presses Send; at 10 the cards stop and the page
+    // says "Your 10 picks are ready: Send".
+    const queue = draft.size >= 10 ? [] : starts.filter((s) => open(s, now) && !saved.has(s) && !draft.has(s)).sort((a, b) => (skipped.get(a) || 0) - (skipped.get(b) || 0) || a - b);
     const openN = starts.filter((s) => open(s, now) && !saved.has(s)).length, doneN = openN - queue.length;
     const answered = starts.filter((s) => draft.has(s) || saved.has(s));
     const list = answered.length ? el("details", { class: "kg-more ou-answers" }, el("summary", { text: `Your answers (${answered.length})` }),
@@ -160,7 +160,7 @@ function start() {
       box.replaceChildren(...[el("p", { class: "ou-progress" }, `Card ${doneN + 1} of ${openN}`), dots, card,
         queue.length > 1 ? el("p", { class: "ou-skip" }, el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { skipped.set(s, (skipped.get(s) || 0) + 1); render(); } }, "Skip for now")) : null, list].filter(Boolean));
     } else {
-      box.replaceChildren(...[openN ? dots : null, el("div", { class: "ou-done" }, el("h3", { text: draft.size ? "All answered" : "All done for now" }),
+      box.replaceChildren(...[openN ? dots : null, el("div", { class: "ou-done" }, el("h3", { text: draft.size >= 10 ? "Your 10 picks are ready: Send" : draft.size ? "All answered" : "All done for now" }),
         el("p", { text: draft.size ? `${draft.size} pick${draft.size === 1 ? "" : "s"} ready to send.` : "You've answered every open game. A new game opens every 30 minutes." })), list].filter(Boolean));
     }
     }
