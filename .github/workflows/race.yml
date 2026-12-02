@@ -2514,7 +2514,7 @@ jobs:
               assert part != 5 or split_on(w), f + ": R###-5.json exists only in a week the half-week split is on (R1_SPLIT_FROM_WEEK)"
               def late_half(i):
                   import datetime as _d5
-                  m_ = re.search(r"(\d{4}-\d{2}-\d{2})T", i if type(i) is str else "")
+                  m_ = re.search(r"([0-9]{4}-[0-9]{2}-[0-9]{2})T", i if type(i) is str else "")
                   return bool(m_) and _d5.date.fromisoformat(m_.group(1)).weekday() >= 3
               assert (j["rulerFrom"] is None and RULER_FROM is None) or (type(j["rulerFrom"]) is int and j["rulerFrom"] == RULER_FROM), f + ": it wasn't made with the switch as set (RACE_RULER_FROM_WEEK)"
               assert j["mode"] == ruler_mode(w) and j["shadow"] is (j["mode"] == "shadow"), f + ": its mode isn't the switch's"
