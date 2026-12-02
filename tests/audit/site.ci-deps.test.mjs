@@ -109,6 +109,23 @@ test("(D) the job that holds OPERATOR_WIF only runs for the default branch (envi
   assert.ok(guarded, "workflow_dispatch on any branch runs that branch's bot code with OPERATOR_WIF");
 });
 
+// D-1077: the one allowed non-registry entry is the empty local stand-in for `npm` (somap lists npm but never loads
+// it; the real package bundles tar 7.5.22+, GHSA-25mm-r35j-6hgm). It must stay empty: no code, no dependencies,
+// no scripts, no bin, and the override must point at it.
+const NPM_STUB = "file:tools/npm-stub";
+test("(guard) the npm stand-in is empty and is the only local package", () => {
+  const stub = JSON.parse(fs.readFileSync(`${APP}/tools/npm-stub/package.json`, "utf8"));
+  assert.deepEqual(fs.readdirSync(`${APP}/tools/npm-stub`), ["package.json"], "tools/npm-stub holds only package.json");
+  for (const k of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "scripts", "bin", "main", "exports"]) assert.equal(stub[k], undefined, `tools/npm-stub has ${k}`);
+  assert.equal(stub.name, "npm");
+  const root = JSON.parse(fs.readFileSync(`${APP}/package.json`, "utf8"));
+  assert.equal(root.devDependencies.npm, NPM_STUB);
+  assert.equal(root.overrides.npm, "$npm");
+  const lock = JSON.parse(fs.readFileSync(`${APP}/package-lock.json`, "utf8"));
+  const local = Object.entries(lock.packages).filter(([k, e]) => k && e.link).map(([k, e]) => `${k} -> ${e.resolved}`);
+  assert.deepEqual(local, ["node_modules/npm -> tools/npm-stub"]);
+});
+
 test("(guard) dependencies: exact versions, one lockfile, entries from npmjs with sha512, lock matches each workspace", () => {
   const bad = [];
   const rootPkg = JSON.parse(fs.readFileSync(`${APP}/package.json`, "utf8"));
@@ -122,7 +139,7 @@ test("(guard) dependencies: exact versions, one lockfile, entries from npmjs wit
     assert.ok(!fs.existsSync(`${APP}/${d ? d + "/" : ""}package-lock.json`) || d === "", `${d} must not have its own lockfile`);
     const p = JSON.parse(fs.readFileSync(pj, "utf8"));
     for (const sec of ["dependencies", "devDependencies", "optionalDependencies"]) for (const [n, v] of Object.entries(p[sec] || {}))
-      if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(String(v))) bad.push(`${d || "root"} package.json ${n}@${v} is not an exact version`);
+      if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(String(v)) && !(d === "" && n === "npm" && v === NPM_STUB)) bad.push(`${d || "root"} package.json ${n}@${v} is not an exact version`);
     const entry = lock.packages[d];
     assert.ok(entry, `lock has no packages["${d}"]`);
     for (const sec of ["dependencies", "devDependencies", "optionalDependencies"]) assert.deepEqual(entry[sec] || {}, p[sec] || {}, `${d || "root"} lock ${sec} differs from package.json`);
