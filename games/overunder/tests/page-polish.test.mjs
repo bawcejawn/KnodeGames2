@@ -6,12 +6,16 @@ import fs from "node:fs";
 
 const js = fs.readFileSync(new URL("../../../web/overunder.js", import.meta.url), "utf8");
 
-test("the next game first; the others in one closed kg-more row that keeps its state across re-renders", () => {
-  assert.match(js, /el\("details", \{ class: "kg-more ou-more" \}, el\("summary", \{ text: `\$\{rest\.length\} more open game/);
-  assert.match(js, /if \(moreOpen \|\| restStarts\.some\(\(s\) => draft\.has\(s\)\)\) more\.open = true;/);
-  assert.match(js, /const lead = Math\.max\(0, starts\.findIndex\(\(s\) => open\(s, now\)\)\);/, "the card in front is the first OPEN game");
-  assert.match(js, /more\.addEventListener\("toggle", \(\) => \{ moreOpen = more\.open; \}\)/);
+test("card mode (D-1094): one card at a time, Skip for now, All done, Your answers fold, the 10th pick sends", () => {
+  assert.match(js, /const queue = starts\.filter\(\(s\) => open\(s, now\) && !saved\.has\(s\) && !draft\.has\(s\)\)/);
+  assert.match(js, /`Card \$\{doneN \+ 1\} of \$\{openN\}`/);
+  assert.match(js, /"Skip for now"/);
+  assert.match(js, /"All done for now"/);
+  assert.match(js, /`Your answers \(\$\{answered\.length\}\)`/);
+  assert.match(js, /if \(draft\.size >= 10 && me\(\) && !sending\) send\(\);/);
   assert.doesNotMatch(js, /el\("details"[^)]*open: ""/, "never open on load by markup");
+  const css = fs.readFileSync(new URL("../../../web/overunder.css", import.meta.url), "utf8");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.ou-enter \{ animation: none; \} \}/);
 });
 test("one name style on a game: the name alone, else the short address; the full label is the tooltip", () => {
   assert.match(js, /el\("p", \{ class: "ou-g-who", title: nameOf\(e\.producer\) \}, el\("b", \{ text: cardName\(e\.producer\) \}\)/);

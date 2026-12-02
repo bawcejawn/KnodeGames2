@@ -102,6 +102,8 @@ function start() {
     if (!open(s) || saved.has(s)) return;
     if (draft.get(s) === c) draft.delete(s); else draft.set(s, c);
     render();
+    // D-1095: the basket holds at most 10 picks; the 10th sends at once (with a wallet).
+    if (draft.size >= 10 && me() && !sending) send();
   }
   /** The status strip: the next open game and when its picks lock (owner standard: the page is never silent). */
   function strip(now = Date.now()) {
@@ -117,7 +119,8 @@ function start() {
   }
   /** Starts whose pick was just sent: their cards flash once (owner default; none with reduced motion, see the CSS). */
   const flashed = new Set();
-  let moreOpen = false;
+  let answersOpen = false;
+  const skipped = new Map();   // start -> times skipped (card mode: a skipped card goes to the back)
   function render() {
     // Owner (M-703): a cancelled start (no schedule file) is not shown at all; the count is on the admin page.
     const now = Date.now(), starts = [...games.keys()].filter((s) => games.get(s)).sort((a, b) => a - b), box = $("ou-games");
@@ -138,17 +141,27 @@ function start() {
         el("div", { class: "ou-btns" }, btn(F.OVER, "More", "than the number", "ou-o"), btn(F.UNDER, "Fewer", "than the number", "ou-u")),
         el("p", { class: "ou-small", text: mine ? `Your pick: ${mine === "1" ? "More" : "Fewer"}. No changes.` : unread.has(s) ? "Couldn't read your pick for this game. Nothing is sent for it until it reads." : "" }));
     });
-    // D-1081 (pattern rule 4): the next game first; the other open games in one closed "More" row that stays open once
-    // the player opens it (a re-render keeps it), or opens by itself when one of them already has a pick in the draft.
-    // The card in front is the first game still open for picks (a game that just locked is not the next step).
-    const lead = Math.max(0, starts.findIndex((s) => open(s, now)));
-    const rest = cards.filter((_, i) => i !== lead), restStarts = starts.filter((_, i) => i !== lead);
-    if (!rest.length) box.replaceChildren(cards[lead]);
-    else {
-      const more = el("details", { class: "kg-more ou-more" }, el("summary", { text: `${rest.length} more open game${rest.length === 1 ? "" : "s"}` }), ...rest);
-      if (moreOpen || restStarts.some((s) => draft.has(s))) more.open = true;
-      more.addEventListener("toggle", () => { moreOpen = more.open; });
-      box.replaceChildren(cards[lead], more);
+    // D-1094 CARD MODE (owner, Tue 1 Dec), on today's games (page-only): ONE game card at a time. Tapping More or Fewer
+    // puts the pick in the basket and the next card comes in; "Skip for now" moves a card to the back. When every open
+    // game is answered, an "All done" screen. The basket sends up to 10 picks in one go, and a 10th pick sends at once.
+    const byStart = new Map(starts.map((s, i) => [s, cards[i]]));
+    const queue = starts.filter((s) => open(s, now) && !saved.has(s) && !draft.has(s)).sort((a, b) => (skipped.get(a) || 0) - (skipped.get(b) || 0) || a - b);
+    const openN = starts.filter((s) => open(s, now) && !saved.has(s)).length, doneN = openN - queue.length;
+    const answered = starts.filter((s) => draft.has(s) || saved.has(s));
+    const list = answered.length ? el("details", { class: "kg-more ou-answers" }, el("summary", { text: `Your answers (${answered.length})` }),
+      el("ul", {}, ...answered.map((s) => el("li", {}, `${hm(s)} · ${cardName(games.get(s).producer)}: ${(saved.get(s) || draft.get(s)) === F.OVER ? "More" : "Fewer"}`,
+        saved.has(s) ? el("span", { class: "muted", text: " (sent)" }) : el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { draft.delete(s); render(); } }, "Undo"))))) : null;
+    if (answersOpen && list) list.open = true;
+    if (list) list.addEventListener("toggle", () => { answersOpen = list.open; });
+    const dots = el("div", { class: "ou-dots", "aria-hidden": "true" }, ...Array.from({ length: openN }, (_, i) => el("i", { class: i < doneN ? "on" : "" })));
+    if (queue.length) {
+      const s = queue[0], card = byStart.get(s);
+      card.classList.add("ou-enter");
+      box.replaceChildren(...[el("p", { class: "ou-progress" }, `Card ${doneN + 1} of ${openN}`), dots, card,
+        queue.length > 1 ? el("p", { class: "ou-skip" }, el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { skipped.set(s, (skipped.get(s) || 0) + 1); render(); } }, "Skip for now")) : null, list].filter(Boolean));
+    } else {
+      box.replaceChildren(...[openN ? dots : null, el("div", { class: "ou-done" }, el("h3", { text: draft.size ? "All answered" : "All done for now" }),
+        el("p", { text: draft.size ? `${draft.size} pick${draft.size === 1 ? "" : "s"} ready to send.` : "You've answered every open game. A new game opens every 30 minutes." })), list].filter(Boolean));
     }
     }
     const n = [...draft.keys()].filter((s) => open(s, now) && games.get(s) && !unread.has(s)).length;
