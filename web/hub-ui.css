@@ -239,3 +239,15 @@
 .rules-shared h2 { margin-bottom: 6px; }
 .rules-shared .steps { margin-top: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .rules-link { margin: 6px 0 14px; }
+
+/* Home: space kept for boxes that fill in a moment after the page opens, so the page doesn't jump as they arrive
+   (layout shift; UI Hub, M-904 item 6). The space applies only while a box is still empty: once filled it takes its own
+   height, and every one of these boxes shows a plain line when there is nothing to list. */
+#band:empty { min-height: 120px; }
+#open-questions:empty { min-height: 220px; }
+#locked-questions:empty { min-height: 96px; }
+#ticker:empty { min-height: 132px; }
+#results-list:empty { min-height: 240px; }
+#lb-weeks:empty, #lb-kind:empty { min-height: 40px; }
+#lb-me:empty { min-height: 1.4em; }
+@media (max-width: 640px) { #band:empty { min-height: 150px; } #open-questions:empty { min-height: 260px; } }

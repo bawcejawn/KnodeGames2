@@ -10,7 +10,8 @@ test("N-C-3: a workflow-only change runs the CI guard (site.ci-deps)", () => {
   assert.doesNotMatch(ci, /^ {4}paths(-ignore)?:/m, "CI has no path filter, so workflow-only changes run it too");
   assert.match(ci, /^ {6}- run: npm test$/m, "CI runs npm test");
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-  assert.match(pkg.scripts.test, /tests\/audit\/site\.ci-deps\.test\.mjs/, "npm test runs the issue/trigger/permission guard");
+  assert.equal(pkg.scripts.test, "node tools/ci/run-list.mjs tests/fast-list.txt", "npm test runs the one-per-line list");
+  assert.match(fs.readFileSync(path.join(ROOT, "tests/fast-list.txt"), "utf8"), /^tests\/audit\/site\.ci-deps\.test\.mjs$/m, "npm test runs the issue/trigger/permission guard");
   const g = fs.readFileSync(path.join(ROOT, ".github/workflows/workflow-guard.yml"), "utf8");
   assert.match(g, /site\.ci-deps\.test\.mjs/, "workflow-guard.yml (manual) still runs it too");
 });

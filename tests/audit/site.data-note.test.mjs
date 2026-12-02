@@ -53,7 +53,8 @@ test("data-note.js: no network, no storage, no HTML strings, and it doesn't touc
 });
 
 test("each of the six pages loads data-note.js before its own script and calls KDataNote.set on its board or week card", () => {
-  const wiring = { blockx: "board-box", bracket: "week-box", golf: "card-box", fantasy: "sheet", vs: "results-box", overunder: "league-box" };
+  const wiring = { blockx: "stage",   // D-1081 (RL6 #268): the board is folded, so Block X shows the note on its round card
+    bracket: "week-box", golf: "card-box", fantasy: "sheet", vs: "results-box", overunder: "league-box" };
   for (const [g, box] of Object.entries(wiring)) {
     const h = read(`web/${g}.html`), p = read(`web/${g}.js`);
     assert.match(h, new RegExp(`<script src="data-note\\.js"></script>\\s*<script (type="module" )?src="${g}\\.js"></script>`), `${g}.html`);

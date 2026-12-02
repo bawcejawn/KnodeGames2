@@ -41,3 +41,38 @@ test("DoD-4 share: 'Copy my race' text once a run is over, nothing while it runs
   assert.match(js, /"Copy my race"/);
   for (const w of ["bet", "wager", "odds", "jackpot", "pot"]) assert.doesNotMatch(js.slice(js.indexOf("function shareRow")), new RegExp(`\\b${w}\\b`, "i"));
 });
+
+test("DoD-4 standard page (1 Dec): Your run under the title, reference parts folded and closed", () => {
+  const i = (s) => html.indexOf(s);
+  assert.ok(i('id="event-box"') < i('id="me-box"') && i('id="me-box"') < i('id="arena"'), "Your run sits between the title and the arena");
+  assert.match(html, /<details class="ln-panel ln-fold" id="field-box">/, "the Scouting report is a fold-out, closed");
+  assert.match(html, /<details class="ln-panel explain ln-fold" id="how"[^>]*>/, "How it works is a fold-out, closed");
+  assert.doesNotMatch(html, /<details[^>]*\bopen\b[^>]*id="(field-box|how)"/);
+  assert.match(html, /<details class="ln-fold-note"><summary>How points and the two boards work<\/summary>/);
+  assert.doesNotMatch(html, /ln-grid2/);
+  for (const id of ["field-rows", "field-sub", "me", "me-who", "track", "ln-board", "board-box", "lastnode-stake"]) assert.ok(html.includes(`id="${id}"`), id);
+});
+
+test("DoD-4 arena: more than 7 nodes shows the leader, your node, the node at risk and the 4 nearest the cut", () => {
+  const a = js.indexOf("  let lanesAll = false;"), b = js.indexOf("  function moreLanes(");
+  const make = (all) => new Function(`${js.slice(a, b).replace("let lanesAll = false;", `let lanesAll = ${all};`)}\nreturn shortLanes;`)();
+  const list = Array.from({ length: 12 }, (_, k) => ({ a: "n" + k }));
+  const short = make(false)(list, ["n5", null]);
+  assert.deepEqual(short.shown.map((x) => x.a), ["n0", "n5", "n8", "n9", "n10", "n11"]);
+  assert.equal(short.hidden, 6);
+  assert.equal(make(false)(list, [null, undefined]).shown.length, 5);
+  assert.equal(make(true)(list, []).shown.length, 12, "Show all");
+  assert.equal(make(false)(list.slice(0, 7), []).shown.length, 7, "7 or fewer: all shown");
+  assert.match(js, /`Show all \$\{SL\.total\} nodes \(\$\{SL\.hidden\} more\)`/);
+  assert.equal((js.match(/moreLanes\(track, SL\);/g) || []).length, 2, "both arena paths");
+});
+
+test("Last Node doc: week-7 rule, free-prize switch, hold gap and runbook", () => {
+  const doc = fs.readFileSync(new URL("../../docs/games/LastNodeStanding.md", import.meta.url), "utf8");
+  assert.match(doc, /FINAL_LUCK_FROM_WEEK = 7/);
+  assert.match(doc, /off through week 6 and on from week 7/);
+  assert.match(doc, /a held Last Node week rolls over/);
+  assert.match(doc, /## If something goes wrong \(runbook\)/);
+  assert.match(doc, /npm run prizes -- on 13 --send --from <week>/);
+  assert.doesNotMatch(doc, /Paused \(D-113\)/);
+});
