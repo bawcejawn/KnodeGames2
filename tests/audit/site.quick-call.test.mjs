@@ -60,8 +60,8 @@ test("the explainer uses Vault's pre-approved words exactly, and explains the sh
 
 test("three choices from the last 40 blocks, most active first; a tap shows the real next block's builder", async () => {
   const w = page(), d = w.document;
-  assert.equal(d.getElementById("quick-call").hidden, false);
   await until(() => d.querySelectorAll(".qc-pick").length === 3);
+  assert.equal(d.getElementById("quick-call").hidden, false, "shown once its picks arrive (owner bot review bug 7)");
   const picks = [...d.querySelectorAll(".qc-pick")];
   assert.match(picks[0].textContent, /Built \d+ of the last 40 blocks/);
   assert.equal(picks[0].title, A, "the busiest producer first");
@@ -121,6 +121,7 @@ test("network down: a plain message and Retry, never a raw error", async () => {
   const w = page({ fail: true }), d = w.document;
   await until(() => d.querySelector(".qc-retry"));
   assert.equal(d.querySelector(".qc-err").textContent, "Couldn't reach the Koinos network just now. Nothing was lost.");
+  assert.equal(d.getElementById("quick-call").hidden, true, "a chain that never answers leaves no empty card on Home (owner bot review bug 7)");
 });
 
 test("a block that never comes: a calm message and Retry", async () => {
