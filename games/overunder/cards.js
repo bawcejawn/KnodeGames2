@@ -55,13 +55,13 @@ export function minWindow(row) {
   const lmin = need < BigInt(L_MIN) ? BigInt(L_MIN) : need;
   return lmin > BigInt(L_MAX) ? null : Number(lmin);
 }
-/** The producers a card can be about: listed in the Ruler's producers file and able to fill a window of a day or less.
+/** The producers a card can be about: in the Ruler's producers file and able to expect 2 blocks within a day (Ruler, D-1094).
  *  Sorted by address so every reader picks the same one. Our own nodes are included (D-1096). */
 export function eligible(file) {
   if (!file || typeof file !== "object" || !Array.isArray(file.producers)) throw new Error("producers file is missing or malformed");
   const out = [];
   for (const r of file.producers) {
-    if (!r || !isAddr(r.a) || r.listed !== true || !digits(r.share) || !digits(r.form)) continue;
+    if (!r || !isAddr(r.a) || !digits(r.share) || !digits(r.form)) continue;   // in the file = signed in the last 28,800 blocks; minWindow keeps "more than 2 a day" (D-1094)
     const lmin = minWindow(r);
     if (lmin !== null) out.push({ a: r.a, share: r.share, form: r.form, lmin });
   }

@@ -16,7 +16,8 @@ const FILE = { v: 1, asOfBlock: 41500000, producers: [
   { a: A(1), share: "300000", form: "980000", listed: true },          // busy: Lmin 100
   { a: A(2), share: "1000", form: "1000000", listed: true },           // small: Lmin 2,000 (no short windows)
   { a: A(3), share: "50", form: "900000", listed: true },              // too small: Lmin above a day -> not eligible
-  { a: A(4), share: "200000", form: "1000000", listed: false },        // not listed -> not eligible
+  { a: A(4), share: "200000", form: "1000000", listed: false },        // not listed but fills 2 blocks in a day -> eligible (Ruler)
+  { a: A(6), share: "40", form: "1000000", listed: false },            // not listed and can't expect 2 in a day -> not eligible
   { a: A(5), share: "100000", form: "2000000", listed: true },         // form capped at 104%
 ] };
 const BLOCK = "0x" + "ab".repeat(32);
@@ -36,9 +37,10 @@ test("round mapping: card k of hour h is round (h+2)*10 + k-1; plays 2 hours lat
   assert.throws(() => C.roundOf(500000, 11)); assert.throws(() => C.roundOf(500000, 0));
 });
 
-test("eligibility: listed, able to expect 2 blocks within a day; sorted by address; our own node included (D-1096)", () => {
+test("eligibility: any producer in the file that can expect 2 blocks within a day ('listed' doesn't gate it: Ruler on #314); sorted; our own node included (D-1096)", () => {
   const e = C.eligible(FILE);
-  assert.deepEqual(e.map((r) => r.a), [OWN, A(1), A(2), A(5)].sort());
+  assert.deepEqual(e.map((r) => r.a), [OWN, A(1), A(2), A(4), A(5)].sort());
+  assert.ok(!e.some((r) => r.a === A(6)), "can't expect 2 in a day");
   assert.ok(e.some((r) => r.a === OWN));
   assert.equal(e.find((r) => r.a === A(1)).lmin, 100);
   assert.equal(e.find((r) => r.a === A(2)).lmin, 2000);    // ceil(2e12 / (1000 × 1e6))
