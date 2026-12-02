@@ -192,6 +192,7 @@
       <div class="bx-stage-foot">
         <div class="bx-lock" id="lock-line">Picks lock <b id="lock-clock">–:–</b> before the block</div>
         <p class="bx-mypick" id="your-pick" aria-live="polite">You haven't picked this round yet.</p>
+        <p class="bx-reveal" id="reveal" aria-live="polite" hidden></p>
         <button class="bx-cta" type="button" id="cta">Pick who signs it</button>
       </div>
       <div class="bx-bar"><i id="lock-bar"></i></div>
@@ -199,7 +200,7 @@
 
     <!-- D-1081 (owner feedback): the top of the page is this round, your pick and one button; everything else is folded. -->
     <details class="bx-how bx-more kg-more" id="pick-box">
-      <summary>Pick this round and the next ones</summary>
+      <summary>Pick this block, then the next ones</summary>
     <section class="bx-sec" id="targets-box">
       <div class="bx-sec-head"><h2>Open targets</h2><p id="game-rules"></p></div>
       <div class="bx-games" id="game-tabs" hidden></div>

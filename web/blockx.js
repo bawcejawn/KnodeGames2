@@ -314,16 +314,24 @@
             : edgeAt(r) ? el("em", { class: "bx-fun", title: "Due just before Sunday 00:00 UTC: if its block lands on Sunday, it counts on Today and All time, not the week", text: "May fall on Sunday: then a fun round" }) : null),
         chips, foot);
     });
-    // The soonest few, then the rest on request (6 on a wide screen, 3 on a phone).
-    const few = matchMedia("(max-width: 760px)").matches ? 3 : 6;
-    if (!showAll && cards.length > few) {
-      cards.length = few;
-      cards.push(el("button", { type: "button", class: "btn ghost bx-more", onclick: () => { showAll = true; renderTargets(true); } }, `Show all ${rounds.length} open targets`));
+    // D-1094 card mode (owner): one block at a time. The card shows one open block; "Next block" brings the next one
+    // (the same blocks for everyone, the same picks and scoring: presentation only). "Show all" lists them as before.
+    if (!showAll && cards.length > 1) {
+      const at = Math.max(0, rounds.indexOf(stepRound));
+      const go = (k) => { stepRound = rounds[Math.max(0, Math.min(rounds.length - 1, k))]; renderTargets(true); const c = document.querySelector("#targets .bx-t"); if (c) c.focus({ preventScroll: true }); };
+      const card1 = cards[at];
+      card1.setAttribute("tabindex", "-1");
+      const nav = el("div", { class: "bx-step", role: "group", "aria-label": "Open blocks" },
+        el("button", { type: "button", class: "btn btn-ghost", disabled: at === 0 ? "" : null, onclick: () => go(at - 1) }, "Back"),
+        el("span", { class: "bx-step-n", text: `Block ${at + 1} of ${rounds.length}` }),
+        el("button", { type: "button", class: "btn btn-ghost", disabled: at === rounds.length - 1 ? "" : null, onclick: () => go(at + 1) }, "Next block"));
+      const all = el("button", { type: "button", class: "btn ghost bx-more", onclick: () => { showAll = true; renderTargets(true); } }, `Show all ${rounds.length} open blocks`);
+      cards.length = 0; cards.push(card1, nav, all);
     }
     list.replaceChildren(...cards);
     renderQueue();
   }
-  let showAll = false;
+  let showAll = false, stepRound = null;   // D-1094: the block shown in card mode (null = the next one up)
   const etaText = (r) => `about ${clock(about(G.target(r)))} · locks in ${dur(secsTo(G.lockHeight(r)) * 1000)}`;
   // Owner, 5 Nov: "after they select the producer it gives a pop up to pick them or x out and select another".
   // Tapping a producer opens one small box: the pick, what it scores, and two buttons (Pick / Choose another).
@@ -645,6 +653,8 @@
         if (!onChain) await new Promise((res) => setTimeout(res, 3000));
       }
       drafts.delete(r);
+      // D-1094: the answered card leaves; the next open block is the one shown when the box closes.
+      if (onChain) { const rs = offer(), i = rs.indexOf(r); if (i >= 0 && i + 1 < rs.length) stepRound = rs[i + 1]; }
       if (onChain) pickModal("ok", "Pick confirmed", [el("p", {}, "Your pick: ", el("b", { text: nameOf(producer) }), ` for block ${fmt(h)}.`),
         el("p", { class: "bx-result-at" }, "Result about ", el("b", { text: clock(about(h)) })),
         el("div", { class: "bx-after" }, remindButtons(h), shareButton(h)),
@@ -761,7 +771,27 @@
     if (!e.card && !e.void) return undefined;
     return !e.void && p[1] === e.signer ? e.points : 0;
   };
+  /** D-1094 reveal and streak (page-only, from the published results): the last recorded block, who signed it, how the
+   *  crowd did, how you did; and your run of right picks, newest first (a miss or a skipped block with a pick ends it). */
+  function renderReveal() {
+    const box = $("reveal");
+    if (!box) return;
+    const done = [...weeks.values()].flatMap((w) => w.targets).filter((t) => t && Number.isInteger(t.height) && !t.void && t.signer).sort((a, b) => b.height - a.height);
+    const t = done[0];
+    if (!t) { box.hidden = true; return; }
+    const who = me(), p = who && Array.isArray(t.picks) ? t.picks.find((x) => x[0] === who) : null;
+    const pp = p ? shownPts(t, p) : undefined;
+    const sp = (t.picks || []).map((x) => shownPts(t, x)), right = sp.filter((x) => x > 0).length;
+    let streak = 0;
+    if (who) for (const u of done) { const q = (u.picks || []).find((x) => x[0] === who); if (!q) continue; const v = shownPts(u, q); if (v > 0) streak++; else break; }
+    box.hidden = false;
+    box.replaceChildren(
+      el("span", {}, `Last block ${fmt(t.height)}: `, el("b", { text: nameOf(t.signer) }), ` signed it. ${sp.length ? `${right} of ${sp.length} picked right.` : "No picks on it."}`),
+      p ? el("span", { class: pp > 0 ? "ok" : "no", text: pp === undefined ? " Your pick: being scored." : pp > 0 ? ` You were right: +${pts(pp)}.` : " Your pick missed." }) : null,
+      streak >= 2 ? el("span", { class: "bx-streak", text: ` ${streak} right in a row.` }) : null);
+  }
   function renderResults() {
+    renderReveal();
     const all = [...weeks.values()].flatMap((w) => w.targets).filter((t) => t && Number.isInteger(t.height)).sort((a, b) => b.height - a.height).slice(0, 8);
     $("results-box").hidden = !all.length;
     const who = me();
