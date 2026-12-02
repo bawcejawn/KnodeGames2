@@ -5,11 +5,15 @@ import fs from "node:fs";
 import { test } from "node:test";
 const read = (f) => fs.readFileSync(new URL(`../../web/${f}`, import.meta.url), "utf8");
 
-test("the Scouting report's node names wrap at every width (phone included)", () => {
-  const css = read("lastnode.css");
-  const sm = css;
-  assert.match(sm, /\.ln \.hist td\.who \{ white-space: normal; \}/);
-  assert.match(sm, /\.ln \.hist td\.who a \{ overflow-wrap: anywhere;/);
+test("the Scouting report: one line per node, empty columns hidden, short VHP on phones (owner, 1 Dec D-1081)", () => {
+  const css = read("lastnode.css"), js = read("lastnode.js"), html = read("lastnode.html");
+  assert.match(css, /\.ln \.hist td\.who a \{[^}]*white-space: nowrap;/);
+  assert.match(css, /\.ln-no-hour \.hist \.col-exp, \.ln-no-hour \.hist \.col-luck \{ display: none; \}/);
+  assert.match(css.slice(css.lastIndexOf("@media (max-width: 640px)")), /\.ln \.hist \.col-exp, \.ln \.hist \.col-luck \{ display: none; \}/);
+  assert.match(js, /\$\("field-box"\)\.classList\.toggle\("ln-no-hour", !\(df && df\.hours && df\.hours\.length\)\)/);
+  assert.match(js, /notation: "compact", maximumSignificantDigits: 3/);
+  for (const c of ["col-who", "col-vhp", "col-exp", "col-luck", "col-rel"]) assert.ok(html.includes(`class="${c}"`) || html.includes(`class="num ${c}"`), c);
+  assert.doesNotMatch(js + html, /hide-sm/);
 });
 
 test("an old board.json means 'results behind', checked before the ruler-late note", () => {

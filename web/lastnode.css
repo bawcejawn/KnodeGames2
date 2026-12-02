@@ -134,9 +134,10 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
 /* Live checks, 24 and 30 Nov: a long producer name ("Koinnoisseur's max VHP pool · 18UY…") made the Scouting report
    wider than its card: 556 px on a 360/390 px phone, 766 px in a 720 px window. The name wraps inside its cell at
    every width. */
-.ln .hist td.who { white-space: normal; }
 .ln .hist td.who > span.ln-whobox { display: flex; min-width: 0; }
-.ln .hist td.who a { overflow-wrap: anywhere; min-width: 0; }
+/* Owner, 1 Dec (D-1081): never break a name letter by letter. One line per node; a long name ends in "…" (addresses
+   are already shortened in the middle by names.js). The fixed table layout keeps the table inside its card. */
+.ln .hist td.who a { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ln .hist td.rel { white-space: nowrap; }
 .ln .relbar { display: inline-block; width: 70px; height: 8px; border-radius: 99px; background: var(--ln-tint); vertical-align: middle; margin-right: 8px; overflow: hidden; }
 .ln .relbar i { display: block; height: 100%; }
@@ -178,7 +179,6 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
   .ln-lane { grid-template-columns: 36px minmax(0, 1fr) 5.4rem; gap: 6px 10px; }
   .ln-lane .ln-badge { width: 36px; height: 36px; font-size: 14px; }
   .ln-run { grid-column: 1 / -1; grid-row: 2; }
-  .ln .hist .hide-sm { display: none; }
   .ln .hist th, .ln .hist td { padding: 9px 4px; }
   .ln .relbar { width: 40px; margin-right: 6px; }
   .ln-runcard { grid-template-columns: auto minmax(0, 1fr); }
@@ -190,3 +190,40 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
 /* DoD-4 share (30 Nov): the copy-text row under the run card. */
 .ln-share-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .ln-share { flex-basis: 100%; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+
+/* DoD-4 standard page (1 Dec): one page, the play area on the first screen, reference parts folded.
+   At 390 px it went from 8.2 screens (live, 30 Nov) to about 2.5. */
+#me-box { margin: 0 0 16px; }
+#field-box, #board-box, #lastnode-stake { margin-top: 16px; }
+.ln-fold > summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 12px; }
+.ln-fold > summary > .note { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+.ln-fold > summary::-webkit-details-marker { display: none; }
+.ln-fold > summary h2 { margin: 0; }
+.ln-fold > summary::after { content: "Show"; grid-column: 2; grid-row: 1; font-size: 14px; font-weight: 700; color: var(--ln-accent); }
+.ln-fold[open] > summary::after { content: "Hide"; }
+.ln-fold[open] > summary { margin-bottom: 10px; }
+.ln-fold-note > summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--ln-muted); margin-top: 10px; }
+.ln-more { align-self: center; margin-top: 2px; padding: 8px 16px; border-radius: 99px; border: 1px solid var(--ln-line); background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.ln-fold > summary:focus-visible, .ln-fold-note > summary:focus-visible, .ln-more:focus-visible { outline: 2px solid var(--ln-accent); outline-offset: 2px; }
+@media (max-width: 640px) {
+  /* DoD-4: one short row per lane on a phone. The VHP line stays for your node, the winner, the node at risk and the one just cut. */
+  .ln-lane { grid-template-rows: auto auto; padding: 6px 10px; row-gap: 4px; }
+  .ln-lane .ln-badge { grid-row: 1 / span 2; }
+  .ln-lane .ln-num { grid-column: 3; grid-row: 1 / span 2; }
+  .ln-run { grid-column: 2; grid-row: 2; height: 8px; }
+  .ln-lane:not(.danger):not(.mine):not(.winner):not(.just-out) .ln-who small { display: none; }
+}
+/* Scouting report columns (D-1081). Phones: node, VHP, last 24 h. Wider: also Expected and Luck once an hour is in. */
+.ln table.hist { table-layout: fixed; }
+.ln .hist .col-vhp { width: 5rem; }
+.ln .hist .col-exp { width: 6rem; }
+.ln .hist .col-luck { width: 5.5rem; }
+.ln .hist .col-rel { width: 8.5rem; }
+.ln-no-hour .hist .col-exp, .ln-no-hour .hist .col-luck { display: none; }
+@media (max-width: 640px) {
+  .ln .hist .col-exp, .ln .hist .col-luck { display: none; }
+  .ln .hist .col-vhp { width: 3.6rem; }
+  .ln .hist .col-rel { width: 5.2rem; }
+  .ln .hist td.col-rel .relbar { width: 28px; margin-right: 4px; }
+  .ln .hist td.who > span.ln-whobox { gap: 8px; }
+}
