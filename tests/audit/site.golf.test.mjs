@@ -199,7 +199,7 @@ test("Golf scorecard: a live hole with too few scorers reads \"Not counted yet\"
   assert.match(draw, /const counted = scoring\.length >= 2 \? scoring\.length - 1 : 0;/, "par counts only holes on the cards");
   const not = draw.indexOf("if (!counts(h))"), lost = draw.indexOf('"Didn\'t play"');
   assert.ok(not > 0 && not < lost, "the not-counted branch runs before the Didn't-play line");
-  assert.match(draw, /el\("span", \{ class: "gf-tag", text: "Not counted yet" \}\), el\("span", \{ class: "gf-name", text: h\.why \|\| "" \}\)/);
+  assert.match(draw, /el\("span", \{ class: "gf-tag", text: wf\.final \? "Not counted" : "Not counted yet" \}\), el\("span", \{ class: "gf-name", text: h\.why \|\| "" \}\)/, "RL3: a final week says \"Not counted\" (it never will count)");
   assert.match(js, /function playedBy\(wf, card, who\)/);
   assert.equal((js.match(/const played = playedBy\(wf, card, who\);/g) || []).length, 2, "next step and to-do both count a hole the wallet played but that isn't counted yet");
 });

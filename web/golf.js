@@ -100,7 +100,7 @@
         const game = gameCell(h.id, h.name);
         return el("tr", { class: "gf-off" }, el("td", { class: "gf-hole", text: String(n) }), game,
           el("td", { class: "hide-sm gf-place", text: "–" }), el("td", { class: "num", text: "–" }),
-          el("td", { class: "num" }, el("span", { class: "gf-tag", text: "Not counted yet" }), el("span", { class: "gf-name", text: h.why || "" })));
+          el("td", { class: "num" }, el("span", { class: "gf-tag", text: wf.final ? "Not counted" : "Not counted yet" }), el("span", { class: "gf-name", text: h.why || "" })));
       }
       const x = byHole.get(h.id);
       const s = x ? x[1] : G.LOST;
