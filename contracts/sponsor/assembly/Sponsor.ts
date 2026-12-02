@@ -20,6 +20,9 @@ const FREE_USAGE_SPACE = 3;
 const ACCOUNT_BUCKET_SPACE = 4;
 /** v4: everyone's hourly pace allowance (config.pace_pct). */
 const PACE_SPACE = 5;
+/** v4: the owner's pause list (one record per paused wallet) and its size. */
+const PAUSE_SPACE = 6;
+const PAUSE_COUNT_SPACE = 7;
 
 const ADDRESS_LENGTH = 25;
 const SIGNATURE_LENGTH = 65;
@@ -98,6 +101,11 @@ export function bucketLeft(c: u64, b: sponsor.bucket, now: u64): u64 {
   return bucketLeftOver(c, b, now, MS_PER_DAY);
 }
 export const MS_PER_HOUR: u64 = 3600000;
+/** v4: the owner paused this wallet (abuse). */
+export const PAUSED = "SPONSOR: this wallet is paused by the owner";
+/** v4: at most 100 wallets on the pause list, each paused at most 30 days ahead. */
+export const MAX_PAUSED: u32 = 100;
+export const MAX_PAUSE_MS: u64 = 30 * 86400000;
 /** v4: everyone's sponsored sends this hour have reached config.pace_pct of the sponsor's Mana. */
 export const PACE_USED_UP = "SPONSOR: the sponsor's hourly pace is used up (more is free within the hour)";
 /** v4: the sponsor's Mana is at config.reserve_mana: only withdrawals are paid. */
@@ -180,6 +188,22 @@ export class Sponsor {
     () => new sponsor.bucket()
   );
 
+  /** v4: the owner's pause list. */
+  pauses: Storage.Map<Uint8Array, sponsor.pause_record> = new Storage.Map(
+    this.contractId,
+    PAUSE_SPACE,
+    sponsor.pause_record.decode,
+    sponsor.pause_record.encode,
+    () => new sponsor.pause_record()
+  );
+  pauseCount: Storage.Obj<sponsor.pause_count> = new Storage.Obj(
+    this.contractId,
+    PAUSE_COUNT_SPACE,
+    sponsor.pause_count.decode,
+    sponsor.pause_count.encode,
+    () => new sponsor.pause_count()
+  );
+
   /** Everyone's Mana today for answers by free (non-player) wallets: day and used_day only. */
   freeUsage: Storage.Obj<sponsor.usage> = new Storage.Obj(
     this.contractId,
@@ -221,6 +245,8 @@ export class Sponsor {
     System.require(signed.length == 1, "SPONSOR: only the payee may sign");
     // v4: a wallet with enough Mana of its own pays for itself (one chain read, no storage).
     System.require(cfg.self_pay_mana == 0 || ownMana(payee) < cfg.self_pay_mana, OWN_MANA);
+    // v4: a wallet the owner paused (one read).
+    System.require(this.pauses.get(payee)!.until_ms <= System.getHeadInfo().head_block_time, PAUSED);
 
     const tx = System.getTransaction();
     const ops = tx.operations;
@@ -252,10 +278,13 @@ export class Sponsor {
     );
     const all = this.totalUsage.get()!;
     const allDay: u64 = all.day == day ? all.used_day : 0;
-    System.require(
-      allDay <= cfg.max_mana_per_day && rcLimit <= cfg.max_mana_per_day - allDay,
-      "SPONSOR: today's sponsored mana is used up"
-    );
+    // v4: with the hourly pace on, the sponsor's own Mana sets the total; the fixed daily total no longer limits.
+    if (cfg.pace_pct == 0) {
+      System.require(
+        allDay <= cfg.max_mana_per_day && rcLimit <= cfg.max_mana_per_day - allDay,
+        "SPONSOR: today's sponsored mana is used up"
+      );
+    }
     // v4: the wallet's refilling allowance (C over 24 hours).
     let walletLeft: u64 = 0;
     if (cfg.wallet_mana > 0) {
@@ -335,13 +364,15 @@ export class Sponsor {
     const t = this.get_total_usage(new sponsor.get_total_usage_arguments());
     const leftDay = cfg.max_mana_per_account_day > u.used_day ? cfg.max_mana_per_account_day - u.used_day : 0;
     const leftWeek = cfg.max_mana_per_account_week > u.used_week ? cfg.max_mana_per_account_week - u.used_week : 0;
-    const leftAll = cfg.max_mana_per_day > t.used_day ? cfg.max_mana_per_day - t.used_day : 0;
+    // v4: with the hourly pace on, the fixed daily total no longer limits (u64 max = no limit).
+    const leftAll: u64 = cfg.pace_pct > 0 ? u64.MAX_VALUE : (cfg.max_mana_per_day > t.used_day ? cfg.max_mana_per_day - t.used_day : 0);
     out.left_today = leftDay < leftAll ? leftDay : leftAll;
     out.left_this_week = leftWeek;
     const walletLeft: u64 = cfg.wallet_mana > 0 ? bucketLeft(cfg.wallet_mana, this.accountBucket.get(args.account!)!, System.getHeadInfo().head_block_time) : 0;
     out.left_wallet = walletLeft;
     const rc = args.rc_limit;
     if (!cfg.enabled) out.reason = "switched off";
+    else if (this.pauses.get(args.account!)!.until_ms > System.getHeadInfo().head_block_time) out.reason = "this wallet is paused by the owner";
     else if (cfg.self_pay_mana > 0 && ownMana(args.account!) >= cfg.self_pay_mana) out.reason = "this wallet has its own Mana, so it pays for itself";
     else if (rc == 0 || rc > cfg.max_mana_per_tx) out.reason = "mana limit above the per-transaction cap";
     else if (cfg.reserve_mana > 0 && !reserveRoom(ownMana(this.contractId), cfg.reserve_mana, rc)) out.reason = "the sponsor's Mana is at its reserve, so only withdrawals are paid now";
@@ -365,6 +396,46 @@ export class Sponsor {
       else out.ok = true;
     }
     return out;
+  }
+
+  /** v4: pause one wallet until until_ms (at most 30 days ahead; at most 100 wallets listed). Owner's key only. */
+  set_pause(args: sponsor.set_pause_arguments): sponsor.empty_object {
+    System.require(
+      System.checkAuthority(authority.authorization_type.contract_call, this.contractId),
+      "SPONSOR: needs the sponsor wallet's own key"
+    );
+    System.require(isAddress(args.account), "SPONSOR: invalid wallet address");
+    const now = System.getHeadInfo().head_block_time;
+    System.require(args.until_ms > now && args.until_ms - now <= MAX_PAUSE_MS, "SPONSOR: a pause ends in the future, at most 30 days ahead");
+    const had = this.pauses.get(args.account!)!.until_ms > 0;
+    const n = this.pauseCount.get()!;
+    if (!had) {
+      System.require(n.count < MAX_PAUSED, "SPONSOR: at most 100 wallets on the pause list (clear some first)");
+      this.pauseCount.put(new sponsor.pause_count(n.count + 1));
+    }
+    this.pauses.put(args.account!, new sponsor.pause_record(args.until_ms));
+    return new sponsor.empty_object();
+  }
+
+  /** v4: take one wallet off the pause list. Owner's key only. */
+  clear_pause(args: sponsor.clear_pause_arguments): sponsor.empty_object {
+    System.require(
+      System.checkAuthority(authority.authorization_type.contract_call, this.contractId),
+      "SPONSOR: needs the sponsor wallet's own key"
+    );
+    System.require(isAddress(args.account), "SPONSOR: invalid wallet address");
+    if (this.pauses.get(args.account!)!.until_ms > 0) {
+      this.pauses.remove(args.account!);
+      const n = this.pauseCount.get()!;
+      this.pauseCount.put(new sponsor.pause_count(n.count > 0 ? n.count - 1 : 0));
+    }
+    return new sponsor.empty_object();
+  }
+
+  /** v4: when one wallet's pause ends (0 = not listed). */
+  get_pause(args: sponsor.get_pause_arguments): sponsor.pause_record {
+    System.require(args.account != null, "SPONSOR: account missing");
+    return this.pauses.get(args.account!)!;
   }
 
   set_config(args: sponsor.set_config_arguments): sponsor.empty_object {

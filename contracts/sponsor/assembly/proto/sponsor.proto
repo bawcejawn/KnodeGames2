@@ -199,6 +199,39 @@ message set_config_arguments {
   config config = 1;
 }
 
+// @description v4: pause sponsoring for one wallet until a time (at most 30 days ahead; at most 100 wallets listed). Needs the sponsor wallet's own key.
+// @read-only false
+// @result empty_object
+message set_pause_arguments {
+  bytes account = 1 [(koinos.btype) = ADDRESS];
+  // Head block time (ms) the pause ends.
+  uint64 until_ms = 2 [jstype = JS_STRING];
+}
+
+// @description v4: take one wallet off the pause list. Needs the sponsor wallet's own key.
+// @read-only false
+// @result empty_object
+message clear_pause_arguments {
+  bytes account = 1 [(koinos.btype) = ADDRESS];
+}
+
+// @description v4: when one wallet's pause ends (0 = not paused)
+// @read-only true
+// @result pause_record
+message get_pause_arguments {
+  bytes account = 1 [(koinos.btype) = ADDRESS];
+}
+
+// v4: one paused wallet. until_ms 0 = not listed.
+message pause_record {
+  uint64 until_ms = 1 [jstype = JS_STRING];
+}
+
+// v4: how many wallets are on the pause list (expired ones count until cleared).
+message pause_count {
+  uint32 count = 1;
+}
+
 // Emitted by set_config.
 message config_event {
   config config = 1;

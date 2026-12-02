@@ -48,6 +48,27 @@
       "return": "sponsor.empty_object",
       "read_only": false,
       "description": "Change the settings. Needs the sponsor wallet's own key."
+    },
+    "set_pause": {
+      "entry_point": 966968548,
+      "argument": "sponsor.set_pause_arguments",
+      "return": "sponsor.empty_object",
+      "read_only": false,
+      "description": "v4: pause sponsoring for one wallet until a time (at most 30 days ahead; at most 100 wallets listed). Needs the sponsor wallet's own key."
+    },
+    "clear_pause": {
+      "entry_point": 464485714,
+      "argument": "sponsor.clear_pause_arguments",
+      "return": "sponsor.empty_object",
+      "read_only": false,
+      "description": "v4: take one wallet off the pause list. Needs the sponsor wallet's own key."
+    },
+    "get_pause": {
+      "entry_point": 1926976380,
+      "argument": "sponsor.get_pause_arguments",
+      "return": "sponsor.pause_record",
+      "read_only": true,
+      "description": "v4: when one wallet's pause ends (0 = not paused)"
     }
   },
   "koilib_types": {
@@ -383,6 +404,65 @@
             "fields": {
               "config": {
                 "type": "config",
+                "id": 1
+              }
+            }
+          },
+          "set_pause_arguments": {
+            "fields": {
+              "account": {
+                "type": "bytes",
+                "id": 1,
+                "options": {
+                  "(koinos.btype)": "ADDRESS"
+                }
+              },
+              "until_ms": {
+                "type": "uint64",
+                "id": 2,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
+              }
+            }
+          },
+          "clear_pause_arguments": {
+            "fields": {
+              "account": {
+                "type": "bytes",
+                "id": 1,
+                "options": {
+                  "(koinos.btype)": "ADDRESS"
+                }
+              }
+            }
+          },
+          "get_pause_arguments": {
+            "fields": {
+              "account": {
+                "type": "bytes",
+                "id": 1,
+                "options": {
+                  "(koinos.btype)": "ADDRESS"
+                }
+              }
+            }
+          },
+          "pause_record": {
+            "fields": {
+              "until_ms": {
+                "type": "uint64",
+                "id": 1,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
+              }
+            }
+          },
+          "pause_count": {
+            "fields": {
+              "count": {
+                "type": "uint32",
                 "id": 1
               }
             }
