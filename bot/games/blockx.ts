@@ -61,6 +61,15 @@ export function withinFrom(v: string): number | null {
   if (!/^[1-9][0-9]{0,11}$/.test(s)) throw new Error(`BLOCKX_WITHIN_FROM must be off or a block number, not ${JSON.stringify(v)}`);
   return Number(s);
 }
+/** BLOCKX_WITHIN_COUNT_FROM_WEEK (D-1099, Vault V318-3): "" or "off" = within-N picks never count (shadow: recorded and
+ *  shown, never in a board, a vault file or the 3-day prize rule); a vault week number N = they count from week N on.
+ *  Weeks before N are shadow weeks. Anything else throws. */
+export function withinCountFrom(v: string): number | null {
+  const s = String(v).trim();
+  if (s === "" || s === "off") return null;
+  if (!/^[1-9][0-9]{0,5}$/.test(s)) throw new Error(`BLOCKX_WITHIN_COUNT_FROM_WEEK must be off or a vault week number, not ${JSON.stringify(v)}`);
+  return Number(s);
+}
 /** Capacity (owner, 12 Nov): a Block X file past 60% of the 2 MB publish limit warns in every run (the same line as
  *  every game, claude/capacity/TO-GAMES-2MB-WEEKLY-FILE-LIMIT-2026-11-12.md). */
 export const SIZE_WARN_BYTES = Math.floor(0.6 * 2048 * 1024);
@@ -135,7 +144,7 @@ export type Opts = {
   head?: { height: number; time: number; lib: number };
   /** The VHP ruler switch (BLOCKX_RULER_FROM_WEEK) and its ledger, for the tests (the workflow uses the variable and
    *  BLOCKX_VHP_DATA). rulerEntryOf: tests' own scoring of one target (default: RR.entryFor on the ledger). */
-  rulerFrom?: number | null; rulerLedger?: any; withinFrom?: number | null;
+  rulerFrom?: number | null; rulerLedger?: any; withinFrom?: number | null; withinCountFrom?: number | null;
   rulerEntryOf?: (t: any, lead: number, now: number, old: RR.RulerTarget | null) => RR.RulerTarget;
 };
 
@@ -576,6 +585,7 @@ export async function run(o: Opts) {
   // Within 5 / within 10 (Vault M-688 condition 3): the switch names a START BLOCK; only targets at or after it carry the
   // window's signers. Unset (or "off") = off. Anything else stops the run (never a guess).
   const WITHIN_FROM = o.withinFrom !== undefined ? o.withinFrom : withinFrom(E.BLOCKX_WITHIN_FROM ?? "");
+  const WITHIN_COUNT = o.withinCountFrom !== undefined ? o.withinCountFrom : withinCountFrom(E.BLOCKX_WITHIN_COUNT_FROM_WEEK ?? "");
   const rulerMode = (w: number) => RR.modeOf(w, RULER_FROM);
   let rulerL: any = o.rulerLedger;
   const problems: string[] = [];
@@ -1129,6 +1139,8 @@ export async function run(o: Opts) {
       // Within 5 / within 10 (games 18, 19; one board, D-298): scored on the ruler entry's card, X's void and credit.
       for (const [n, list] of [[5, t.w5], [10, t.w10]] as [5 | 10, WPick[] | undefined][]) {
         if (!list || !t.next) continue;
+        // D-1099 / V318-3: a shadow week's within-N picks are recorded and shown, but nothing that pays sees them.
+        if (WITHIN_COUNT === null || wf.week < WITHIN_COUNT) continue;
         const sc = withinScore(wf.week, t);
         if (!sc) continue;   // not scored by the ruler yet (an ON week waits), or not an ON week: nothing counts yet
         for (const [player, producer, pickTime, ranked] of list) {

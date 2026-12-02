@@ -225,7 +225,7 @@ test("within-N: an ON week with games 18/19 picks is recounted in tenths (JS = P
   assert.ok(edge, "the fixture has a producer that first signs after the within-5 window");
   const t = { ...target, next, w5: [[B, hitter, T_X - 3600000, 0], [D, edge, T_X - 3600000, 0]], w10: [[C, hitter, T_X - 3600000, 0], ...(miss ? [[B, miss, T_X - 3600000, 0]] : [])] };
   const pub = (() => { const p = tmp(); write(p, "W004.json", { ...weekFile, targets: [t] }); write(p, "X004-1.json", dayFile(4, "on", e)); return p; })();
-  const NOW5 = GENESIS + 5 * WEEK + 3600000, env = { BLOCKX_RULER_FROM_WEEK: "4", WITHIN_PY: path.resolve(APP, "bot/within_worth.py") };
+  const NOW5 = GENESIS + 5 * WEEK + 3600000, env = { BLOCKX_RULER_FROM_WEEK: "4", BLOCKX_WITHIN_COUNT_FROM_WEEK: "4", WITHIN_PY: path.resolve(APP, "bot/within_worth.py") };
   const cr = BigInt(e.credits[hitter] ?? 0);
   const w5 = W.scoreWithin(card, hitter, [signer, ...next], 5, 120, false, cr).pts10, w10 = W.scoreWithin(card, hitter, [signer, ...next], 10, 120, false, cr).pts10;
   assert.ok(w5 > 0 && w10 > 0, "the hitter signs in the window and has an entry");
@@ -239,6 +239,18 @@ test("within-N: an ON week with games 18/19 picks is recounted in tenths (JS = P
   const bad = tmp(); write(bad, "board.json", board(Object.entries({ ...want, [B]: w5 + 1 }).map(([a, p]) => row(a, p))));
   const rb = check(bad, pub, { now: NOW5, env });
   assert.ok(rb.held.includes("blockx/board.json"), rb.out); assert.match(rb.out, /points aren't the ruler's/);
+  // D-1099 / V318-3: in a shadow week (count week unset, off or later) the Python recount takes exact picks only: the
+  // exact-only board passes, and the board above (with the within tenths) holds. A bad count value stops the check.
+  const exactOnly = tmp(); write(exactOnly, "board.json", board([A, target.picks[1][0]].map((a) => ({ a, place: 1, boardPlace: 1, pts: want[a] / 10, correct: want[a] > 0 ? 1 : 0, picks: 1, days: 1, lastCorrect: 0, ranked: false }))));
+  for (const v of ["", "off", "5"]) {
+    const sh = { ...env, BLOCKX_WITHIN_COUNT_FROM_WEEK: v };
+    const rs = check(exactOnly, pub, { now: NOW5, env: sh });
+    assert.ok(!rs.held.includes("blockx/board.json"), `shadow (${JSON.stringify(v)}): ${rs.out}`);
+    const rw = check(ok, pub, { now: NOW5, env: sh });
+    assert.ok(rw.held.includes("blockx/board.json"), `shadow (${JSON.stringify(v)}) with tenths: ${rw.out}`);
+  }
+  const rx = check(exactOnly, pub, { now: NOW5, env: { ...env, BLOCKX_WITHIN_COUNT_FROM_WEEK: "week 9" } });
+  assert.match(rx.out, /BLOCKX_WITHIN_COUNT_FROM_WEEK must be empty, off or a vault week number/);
   // The day file's credits are recomputed in Python: a changed credit holds that day file.
   const pubBad = (() => { const p = tmp(); write(p, "W004.json", { ...weekFile, targets: [t] }); write(p, "X004-0.json", { ...dayFile(4, "on"), day: 0, targets: [] }); return p; })();
   const inc = tmp(); write(inc, "X004-1.json", dayFile(4, "on", { ...e, credits: { ...e.credits, [hitter]: (e.credits[hitter] ?? 0) === 0 ? 1 : 0 } }));
@@ -280,7 +292,7 @@ test("within-N recount uses the picked producer's partial credit (half credit pa
   const B = "1W3333333333333333333333333333333";
   const t = { ...target, next, w5: [[B, hitter, T_X - 3600000, 0]], w10: [] };
   const pub = (() => { const p = tmp(); write(p, "W004.json", { ...weekFile, targets: [t] }); write(p, "X004-1.json", dayFile(4, "on", e)); return p; })();
-  const NOW5 = GENESIS + 5 * WEEK + 3600000, env = { BLOCKX_RULER_FROM_WEEK: "4", WITHIN_PY: path.resolve(APP, "bot/within_worth.py") };
+  const NOW5 = GENESIS + 5 * WEEK + 3600000, env = { BLOCKX_RULER_FROM_WEEK: "4", BLOCKX_WITHIN_COUNT_FROM_WEEK: "4", WITHIN_PY: path.resolve(APP, "bot/within_worth.py") };
   const half = W.scoreWithin(card, hitter, [signer, ...next], 5, 120, false, 500000n).pts10, full = W.scoreWithin(card, hitter, [signer, ...next], 5, 120, false, 1000000n).pts10;
   assert.ok(half > 0 && full > half, `half ${half}, full ${full}`);
   const exact = e.void ? 0 : e.points * 10;
