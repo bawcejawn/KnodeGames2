@@ -97,6 +97,8 @@ function checkKitFields(m, need) {
   }
   if (m.maxRoundPoints !== undefined) need(Number.isInteger(m.maxRoundPoints) && m.maxRoundPoints >= 1 && m.maxRoundPoints <= 1000000, "maxRoundPoints: a whole number from 1 to 1,000,000");
   for (const f of ["liveWeek", "liveBoard", "roundsCorrectable", "inputsFile", "vhpData", "cardPerRound", "resultNeedsPicks"]) if (m[f] !== undefined) need(typeof m[f] === "boolean", `${f}: true or false`);
+  // RL1 (#322): card mode is free play only until the publish check can rebuild per-player (signer-count) results.
+  if (m.resultNeedsPicks === true) need(Array.isArray(m.kinds) && !m.kinds.includes("staked"), "resultNeedsPicks: free play only (kinds without \"staked\") until the publish check can rebuild per-player results (#322)");
   // B2 (2): liveBoard (a display-only live.json for a staked weekly game) is for games without liveWeek's open week copy.
   if (m.liveBoard === true) need(m.liveWeek !== true, "liveBoard: only for a game without liveWeek (a liveWeek game already publishes its open week)");
   // FC-9: the inputs file is made this many hours before the week opens (default 48 = Saturday 00:00 UTC), at most
