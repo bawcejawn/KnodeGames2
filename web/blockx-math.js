@@ -151,28 +151,37 @@
   const playEnd = (w, from = RHYTHM_FROM_WEEK) => GENESIS + w * WEEK + (w >= from ? 6 * DAY : WEEK);
 
   // ── leaderboard ──
-  /** rows: [{ player, round, height (target), time (target block time), pickTime, correct, pts }] (pts in hundredths).
-   *  Returns [{ player, pts, correct, picks, lastCorrect, days }] ranked. */
+  /** rows: [{ player, round, height (target), time (target block time), pickTime, correct, pts, pts10? }].
+   *  Returns [{ player, pts, correct, picks, lastCorrect, days }] ranked, plus pts10 when the rows carry it.
+   *  Within 5 / within 10 (proposal v4 §5, V318-1): when ANY row has pts10 (tenths of a point, a whole number), every row
+   *  must have it, the totals are summed and ranked on pts10, and each total's pts is pts10 ÷ 10 rounded half up. With no
+   *  pts10 anywhere, the board is exactly today's (whole points). Integers only. */
   function board(rows) {
+    const tenths = rows.some((x) => x.pts10 !== undefined);
+    if (tenths && !rows.every((x) => Number.isSafeInteger(x.pts10) && x.pts10 >= 0)) throw new Error("board: mixed or bad pts10 rows");
     const by = new Map();
     for (const x of rows) {
       let b = by.get(x.player);
-      if (!b) { b = { player: x.player, pts: 0, correct: 0, picks: 0, lastCorrect: 0, days: new Set() }; by.set(x.player, b); }
+      if (!b) { b = { player: x.player, pts: 0, pts10: 0, correct: 0, picks: 0, lastCorrect: 0, days: new Set() }; by.set(x.player, b); }
       b.picks++;
-      b.pts += x.pts || 0;
+      if (tenths) b.pts10 += x.pts10; else b.pts += x.pts || 0;
       if (x.correct) { b.correct++; if (x.height > b.lastCorrect) b.lastCorrect = x.height; }
       if (Number.isFinite(x.pickTime)) b.days.add(dayOf(x.pickTime));
     }
-    const out = [...by.values()].map((b) => ({ player: b.player, pts: b.pts, correct: b.correct, picks: b.picks, lastCorrect: b.lastCorrect, days: b.days.size }));
-    out.sort((a, b) => b.pts - a.pts || b.correct - a.correct || (a.lastCorrect || Infinity) - (b.lastCorrect || Infinity) || (a.player < b.player ? -1 : a.player > b.player ? 1 : 0));
+    const out = [...by.values()].map((b) => (tenths
+      ? { player: b.player, pts: Math.floor((b.pts10 + 5) / 10), pts10: b.pts10, correct: b.correct, picks: b.picks, lastCorrect: b.lastCorrect, days: b.days.size }
+      : { player: b.player, pts: b.pts, correct: b.correct, picks: b.picks, lastCorrect: b.lastCorrect, days: b.days.size }));
+    const score = (r) => (tenths ? r.pts10 : r.pts);
+    out.sort((a, b) => score(b) - score(a) || b.correct - a.correct || (a.lastCorrect || Infinity) - (b.lastCorrect || Infinity) || (a.player < b.player ? -1 : a.player > b.player ? 1 : 0));
     return out;
   }
-  /** The places on a ranked board: equal points, correct picks and last correct pick share a place. */
+  /** The places on a ranked board: equal points (pts10 when the board has it), correct picks and last correct pick share a place. */
   function places(ranked) {
     let place = 0;
+    const score = (r) => (r.pts10 !== undefined ? r.pts10 : r.pts);
     return ranked.map((r, i) => {
       const p = ranked[i - 1];
-      if (!p || p.pts !== r.pts || p.correct !== r.correct || p.lastCorrect !== r.lastCorrect) place = i + 1;
+      if (!p || score(p) !== score(r) || p.correct !== r.correct || p.lastCorrect !== r.lastCorrect) place = i + 1;
       return { ...r, place };
     });
   }
@@ -180,7 +189,7 @@
    *  point. Tied players split the prizes of the places they cover (two tied for 1st get 1.5 VHP each; a tie for 2nd
    *  splits the 1 VHP). Returns [{ player, place, vhp }] (vhp as a number of VHP). The vault pays them (Build 1). */
   function prizes(weekRows, amounts = [2, 1]) {
-    const ranked = places(board(weekRows).filter((r) => r.days >= MIN_PRIZE_DAYS && r.pts > 0));
+    const ranked = places(board(weekRows).filter((r) => r.days >= MIN_PRIZE_DAYS && (r.pts10 !== undefined ? r.pts10 : r.pts) > 0));
     const out = [];
     for (let i = 0; i < ranked.length && i < amounts.length; ) {
       let j = i;
