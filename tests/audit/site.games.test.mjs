@@ -297,6 +297,7 @@ test("games.json: Last Node's Free play line names the 2 and 1 VHP prizes (on fr
   const g = JSON.parse(read("web/games.json")), by = Object.fromEntries((g.games || g).map((x) => [x.id, x]));
   const p = by.lastnode.board.free.prize;
   assert.match(p, /win 2 and 1 VHP/);
+  assert.match(p, /From week 7 \(Sun 6 Dec\)/);
   assert.match(p, /3 or more days/);
   assert.doesNotMatch(p, /pays no VHP prize/);
   assert.equal(by.lastnode.board.free.minDays, 3);
