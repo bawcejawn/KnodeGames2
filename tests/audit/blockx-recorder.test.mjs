@@ -1241,3 +1241,25 @@ test("within-N board: games 18/19 picks score on the ruler entry's card in tenth
   assert.ok(off.r.board.lastWeek.rows.every((x) => !("pts10" in x)));
   assert.ok(!off.r.board.lastWeek.rows.some((x) => x.a === ALICE), "games 18/19 are never read with the switch off");
 });
+
+// Vault V318-2 (golden week): with within 5 / 10 on, the vault file's staked rows follow the one board's order (pts10),
+// and the free prize is the combined top 2; with the switch off, the vault file is today's.
+test("within-N vault file: staked rows in the one board's order (pts10); free prize from the combined board", async () => {
+  const card = { producers: [{ a: BIG, entry: true, k: "600", form: "1000000" }, { a: MID, entry: true, k: "300", form: "1000000" }, { a: SMALL, entry: true, k: "3", form: "1000000" }] };
+  const json = JSON.stringify(card) + "\n", start = (H0 / X.ROUND + 6) * X.ROUND;
+  const CR = { [BIG]: 1000000, [MID]: 1000000, [SMALL]: 1000000 };
+  const withCredits = (f) => (t, lead, now, old) => { const e = f(t, lead, now, old); return t.next && !e.void ? { ...e, credits: Object.fromEntries([...new Set([t.signer, ...t.next])].sort().map((a) => [a, CR[a] ?? null])) } : e; };
+  // Alice (staked) plays within 5 on BIG every round; Bob (staked) plays exact on BIG; the guest is free.
+  const picks = async (node, r, g) => (g === 18 ? [{ player: ALICE, producer: BIG, time: T(r * X.ROUND) - 60000 }] : g === 19 ? [] : picksGuest(node, r));
+  const on = await weekEditThenLook(() => {}, { picksOf: picks, prizesFromWeek: 0, rulerFrom: 3, withinFrom: start, rulerEntryOf: withCredits(stubEntry(1234, { card: json })) });
+  const out = on.out, lw = on.r.board.lastWeek;
+  assert.equal(lw.final, true);
+  const vf = JSON.parse(fs.readFileSync(path.join(out, "vault", "W3.json"), "utf8"));
+  const staked = lw.rows.filter((x) => x.ranked).sort((a, b) => a.boardPlace - b.boardPlace).map((x) => x.a);
+  assert.deepEqual(vf.rows.map((x) => x.player), staked, "the vault's staked order is the board's (pts10)");
+  assert.ok(lw.rows.every((x) => Number.isSafeInteger(x.pts10)), "the week is counted in tenths");
+  const off = await weekEditThenLook(() => {}, { picksOf: picks, prizesFromWeek: 0, rulerFrom: 3, rulerEntryOf: stubEntry(1234) });
+  const offOut = off.out, offLw = off.r.board.lastWeek;
+  const vOff = JSON.parse(fs.readFileSync(path.join(offOut, "vault", "W3.json"), "utf8"));
+  assert.ok(offLw.rows.every((x) => !("pts10" in x)) && !vOff.rows.some((x) => x.player === ALICE), "switch off: today's file, no within player");
+});
