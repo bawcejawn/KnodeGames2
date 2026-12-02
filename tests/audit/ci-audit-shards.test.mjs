@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import YAML from "yaml";
 import { auditFiles, auditGlobs, shard } from "../../tools/ci/audit-files.mjs";
-import { skippedNames, readKnown } from "../../tools/ci/run-shard.mjs";
+import { skippedNames, readKnown, verdict } from "../../tools/ci/run-shard.mjs";
 
 test("the 4 shards are disjoint and together are exactly the files npm run test:audit runs (condition b)", () => {
   const all = auditFiles();
@@ -41,4 +41,20 @@ test("a shard fails on an unknown skip or todo (condition c)", () => {
   assert.deepEqual(skippedNames(tap), ["quiet one", "later"]);
   const known = readKnown();
   assert.ok(known.size >= 1 && ![...known].some((k) => /contract\.wasm|missing/.test(k)), "no 'build missing' skip is excused");
+});
+
+test("the shard verdict: an unknown skip, no tests or a failure all fail; a known skip passes (condition c, RL1)", () => {
+  const tap = "ok 1 - ghost # SKIP x\nok 2 - real\n# tests 2";
+  assert.equal(verdict(0, tap, new Set()).exit, 1);
+  assert.deepEqual(verdict(0, tap, new Set()).unknown, ["ghost"]);
+  assert.equal(verdict(0, tap, new Set(["ghost"])).exit, 0);
+  assert.equal(verdict(0, "# tests 0", new Set()).exit, 1);
+  assert.equal(verdict(1, tap, new Set(["ghost"])).exit, 1);
+  assert.equal(verdict(null, tap, new Set(["ghost"])).exit, 1, "a killed run fails");
+});
+
+test("the pbjs helpers are installed in the shard job, so their real skip runs", () => {
+  const wf = YAML.parse(fs.readFileSync(".github/workflows/test-audit.yml", "utf8"));
+  assert.ok(wf.jobs.shard.steps.some((s) => s.run === "npm ci --ignore-scripts --prefix tools/pbjs-helpers --no-audit --no-fund"));
+  assert.ok(!readKnown().has("install.cjs fails closed when protobufjs needs a helper that is not pinned"));
 });

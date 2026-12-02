@@ -39,6 +39,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund --ignore-scripts
+      # The pinned protobufjs helpers, so their install test runs instead of skipping (Repo Lens 1, #279).
+      - run: npm ci --ignore-scripts --prefix tools/pbjs-helpers --no-audit --no-fund
       - name: Shard ${{ matrix.shard }} of the full test suite
         env:
           TZ: UTC

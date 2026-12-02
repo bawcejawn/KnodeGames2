@@ -22,6 +22,15 @@ export function readKnown(file = "tests/audit/known-skips.txt") {
   return new Set(fs.readFileSync(file, "utf8").split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#")));
 }
 
+/** The shard's verdict from its exit code and TAP output (condition c). exit 0 = pass. */
+export function verdict(code, out, known) {
+  const tests = Number((out.match(/^# tests (\d+)$/m) ?? [])[1] ?? NaN);
+  if (code !== 0) return { exit: code ?? 1, why: "tests failed" };
+  if (!(tests > 0)) return { exit: 1, why: "no tests ran" };
+  const unknown = skippedNames(out).filter((s) => !known.has(s));
+  return unknown.length ? { exit: 1, why: "unknown skips", unknown } : { exit: 0, tests };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [n, k] = String(process.argv[2] || "").split("/").map(Number);
   const files = shard(auditFiles(), n, k);
@@ -31,15 +40,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   let out = "";
   child.stdout.on("data", (b) => { out += b; process.stdout.write(b); });
   child.on("close", (code) => {
-    const tests = Number((out.match(/^# tests (\d+)$/m) ?? [])[1] ?? NaN);
-    if (code !== 0) process.exit(code ?? 1);
-    if (!(tests > 0)) { console.error(`\nrun-shard: no tests ran in shard ${n}/${k}.`); process.exit(1); }
-    const known = readKnown();
-    const unknown = skippedNames(out).filter((s) => !known.has(s));
-    if (unknown.length) {
-      console.error(`\nrun-shard: ${unknown.length} skipped or todo test(s) not on tests/audit/known-skips.txt. A skip is not a pass:\n` + unknown.map((s) => "  - " + s).join("\n"));
-      process.exit(1);
-    }
-    console.log(`run-shard: shard ${n}/${k}: ${files.length} files, ${tests} tests, no unknown skips.`);
+    const v = verdict(code, out, readKnown());
+    if (v.why === "no tests ran") console.error(`\nrun-shard: no tests ran in shard ${n}/${k}.`);
+    if (v.unknown) console.error(`\nrun-shard: ${v.unknown.length} skipped or todo test(s) not on tests/audit/known-skips.txt. A skip is not a pass:\n` + v.unknown.map((s) => "  - " + s).join("\n"));
+    if (v.exit === 0) console.log(`run-shard: shard ${n}/${k}: ${files.length} files, ${v.tests} tests, no unknown skips.`);
+    process.exit(v.exit);
   });
 }

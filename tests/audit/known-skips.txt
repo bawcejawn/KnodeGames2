@@ -16,4 +16,3 @@ Repo Lens \#B-14 B14-2 (browser, checked by hand in Chromium 6 Nov: wallet box o
 Repo Lens \#B-14 B14-3: move_stake has a measured Mana row before the page asks the sponsor for it
 WEB3-23 own Mana with KOIN Vault: the request must not leave the payer choice to KOIN Vault ('auto')
 WEB3-31 a question released without hashRule 2 must not hash the same once its option labels are swapped
-install.cjs fails closed when protobufjs needs a helper that is not pinned
