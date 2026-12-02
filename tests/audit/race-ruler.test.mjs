@@ -503,6 +503,26 @@ test("D-1065: in a split week R###-1 and R###-5 both publish; an entry in the wr
   for (const re of [/R\[0-9\]\{3\}-\[1-5\]\)\\\.json\$ \]\]; then git show "FETCH_HEAD/, /R\[0-9\]\[0-9\]\[0-9\]-\[1-5\]\\\)\\\.json/, /R\[0-9\]\{3\}-\[1-5\]\|index\)/, /R\[0-9\]\{3\}\(-\[1-5\]\)\?/]) assert.match(yml, re);
 });
 
+// Repo Lens 1 (REPLY-RL1-NIGHT-2026-12-02-0305, Low on #282): the mirror case was untested. In a split week a Thursday
+// 1-hour race left in R###-1.json must be held (part 1 holds only Monday-Wednesday races), and part 5 still publishes.
+test("D-1065 (RL1): in a split week a Thursday race left in R###-1.json is held alone", async () => {
+  let d = "";
+  for (const t of ["00", "01", "02"]) d = await go(U(`2026-11-02T${t}:37Z`), d, { rulerFrom: 2, typesFrom: 2 });
+  const env = { RACE_RULER_FROM_WEEK: "2", RACE_TYPES_FROM: "2", RACE_R1_SPLIT_FROM: "2" }, at = U("2026-11-02T02:45Z");
+  const b = bareRepo(), w1 = tmp();
+  fs.writeFileSync(path.join(w1, "R001.json"), JSON.stringify({ v: 1, week: 1, rulerFrom: 2, mode: "shadow", shadow: true, races: [] }) + "\n");
+  assert.ok(publish(w1, b, U("2026-10-31T12:00Z"), env).ok);
+  const p1 = read(d, "R002-1.json"), x = p1.races.find((q) => q.card);
+  const w = copy(d);
+  fs.writeFileSync(path.join(w, "R002-1.json"), JSON.stringify({ ...p1, races: [...p1.races, { ...x, id: "H1-2026-11-05T09" }] }) + "\n");   // a Thursday race in part 1
+  fs.writeFileSync(path.join(w, "R002-5.json"), JSON.stringify({ ...p1, races: [] }) + "\n");
+  const r = publish(w, b, at, env);
+  assert.ok(r.ok, r.out);
+  assert.match(r.out, /R002-1\.json \(VHP ruler\) held.*in a split week part 1 holds only Monday-Wednesday 1-hour races/);
+  assert.equal(published(b, "R002-1.json"), null, "part 1 is held");
+  assert.ok(published(b, "R002-5.json"), "part 5 still publishes");
+});
+
 // ── Repo Lens #G-29 G29-1 (Low): a typed race the ruler never scored is waited for like a 6-hour race, then listed in skipped ──
 test("G29-1: an ON week with typed races waiting only for the ruler waits the 48 h grace (with the owner's alert), then lists them in skipped", async () => {
   const stop = FROM + 15 * 28800 + 28800 + 1200;   // the ruler's data stops 1 hour into Mon 2 Nov

@@ -1,6 +1,6 @@
 // D-1065 / Option B (claude/architecture/TO-RACE-R1-SIZE-2026-11-30.md): the 1-hour races' ruler file splits by
 // half-week. Races starting Mon-Wed UTC stay in R<w>-1.json; Thu-Sun go to R<w>-5.json. No entry's bytes change.
-// The switch ships DARK (R1_SPLIT_FROM_WEEK = null) and may be set only once race.yml publishes R###-5.json.
+// The switch is on from week 8 (Mon 14 Dec 2026); race.yml (#282) publishes R###-5.json from the same week.
 // These tests turn it on in a copy (math object or a temp copy of web/) and check the recorder, race.js and results.js
 // give exactly what one file gives.
 // Needs race-dom-harness.mjs next to it. Run: TZ=UTC node --import tsx --test --test-concurrency=1 <this file>
@@ -22,9 +22,11 @@ const wk = (w) => String(w).padStart(3, "0");
 const entry = (id, placings = []) => ({ id, round: id.replace(/\D/g, ""), window: { W0: 1, W1: 2, L: 2, S0: 3, S1: 4 }, card: JSON.stringify({ producers: [] }), note: null, placings });
 const file = (w, races) => ({ v: 1, week: w, rulerFrom: 4, mode: "on", shadow: false, races });
 
-test("the switch ships dark: R1_SPLIT_FROM_WEEK is null and no week is split", () => {
-  assert.equal(M.R1_SPLIT_FROM_WEEK, null);
-  for (const w of [0, 6, 8, 100]) assert.equal(M.r1SplitOn(w), false);
+test("the switch is a week boundary: on from week 8 (Mon 14 Dec 2026), never before", () => {
+  assert.equal(M.R1_SPLIT_FROM_WEEK, 8);
+  assert.equal(new Date(M.weekStart(8)).toISOString(), "2026-12-14T00:00:00.000Z");
+  for (const w of [0, 6, 7]) assert.equal(M.r1SplitOn(w), false, `week ${w}`);
+  for (const w of [8, 9, 100]) assert.equal(M.r1SplitOn(w), true, `week ${w}`);
   assert.equal(M.R1_PART2, 5);
   assert.ok(!M.TYPES[M.R1_PART2], "part 2's number is never a race type");
 });
@@ -33,7 +35,9 @@ test("the switch may be set only when race.yml publishes R###-5.json (keeps the 
   const yml = read(".github/workflows/race.yml");
   const allows5 = /R\[0-9\]\{3\}-\[1-5\]|R\[0-9\]\[0-9\]\[0-9\]-\[1-5\]/.test(yml);
   if (M.R1_SPLIT_FROM_WEEK !== null) assert.ok(allows5, "R1_SPLIT_FROM_WEEK is set but race.yml's publish check doesn't allow R###-5.json: the whole Race run would be refused");
-  else assert.ok(true, "dark: nothing to check yet");
+  const ymlWeek = /^\s*R1_SPLIT_FROM_WEEK = (None|\d+)$/m.exec(yml);
+  assert.ok(ymlWeek, "race.yml names R1_SPLIT_FROM_WEEK");
+  assert.equal(ymlWeek[1] === "None" ? null : Number(ymlWeek[1]), M.R1_SPLIT_FROM_WEEK, "race.yml and web/race-math.js split from the same week");
 });
 
 test("r1PartOf: Mon 00:00 to Wed 23:00 UTC is part 1; Thu 00:00 UTC to Sun 23:00 is part 5; other ids are null", () => {
@@ -83,8 +87,8 @@ function splitCopy() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "r1split-"));
   fs.cpSync(path.join(APP, "web"), path.join(dir, "web"), { recursive: true });
   const p = path.join(dir, "web/race-math.js"), s = fs.readFileSync(p, "utf8");
-  assert.ok(s.includes("const R1_SPLIT_FROM_WEEK = null;"));
-  fs.writeFileSync(p, s.replace("const R1_SPLIT_FROM_WEEK = null;", "const R1_SPLIT_FROM_WEEK = 5;"));
+  assert.match(s, /const R1_SPLIT_FROM_WEEK = (null|\d+);/);
+  fs.writeFileSync(p, s.replace(/const R1_SPLIT_FROM_WEEK = (null|\d+);/, "const R1_SPLIT_FROM_WEEK = 5;"));
   return dir + "/";
 }
 const { A, Bp, C, D } = H;

@@ -187,9 +187,9 @@
   // The 1-hour races' ruler file R<w>-1.json is ~1.6 MB at 168 races (the publish cap is 2 MB). From R1_SPLIT_FROM_WEEK
   // on, races that START Monday 00:00 to Wednesday 24:00 UTC stay in R<w>-1.json and races that start Thursday 00:00 UTC
   // to the week's end go to R<w>-5.json. No byte inside a race entry changes (AB-057 card hashes stay the same); only
-  // which file holds it. Ships DARK: null = off (one file, exactly as today). It is turned on only after the publish
-  // job (race.yml) accepts R###-5.json, as a `from week N` boundary change (a test keeps the two in step).
-  const R1_SPLIT_FROM_WEEK = null;
+  // which file holds it. null = off (one file). On from week 8 (Mon 14 Dec 2026 00:00 UTC), a week boundary (D-1088):
+  // race.yml (#282) accepts R###-5.json and has the same week (a test keeps the two in step).
+  const R1_SPLIT_FROM_WEEK = 8;   // week 8 = Mon 14 Dec 2026 00:00 UTC (Sun 13 Dec 7 PM ET), after race.yml (#282) accepts R###-5.json
   /** The second part's file suffix ("-5"): never a race type (types are 1-4). */
   const R1_PART2 = 5;
   const r1SplitOn = (w) => R1_SPLIT_FROM_WEEK !== null && Number.isInteger(w) && w >= R1_SPLIT_FROM_WEEK;
