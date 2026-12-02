@@ -126,6 +126,7 @@ type Opts = {
   rulerFrom?: string | null;                                     // the ruler switch (tests; default BRACKET_RULER_FROM_WEEK)
   rulerSchedule?: string | null;                                 // the scoring-mode schedule (tests; default BRACKET_RULER_MODE)
   keepHeld?: boolean;                                            // never-void §5: write held/W###.json (tests; default BRACKET_KEEP_HELD=1)
+  heldDir?: string;                                              // never-void §5: the bracket-held files (tests; default BRACKET_HELD)
   ledger?: any | null;                                           // the ruler's ledger (tests; default from BRACKET_VHP_DATA)
   dayCardOf?: (settings: any) => { text: string } | { notYet: string };   // a day's scored card (tests; default the ruler)
   head?: Head;
@@ -231,14 +232,16 @@ export function seedHash(w: number, s: Omit<Seeding, "hash">) {
 
 /** Never-void plan §5 ("carry the held seeding"). When the publish job holds a new week file, the seeding the
  *  recorder made in time would be lost: each run starts again from the published files (that's how week 6 went
- *  void). So a run also writes the seeding alone to `held/W###.json` (only with BRACKET_KEEP_HELD=1, which the
- *  workflow sets once its publish step keeps that folder), and the next run carries it. It's used only if it's the
+ *  void). So a run also writes the seeding alone to `held/W###.json` in its output (only with BRACKET_KEEP_HELD=1).
+ *  The publish job never publishes that folder: when it holds the week file it keeps the held seeding on the separate
+ *  `bracket-held` branch (Architecture, NEVER-VOID-ARCH-PART §3), the next run fetches it into BRACKET_HELD, and
+ *  carries it. It's used only if it's the
  *  week's own seeding, its sha recomputes (it can't be edited into another bracket), and the run that made it read
  *  it within the seeding's 24 hours (`recordedAt`, that run's chain time): a late read still never seeds (#E-3 L-4).
  *  It still needs its second read, and it gives no picks, points or prizes by itself. */
 export const HELD_V = 1;
 export function heldSeeding(dir: string | undefined, w: number): { seeding: Seeding; recordedAt: number } | null {
-  const h = readJson(dir, path.join("held", wName(w)));
+  const h = readJson(dir, wName(w));
   if (!h || typeof h !== "object" || h.v !== HELD_V || h.week !== w || !Number.isSafeInteger(h.recordedAt)) return null;
   const s = h.seeding;
   if (!seedingOk(w, s) || "re" in s || s.at !== B.seedTime(w)) return null;
@@ -563,7 +566,7 @@ export async function run(o: Opts) {
   const heldAt = new Map<number, number>();
   for (const [w, wf] of weeks) {
     if (wf.seeding || wf.status !== "waiting") continue;
-    const h = heldSeeding(PREV, w);
+    const h = heldSeeding(o.heldDir ?? E.BRACKET_HELD, w);
     if (!h) continue;
     wf.seeding = h.seeding; wf.days = emptyDays(h.seeding.size); wf.status = h.seeding.size ? "open" : "waiting";
     heldAt.set(w, h.recordedAt);

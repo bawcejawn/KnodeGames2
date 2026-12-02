@@ -83,13 +83,12 @@ async function heldRun(o) {
   await run({ ...o, prev, out, head: headAt(B.seedTime(W) + H), keepHeld: true });
   return { prev, out };
 }
-/** What the publish job leaves when it holds the week file but keeps held/: the old published files + held/. */
+/** What the publish job leaves when it holds the week file: the old published files unchanged, and the held
+ *  seeding on the separate bracket-held branch (fetched into its own folder, BRACKET_HELD). */
 function publishHeldOnly(prev, out) {
-  const p2 = tmp();
-  fs.cpSync(prev, p2, { recursive: true });
-  fs.mkdirSync(path.join(p2, "held"), { recursive: true });
-  fs.copyFileSync(path.join(out, "held", wn(W)), path.join(p2, "held", wn(W)));
-  return p2;
+  const held = tmp();
+  fs.copyFileSync(path.join(out, "held", wn(W)), path.join(held, wn(W)));
+  return { prev, heldDir: held };
 }
 const weekOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, wn(W)), "utf8"));
 
@@ -111,14 +110,14 @@ test("§5: week 6's case: held every run, then a run past 24 h with the check pa
   let p = publishHeldOnly(prev, out);
   // more held runs in between: each carries it (and rewrites held/ with the ORIGINAL read time)
   const o2 = tmp();
-  await run({ ...o, prev: p, out: o2, head: headAt(B.seedTime(W) + 10 * H), keepHeld: true });
+  await run({ ...o, ...p, out: o2, head: headAt(B.seedTime(W) + 10 * H), keepHeld: true });
   assert.equal(weekOf(o2).seeding.hash, sha);
   assert.equal(weekOf(o2).seeding.re, 1, "the carried seeding got its second read");
   const h2 = JSON.parse(fs.readFileSync(path.join(o2, "held", wn(W)), "utf8"));
   assert.equal(h2.recordedAt, JSON.parse(fs.readFileSync(path.join(out, "held", wn(W)), "utf8")).recordedAt, "the first read time is kept");
   p = publishHeldOnly(prev, o2);
   const o3 = tmp();
-  await run({ ...o, prev: p, out: o3, head: headAt(B.seedTime(W) + 30 * H), keepHeld: true });
+  await run({ ...o, ...p, out: o3, head: headAt(B.seedTime(W) + 30 * H), keepHeld: true });
   const wf = weekOf(o3);
   assert.notEqual(wf.status, "void", JSON.stringify(wf.void));
   assert.equal(wf.seeding.hash, sha);
@@ -136,20 +135,20 @@ test("§5: without the held file (today), the same run past 24 h voids the week 
 test("§5: an edited held file (another bracket, its sha not recomputed) is ignored → void", async () => {
   const field = fieldOf(17), o = { nodeOf: nodeOf(signerFn(field)) };
   const { prev, out } = await heldRun(o);
-  const p = publishHeldOnly(prev, out), f = path.join(p, "held", wn(W));
+  const p = publishHeldOnly(prev, out), f = path.join(p.heldDir, wn(W));
   const h = JSON.parse(fs.readFileSync(f, "utf8"));
   [h.seeding.seeds[0], h.seeding.seeds[1]] = [h.seeding.seeds[1], h.seeding.seeds[0]];
   fs.writeFileSync(f, JSON.stringify(h));
-  assert.equal(rec.heldSeeding(p, W), null);
+  assert.equal(rec.heldSeeding(p.heldDir, W), null);
   const o3 = tmp();
-  await run({ ...o, prev: p, out: o3, head: headAt(B.seedTime(W) + 30 * H), keepHeld: true });
+  await run({ ...o, ...p, out: o3, head: headAt(B.seedTime(W) + 30 * H), keepHeld: true });
   assert.equal(weekOf(o3).status, "void");
 });
 
 test("§5: a held seeding read after its 24 hours, or before its seeding time, or for another week, is ignored", async () => {
   const field = fieldOf(17), o = { nodeOf: nodeOf(signerFn(field)) };
   const { prev, out } = await heldRun(o);
-  const p = publishHeldOnly(prev, out), f = path.join(p, "held", wn(W));
+  const p = publishHeldOnly(prev, out).heldDir, f = path.join(p, wn(W));
   const h = JSON.parse(fs.readFileSync(f, "utf8"));
   for (const bad of [{ recordedAt: B.seedTime(W) + 24 * H }, { recordedAt: B.seedTime(W) - 1 }, { week: W + 1 }, { v: 2 }, { recordedAt: "soon" }]) {
     fs.writeFileSync(f, JSON.stringify({ ...h, ...bad }));
