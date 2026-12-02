@@ -697,7 +697,7 @@ function start() {
   }
 
   // "For the curious" shows only while one of its two boxes has something (Repo Lens #R3-30).
-  function syncCurious() { const c = $("curious"); if (c) c.hidden = $("mine-box").hidden && $("standings-box").hidden; }
+  function syncCurious() { const c = $("curious"); if (c) c.hidden = $("mine-box").hidden; const f = $("field"); if (f) f.hidden = $("standings-box").hidden; }
 
   // ── my season, day by day ──
   function renderMine() {
@@ -721,7 +721,7 @@ function start() {
     $("standings-box").hidden = false; syncCurious();
     const who = me(), rows = placesOf(view.players, board);
     const inNow = view.players.filter((x) => x.outN === null).length;
-    $("standings-title").textContent = `Season ${viewSeason} standings`;
+    $("standings-title").textContent = `The field · Season ${viewSeason}`;
     $("standings-sub").textContent = `after day ${view.decided} of ${S.SEASON_DAYS} · ${inNow} of ${view.players.length} still in · the boards are set by the season's first week and are final when that week ends`;
     $("board-note").textContent = board === "staked"
       ? `${rows.length} staked player${rows.length === 1 ? "" : "s"}. ${viewSeason === 1 ? "Season 1 is practice: nothing is paid. " : ""}Each paid week the vault pays the top 30% of that week's staked players from Survivor's bucket.`

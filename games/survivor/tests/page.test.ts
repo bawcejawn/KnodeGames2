@@ -160,7 +160,8 @@ test("page source: built with textContent (no HTML strings), the rules come from
   assert.ok(!/survivor-math\.js/.test(html) && /<script type="module" src="survivor\.js"><\/script>/.test(html));
   assert.ok(!/fields\.json|S0\d\d\.json/.test(js), "no reads of the old recorder's files");
   assert.ok(/https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/games-data\//.test(html), "the CSP allows the games-data branch");
-  assert.ok(/<details class="fold" id="curious" hidden>/.test(html) && /c\.hidden = \$\("mine-box"\)\.hidden && \$\("standings-box"\)\.hidden/.test(js), "an empty For the curious row stays hidden (Repo Lens #R3-30)");
+  assert.ok(/<details class="fold kg-more" id="curious" hidden>/.test(html) && /c\.hidden = \$\("mine-box"\)\.hidden;/.test(js), "an empty For the curious row stays hidden (Repo Lens #R3-30)");
+  assert.ok(/<section class="kg-card sv-field" id="field" hidden>/.test(html) && /f\.hidden = \$\("standings-box"\)\.hidden/.test(js) && /class="kg-rows sv-field-rows"/.test(html), "F4: the field is its own card, shown once there are standings");
 });
 
 test("D-1081 clarity: one plain sentence, a top box with one button, later days folded under \"Pick ahead\"", () => {
