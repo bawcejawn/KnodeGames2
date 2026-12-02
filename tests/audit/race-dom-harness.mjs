@@ -18,7 +18,7 @@ export const pad3 = (w) => String(w).padStart(3, "0");
 
 // D-743: `race` = { wallet, kind, mana, picks: { [race number]: { horse, changes } }, sent: [] } mocks the Race contract and a connected
 // Kondor wallet: get_pick / get_usage read `picks`, and W.send records each send (label, opts) and stores the pick.
-export async function boot({ app, now, files = {}, vhp = {}, blocks = null, type = null, wallet = null, view = null, race = null }) {
+export async function boot({ app, now, files = {}, vhp = {}, blocks = null, type = null, wallet = null, view = null, race = null, extra = [] }) {
   const html = fs.readFileSync(`${app}web/race.html`, "utf8").replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
   const errors = [], vc = new VirtualConsole();
   vc.on("jsdomError", (e) => errors.push(String(e && (e.detail && e.detail.stack || e.stack || e.message) || e)));
@@ -59,6 +59,7 @@ export async function boot({ app, now, files = {}, vhp = {}, blocks = null, type
   if (wallet) win.KWallet = { address: wallet, kind: "guest", init() {}, connect() {}, label: () => "guest", batchReady: () => false };
   win.eval(fs.readFileSync(`${app}web/ruler-void.js`, "utf8"));
   win.eval(fs.readFileSync(`${app}web/race-math.js`, "utf8"));
+  for (const f of extra) win.eval(fs.readFileSync(`${app}web/${f}`, "utf8"));   // e.g. ["board.js"] for the leaderboard and Share
   win.eval(fs.readFileSync(`${app}web/race.js`, "utf8"));
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 0)); };
   await settle();
