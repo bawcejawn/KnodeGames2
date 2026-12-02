@@ -54,3 +54,4 @@ test("kit suite: every kit/tests/*.test.ts is imported here (none forgotten)", (
   const files = fs.readdirSync(new URL("../../kit/tests/", import.meta.url)).filter((f) => f.endsWith(".test.ts"));
   for (const f of files) assert.ok(here.includes(`kit/tests/${f}"`), f);
 });
+import "../../kit/tests/card-mode.test.ts";
