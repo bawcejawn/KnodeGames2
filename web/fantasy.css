@@ -159,6 +159,8 @@
 .fx-save[disabled] { background: rgba(255, 255, 255, .12); color: var(--navy-muted); box-shadow: none; }
 .fx-ghost { font-size: 14px; font-weight: 700; padding: 10px 16px; border-radius: 99px; border: 1px solid rgba(255, 255, 255, .3); background: transparent; color: var(--navy-ink); }
 .fx-ghost[hidden] { display: none; }
+.fx-share { margin: 10px 0 0; font-size: 13px; color: var(--navy-muted); }
+.fx-share[hidden] { display: none; }
 @media (max-width: 520px) { .fx-btns, .fx-save { width: 100%; } .fx-btns { flex-direction: column-reverse; } }
 
 /* ── draft board ── */
@@ -361,4 +363,15 @@ table.fx-t { width: 100%; border-collapse: collapse; font-size: 14px; }
   .fx-clock-n { font-size: 26px; }
   .fx-next { margin-top: 10px; padding: 8px 12px; }
   .fx-next-t { font-size: 14px; }
+}
+
+/* phones (320–380 px, DoD-4): the team sheet's header on one line, and an empty slot's label wraps instead of
+   being cut ("Add your cap…" at 320 px), so the court starts higher and every word shows. Page look only. */
+@media (max-width: 380px) {
+  .fx-sheet { padding: 14px 12px; }
+  .fx-sheet-top { flex-wrap: nowrap; align-items: baseline; }
+  .fx-sheet h2 { font-size: 17px; }
+  .fx-lock { font-size: 11px; }
+  .fx-lock b { font-size: 16px; }
+  .fx-open .who { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; line-height: 1.2; }
 }
