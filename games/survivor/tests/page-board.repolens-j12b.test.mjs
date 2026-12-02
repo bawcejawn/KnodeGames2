@@ -32,3 +32,12 @@ test("AB-070: a first-week staker that withdrew (voided) stays on the Staked boa
   assert.equal(seasonView([open]).stakesUnread, true);
   assert.match(STAKES_UNREAD, /^Stakes show after the week ends/);
 });
+
+// Vault (Tue 1 Dec, §6): the first-week rule is said before a player stakes: in the rules and next to the Stake link.
+test("Vault words: a stake that misses week 1 can't win that season", async () => {
+  const fs = await import("node:fs");
+  const html = fs.readFileSync(new URL("../../../web/survivor.html", import.meta.url), "utf8");
+  const W = "To be paid in a Survivor season, make a pick in its first week. A stake that misses week 1 can't win that season, and you can withdraw it at any time.";
+  assert.equal(html.split(W).length - 1, 2, "once in the rules, once by the Stake link");
+  assert.ok(/<div id="stake-link" hidden><p class="note">To be paid/.test(html), "shown with the Stake link only when staking is open");
+});
