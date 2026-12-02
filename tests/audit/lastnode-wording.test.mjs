@@ -45,10 +45,10 @@ test("DoD-4 share: 'Copy my race' text once a run is over, nothing while it runs
 test("DoD-4 standard page (1 Dec): Your run under the title, reference parts folded and closed", () => {
   const i = (s) => html.indexOf(s);
   assert.ok(i('id="event-box"') < i('id="me-box"') && i('id="me-box"') < i('id="arena"'), "Your run sits between the title and the arena");
-  assert.match(html, /<details class="ln-panel ln-fold" id="field-box">/, "the Scouting report is a fold-out, closed");
-  assert.match(html, /<details class="ln-panel explain ln-fold" id="how"[^>]*>/, "How it works is a fold-out, closed");
+  assert.match(html, /<details class="ln-panel ln-fold kg-more" id="field-box">/, "the Scouting report is a fold-out, closed");
+  assert.match(html, /<details class="ln-panel explain ln-fold kg-more" id="how"[^>]*>/, "How it works is a fold-out, closed");
   assert.doesNotMatch(html, /<details[^>]*\bopen\b[^>]*id="(field-box|how)"/);
-  assert.match(html, /<details class="ln-fold-note"><summary>How points and the two boards work<\/summary>/);
+  assert.match(html, /<details class="ln-fold-note kg-more"><summary>How points and the two boards work<\/summary>/);
   assert.doesNotMatch(html, /ln-grid2/);
   for (const id of ["field-rows", "field-sub", "me", "me-who", "track", "ln-board", "board-box", "lastnode-stake"]) assert.ok(html.includes(`id="${id}"`), id);
 });
@@ -75,4 +75,12 @@ test("Last Node doc: week-7 rule, free-prize switch, hold gap and runbook", () =
   assert.match(doc, /## If something goes wrong \(runbook\)/);
   assert.match(doc, /npm run prizes -- on 13 --send --from <week>/);
   assert.doesNotMatch(doc, /Paused \(D-113\)/);
+});
+
+test("follow-up to #269 (UI Hub, RL6): kit folds, short waiting line, no 'ruler' above the folds", () => {
+  assert.equal((html.match(/<details class="[^"]*\bkg-more\b[^"]*"/g) || []).length, 3, "the three folds use the kit's More row");
+  assert.doesNotMatch(css, /content: "Show"|content: "Hide"/, "the kit's › replaces Show / Hide");
+  assert.match(html, /id="picks-soon">Picks open soon\. Watch the race meanwhile\.</);
+  assert.doesNotMatch(js, /VHP ruler's field card/);
+  assert.match(js, /nodes, from the field list \(VHP as of/);
 });
