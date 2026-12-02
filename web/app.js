@@ -1472,6 +1472,16 @@
   function nextQuestionsText(nextRound, now) {
     return nextRound ? `Next questions in ${duration(nextRound.releaseAt - now)} (${dayTime(nextRound.releaseAt)} your time).` : "New questions come out Monday to Saturday.";
   }
+  /** Rule 16 (INBOX): before Send, the Mana estimate and who pays. Each answer is its own send, up to 1.2 Mana each
+   *  (games/questions/game.json sponsor manaLimit); who pays follows the wallet kind, as on the other game pages. */
+  const ANSWER_MANA = 1.2;
+  function manaText(n, kind) {
+    const est = `${n === 1 ? "1 send" : `${n} sends, one per answer`}, up to about ${(ANSWER_MANA * n).toFixed(1)} Mana`;
+    const who = kind === "guest" ? "paid by Knode Games' Mana sponsor (free)"
+      : kind === "vault" ? "KOIN Vault decides who pays"
+      : "Knode Games' Mana sponsor pays while today's free Mana lasts, then your own Mana";
+    return `${est} · ${who}`;
+  }
   /** Send the basket in turn, one answer per transaction; report which went in. */
   async function sendPicks(picks) {
     const sent = [], failed = [];
@@ -1510,6 +1520,7 @@
         // Locked = past its close time. Before any question has loaded a saved pick is kept; after, an unknown id is dropped.
         stillOpen: (p) => { const q = qById(p.id); return q ? nowMs() < q.lockTime : S.questions.length === 0; },
         send: sendPicks,
+        mana: (n) => manaText(n, window.KWallet && window.KWallet.kind),
         doneText: () => nextQuestionsText(roundsAt(nowMs()).next, nowMs()),
         progress: () => {
           const b = CARD.flow ? CARD.flow.basket().length : 0;

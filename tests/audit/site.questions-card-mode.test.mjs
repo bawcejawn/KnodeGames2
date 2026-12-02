@@ -174,3 +174,13 @@ test("no page redraw of the card while a send is running", () => {
   assert.match(app, /if \(sig !== CARD\.sig && !CARD\.busy\)/);
   assert.match(app, /\} finally \{ CARD\.busy = false; \}/);
 });
+
+test("rule 16: before Send, the Mana estimate and who pays show next to the button", () => {
+  const { draw, tap, $, w } = load();
+  w.KWallet = { kind: "kondor" };
+  draw(); tap(); tap();
+  assert.match($(".kg-flow-mana").textContent, /^2 sends, one per answer, up to about 2\.4 Mana · Knode Games' Mana sponsor pays while today's free Mana lasts, then your own Mana$/);
+  const src = app.slice(app.indexOf("function manaText"), app.indexOf("/** Send the basket in turn"));
+  assert.match(src, /kind === "guest" \? "paid by Knode Games' Mana sponsor \(free\)"/);
+  assert.match(src, /kind === "vault" \? "KOIN Vault decides who pays"/);
+});
