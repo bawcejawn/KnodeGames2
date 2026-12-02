@@ -268,7 +268,9 @@ function start() {
       el("span", { class: "d", text: dayLabel(d) }), el("span", { class: "s", text: mine.planned && mine.planned.has(d) ? "team set" : d === mine.td ? "next up" : "not set" }))));
   }
   function renderRule() {
-    const r = $("fx-rule"), l = listOf(mine.tw);
+    const r = $("fx-rule"), l = listOf(mine.tw), fill = $("fx-fill-line");
+    // "Fill my five" only when any five may be saved (a new week, or a first team): never on a one-change day.
+    if (fill) fill.hidden = !l || !me() || !(mine.monday || !mine.inForce) || !F.suggestTeam(l);
     r.className = "fx-rule";
     if (!l || !me()) { r.hidden = true; return; }
     r.hidden = false;
@@ -612,6 +614,7 @@ function start() {
     try { await setupNet(); } catch { say("Couldn't load the game settings."); }
     $("fx-save").addEventListener("click", saveTeam);
     $("fx-reset").addEventListener("click", () => { draft = [...(mine.saved || mine.inForce || [])]; render(); });
+    $("fx-fill").addEventListener("click", () => { const t = F.suggestTeam(listOf(mine.tw)); if (t) { draft = t; render(); } });
     $("fx-share").addEventListener("click", shareTeam);
     $("fx-rival-send").addEventListener("click", sendRival);
     $("fx-q").addEventListener("input", renderPool);

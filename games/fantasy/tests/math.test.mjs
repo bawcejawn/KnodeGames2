@@ -116,3 +116,26 @@ test("Weekly Rival: both staked and both scored; mutual challenges are one match
   assert.deepEqual(F.matches([[A, B], [B, A], [C, B], [A, D], [A, E], [A, A]], pts, staked), [[A, B, 1, "a"], [C, B, 0, "d"]]);
   assert.deepEqual(F.matches([[A, B]], pts, new Set([A])), [], "an unstaked rival: no match");
 });
+
+test("suggestTeam (Fill my five): the best total form within budget, exact (checked against every five); captain first", () => {
+  const B58 = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";   // base58 letters (no I, O, l)
+  const addr = (i) => "1" + B58[i % B58.length].repeat(33);
+  let seed = 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let trial = 0; trial < 40; trial++) {
+    const n = 6 + Math.floor(rnd() * 8);
+    const pool = Array.from({ length: n }, (_, i) => ({ a: addr(i), price: 8 + Math.floor(rnd() * 33), form: Math.floor(rnd() * 12000) }));
+    const pl = { budget: 100, pool };
+    let bestF = -1;
+    const idx = [...pool.keys()];
+    const combos = (k, start, cur) => { if (cur.length === k) { const t = cur.map((i) => pool[i]); const c = t.reduce((s, p) => s + p.price, 0); if (c <= 100) bestF = Math.max(bestF, t.reduce((s, p) => s + p.form, 0)); return; } for (let i = start; i < idx.length; i++) combos(k, i + 1, [...cur, i]); };
+    combos(5, 0, []);
+    const got = F.suggestTeam(pl);
+    if (bestF < 0) { assert.equal(got, null); continue; }
+    assert.ok(F.checkTeam(got, pl).ok, "a valid team");
+    const form = new Map(pool.map((p) => [p.a, p.form]));
+    assert.equal(got.reduce((s, a) => s + form.get(a), 0), bestF, "the most total form");
+    for (let i = 1; i < got.length; i++) assert.ok(form.get(got[i - 1]) >= form.get(got[i]), "best form first (captain)");
+    assert.deepEqual(F.suggestTeam({ budget: 100, pool: [...pool].reverse() }), got, "same answer whatever the list order");
+  }
+  assert.equal(F.suggestTeam({ budget: 30, pool: [{ a: addr(1), price: 20, form: 1 }] }), null, "no five fit");
+});
