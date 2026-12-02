@@ -182,3 +182,21 @@ test("card flow: a slow who-pays answer never replaces a newer one (Vault #302)"
   slow({ line: "Old line" }); await tick();
   assert.equal($(".kg-flow-mana").textContent, "New line");
 });
+
+test("card flow: a wallet cancel says so and keeps every pick; a page note and after() hook are used (Daily Card ask)", async () => {
+  let reply = { sent: [], cancelled: true };
+  const afters = [];
+  const { $, tap, flow, opts } = page({ sendImpl: async () => reply });
+  opts.after = (res, n) => afters.push(n);
+  opts.stillOpen = () => true;
+  tap(); tap();
+  $(".kg-flow-bar .btn").click(); await tick(); await tick();
+  assert.equal($(".kg-flow-note").textContent, "Cancelled in your wallet. Nothing was sent.");
+  assert.doesNotMatch($(".kg-flow-note").textContent, /didn't go through/);
+  assert.equal(flow.basket().length, 2, "a cancel keeps every pick");
+  reply = { sent: flow.basket().map((p) => p.id), note: "2 picks sent. Streak: 3 days. Come back at 7:00 PM ET." };
+  $(".kg-flow-bar .btn").click(); await tick(); await tick();
+  assert.equal($(".kg-flow-note").textContent, "2 picks sent. Streak: 3 days. Come back at 7:00 PM ET.");
+  assert.deepEqual(afters, [0, 2]);
+});
+

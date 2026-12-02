@@ -16,7 +16,8 @@
        next: (inBasket) => card | null,           // the next card not answered and not in the basket (inBasket[id]); same card until answered; null = done
        render: (card, answer) => Node,            // the card body; call answer(value, label) from its buttons
        stillOpen: (pick) => true,                 // false = locked: dropped with a note, never sent
-       send: async (picks) => ({ sent: [ids], failed: [ids] }),   // the game sends with KWallet.sendBatch
+       send: async (picks) => ({ sent: [ids], failed: [ids], cancelled, note }),   // the game sends with KWallet.sendBatch; cancelled = closed in the wallet; note = the page's own words after a send
+       after: (res, nSent) => {},                 // optional: the page draws its own result box (streak, come-back time) after each send
        mana: (n) => KWallet.planBatch(ops),       // a promise of { line } (who pays + estimate) or a plain string; with none, the bar says "Who pays is shown before you send."
        doneText: () => "Next cards in 42 min",    // the All done screen's return time
        progress: () => ({ at: 3, of: 10, label: "this hour" }),  // optional progress strip
@@ -170,7 +171,11 @@
       note = !res ? "It didn't go through. Your picks are still here: try Send again." + (locked ? " " + locked + " locked and were dropped." : "")
         : basket.length ? nSent + " sent. " + basket.length + " didn't go through and " + (basket.length === 1 ? "is" : "are") + " still here: try Send again."
         : nSent + (nSent === 1 ? " pick sent." : " picks sent.") + (locked ? " " + locked + " locked and " + (locked === 1 ? "was" : "were") + " dropped." : "");
+      // Daily Card ask (2 Dec): a wallet cancel is not a failure; the page may give its own note.
+      if (res && res.cancelled && !nSent) note = "Cancelled in your wallet. Nothing was sent." + (locked ? " " + locked + " locked and " + (locked === 1 ? "was" : "were") + " dropped." : "");
+      if (res && typeof res.note === "string" && res.note) note = res.note;
       draw();
+      if (typeof o.after === "function") { try { o.after(res, nSent); } catch (e) { /* the page's own box; never breaks the flow */ } }
     }
     sendBtn.addEventListener("click", doSend);
     function refresh() {
