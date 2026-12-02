@@ -670,7 +670,15 @@
     // Audit BX-10: an explicit Mana limit (not "all of it"): 1 Mana for answers and picks, 10 for anything else, never
     // more than the account has. The chain charges only what is used; the limit is only held aside until it settles.
     let own = answerOnly || (ops.length && ops.every((o) => o.call_contract && [ANSWER, PICK].includes(Number(o.call_contract.entry_point)))) ? 100000000n : 1000000000n;
-    try { const have = BigInt(await W.provider.getAccountRc(W.address)); if (have > 0n && have < own) own = have; } catch { /* keep the limit */ }
+    // Hub F1 (owner, 2 Dec): a batch of picks burns about 3 to 4 Mana, so the flat 1 Mana limit above made every batch on the
+    // player's own Mana run out ("insufficient rc"). A batch asks for its measured estimate (batchRc), or 10 Mana when it has none.
+    const estimate = ops.length > 1 ? batchRc(W.sponsor, ops) : null;
+    if (ops.length > 1) own = estimate !== null ? estimate : 1000000000n;
+    try {
+      const have = BigInt(await W.provider.getAccountRc(W.address));
+      if (estimate !== null && have < estimate) throw Object.assign(new Error(ownManaLow(ops.length, estimate, have)), { lowOwnMana: true });
+      if (have > 0n && have < own) own = have;
+    } catch (e) { if (e && e.lowOwnMana) throw e; /* a failed read: keep the limit */ }
     return sendKondorWith(label, ops, { ...opts, ownMana: true, rcLimit: own.toString() });
   }
 
@@ -812,8 +820,61 @@
     if (typeof v !== "string" || !/^[0-9]{1,12}$/.test(v) || BigInt(v) <= 0n || BigInt(v) > 100000000000n) return false;
     try { return BigInt(await W.provider.getAccountRc(W.address)) >= BigInt(v); } catch { return false; }
   }
-  /** "Send my picks": up to 10 pending picks or answers in one transaction (one signature). `stillOpen(op)` is asked right
-   *  before signing and drops any whose round has locked, so a locked pick cannot make the whole transaction fail. */
+  const manaText = (x) => (Number(x) / 1e8).toFixed(1);
+  const SPONSORED_MAX = 7;   // the sponsor pays for at most 7 operations in one transaction (Vault, D-1095)
+  const ownManaLow = (n, need, have) => `Your own Mana is too low to send ${n} picks together (about ${manaText(need)} Mana needed, you have ${manaText(have)}). Nothing was sent and your picks are still here. Send fewer picks, or try again when your Mana has refilled.`;
+  const MANA_RAN_OUT = "This send needed more Mana than the paying wallet had at that moment. Nothing was sent and your picks are still here. Try again in a few minutes, or send fewer picks at once.";
+  /** A raw "insufficient rc" (or a Mana limit message) never reaches a player: one plain sentence, who pays, and the picks stay. */
+  function plainSendError(e) {
+    const m = String((e && e.message) || e || "");
+    if (!(e && e.lowOwnMana) && /insufficient[ _]?rc|rc_limit|resource credit/i.test(m)) { const err = new Error(MANA_RAN_OUT); err.manaRanOut = true; return err; }
+    return e instanceof Error ? e : new Error(m);
+  }
+  function answerOnlyOps(sp, ops) {
+    return !!sp && ops.every((o) => o.call_contract && ((o.call_contract.contract_id === sp.covers[0] && Number(o.call_contract.entry_point) === ANSWER)
+      || (sp.race && o.call_contract.contract_id === sp.race && Number(o.call_contract.entry_point) === PICK)
+      || (sp.picks && o.call_contract.contract_id === sp.picks && Number(o.call_contract.entry_point) === PICK)));
+  }
+  /** The groups a batch goes out in, and who pays, BEFORE anything is signed (owner F1, 2 Dec; D-1095). The sponsor carries at
+   *  most 7 picks per send, so 10 picks free = 7 + 3. A wallet with its own Mana (selfPayMin), or a day's free Mana that is used
+   *  up, sends all 10 in one go on its own Mana. Returns { groups: [ops...], payer: "sponsor"|"own", est: [base units or null per group],
+   *  have (own Mana, base units, or null), enough, line (a plain sentence for the card) }. Never signs or sends. */
+  async function planBatch(ops, opts = {}) {
+    const live = typeof opts.stillOpen === "function" ? ops.filter((o) => opts.stillOpen(o)) : ops.slice();
+    if (!live.length) return { groups: [], payer: "own", est: [], have: null, enough: true, line: "" };
+    const bt = batchReady() ? W.sponsor.batch.perOp : null;
+    const together = bt ? live.filter((o) => typeof bt[opKey(o)] === "string") : live.slice(0, 1);
+    const alone = live.filter((o) => !together.includes(o));
+    const sp = together.length ? sponsorFor(together) : null;
+    let have = null; try { have = BigInt(await W.provider.getAccountRc(W.address)); } catch { have = null; }
+    let payer = "own";
+    if (sp) {
+      const ownPays = await hasOwnMana(sp);
+      if (!ownPays) {
+        const first = together.slice(0, SPONSORED_MAX);
+        const said = await sponsorAnswer(sp, rcFor(sp, first, String(sp.rcLimitOther || "100000000")), gamesOfOps(sp, first), answerOnlyOps(sp, first));
+        if (said && said.ok) payer = "sponsor";
+      }
+    }
+    const size = payer === "sponsor" ? SPONSORED_MAX : 10;
+    const groups = [];
+    for (let k = 0; k < together.length; k += size) groups.push(together.slice(k, k + size));
+    for (const o of alone) groups.push([o]);
+    const est = groups.map((g) => (g.length > 1 ? batchRc(W.sponsor, g) : null));
+    const need = est.every((x) => x !== null) ? est.reduce((a, b) => a + b, 0n) : null;
+    const biggest = est.reduce((a, b) => (b !== null && (a === null || b > a) ? b : a), null);
+    const enough = payer === "sponsor" || biggest === null || have === null || have >= biggest;
+    const split = groups.map((g) => g.length).join(" + ");
+    const cost = need !== null ? ` (about ${manaText(need)} Mana)` : "";
+    const line = payer === "sponsor"
+      ? `Free Mana pays for this${groups.length > 1 ? `: ${split} picks in ${groups.length} sends` : ""}${cost}.`
+      : enough ? `Your own Mana pays for this${groups.length > 1 ? `: ${split} picks` : ""}${cost}${have !== null ? `. You have ${manaText(have)}` : ""}.`
+        : ownManaLow(live.length, biggest, have);
+    return { groups, payer, est, have, enough, line };
+  }
+  /** "Send my picks": up to 10 pending picks or answers, sent as planBatch says (one signature per group). `stillOpen(op)` is asked
+   *  right before signing and drops any whose round has locked, so a locked pick cannot make the whole transaction fail.
+   *  A failure says which picks already went in (error.sentOps) so the page keeps only the rest in the basket. */
   async function sendBatch(label, ops, opts = {}) {
     if (!Array.isArray(ops) || !ops.length) throw new Error("There is nothing to send.");
     // D-278: a pick change always goes alone with the player's own Mana, never inside a batch.
@@ -822,15 +883,20 @@
     if (!live.length) throw new Error("Those picks have all locked, so nothing was sent.");
     if (live.length > 10) throw new Error("Send at most 10 picks at a time.");
     const { stillOpen, ...rest } = opts;
-    // Repo Lens #G-85: the same gate as the card, so a page that skips batchReady() still sends each pick alone.
-    const bt = batchReady() ? W.sponsor.batch.perOp : null;
-    // An operation with no measured row is sent alone, as today; the rest go together.
-    const together = bt ? live.filter((o) => typeof bt[opKey(o)] === "string") : live.slice(0, 1);
-    const alone = live.filter((o) => !together.includes(o));
+    // Repo Lens #G-85: the same gate as the card, so a page that skips batchReady() still sends each pick alone (planBatch applies it).
+    const plan = await planBatch(live);
+    const sentOps = [];
     let id = null;
-    if (together.length) id = await send(label, together, rest);
-    for (const o of alone) id = await send(label, [o], rest);
-    return { id, sent: live.length, dropped: ops.length - live.length };
+    for (const g of plan.groups) {
+      try { id = await send(label, g, rest); sentOps.push(...g); }
+      catch (e) {
+        const err = plainSendError(e);
+        err.sentOps = sentOps.slice(); err.sent = sentOps.length;
+        if (sentOps.length) err.message += ` The first ${sentOps.length} pick${sentOps.length === 1 ? "" : "s"} went in; the rest are still here.`;
+        throw err;
+      }
+    }
+    return { id, sent: live.length, dropped: ops.length - live.length, sends: plan.groups.length, payer: plan.payer };
   }
   /** The calls' games for would_pay (audit SP-22, SP-38: as the sponsor's authorize reads them): race picks are game
    *  7; a KnodeGames pick and the vault's own calls (deposit_to, withdraw_from, move_stake, claim_game) name it in
@@ -994,7 +1060,7 @@
     /** Growth change 3 (M-632): a page's own "Play free: lock in" starts the guest in one tap (the same connectGuest the wallet
      *  sheet's "Play as a guest" runs). Only while guest play is ready (the sponsor pays); otherwise null and nothing happens. */
     guestReady: () => guestReady(), playGuest: () => (guestReady() ? connectGuest() : Promise.resolve(null)),
-    init, setGuestConfig, connect, disconnect, send, sendBatch, batchReady: batchReady, isPhone, manageGuest, guestInfo: () => { guestCant([]); }, switchTo, forget,
+    init, setGuestConfig, connect, disconnect, send, sendBatch, planBatch, batchReady: batchReady, isPhone, manageGuest, guestInfo: () => { guestCant([]); }, switchTo, forget,
     accounts: () => remembered(), subscribe: (f) => { listeners.add(f); return () => listeners.delete(f); },
     get address() { return W.address; }, get kind() { return W.kind; },
     /** R-BX-21: true when this page sends through the Mana sponsor (deployment.json "payer": "sponsor"). */
