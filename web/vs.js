@@ -25,7 +25,7 @@ function start() {
     for (const r of f.producers) if (r && isAddr(r.a) && Number.isSafeInteger(r.blocksWeek) && r.blocksWeek >= 0) m.set(r.a, r.blocksWeek);
     return m;
   };
-  const statLine = (a) => (!STATS ? "this producer" : STATS.has(a) ? `${STATS.get(a)} block${STATS.get(a) === 1 ? "" : "s"} this week` : "No blocks in the last day");
+  const statLine = (a) => (!STATS ? "this producer" : STATS.has(a) ? `${STATS.get(a)} block${STATS.get(a) === 1 ? "" : "s"} this week` : "No blocks this week");
   const RPC = ["https://koinos.armana.io", "https://api.koinosblocks.com"];
   const DAY = V.DAY, GAME = V.GAME;
   const GENESIS = window.KWeeks ? window.KWeeks.GENESIS_MS : 1792368000000, WEEK = 7 * DAY;
@@ -136,8 +136,8 @@ function start() {
             el("div", { class: "vs-sides" },
               el("button", { type: "button", class: "vs-side", title: nameOf(a), "aria-pressed": String(ticked.has(a)), onclick: () => answer(a, true) }, el("span", { class: "vs-who", text: cardName(a) }), el("small", { class: "vs-stat", text: statLine(a) })),
               el("span", { class: "vs-v", "aria-hidden": "true", text: "vs" }),
-              el("button", { type: "button", class: "vs-side vs-pool", onclick: () => answer(a, false) }, el("span", { class: "vs-who", text: "Knode Games" }), el("small", { text: "our pool node" }))),
-            el("p", { class: "note vs-hidden", text: "Each matchup's line stays hidden until picks lock. You see names only." })),
+              el("button", { type: "button", class: "vs-side vs-pool", onclick: () => answer(a, false) }, el("span", { class: "vs-who", text: "Knode Games" }))),
+            el("p", { class: "note vs-hidden", text: "Each matchup's line stays hidden until picks lock. You see names and this week's blocks only." })),
           el("p", { class: "vs-card-tools" },
             step > 0 ? el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { steps.set(d, step - 1); render(); } }, "Back") : "",
             el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { draft.set(d, new Set(draft.get(d) || [])); steps.set(d, n); render(); } }, "Knode Games beats all the rest")));

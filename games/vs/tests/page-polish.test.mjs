@@ -32,7 +32,7 @@ test("card mode (D-1094): one matchup at a time, Who will win?, Back, pool node 
   assert.match(js, /`Matchup \$\{step \+ 1\} of \$\{n\}`/);
   assert.match(js, /"Who will win\?"/);
   assert.match(js, /"Knode Games beats all the rest"/);
-  assert.match(js, /"Each matchup's line stays hidden until picks lock\. You see names only\."/, "nothing of the line before lock (owner answer 3)");
+  assert.match(js, /"Each matchup's line stays hidden until picks lock\. You see names and this week's blocks only\."/, "nothing of the line before lock (owner answer 3)");
   assert.match(js, /el\("details", \{ class: "kg-more vs-listfold" \}, el\("summary", \{ text: "Pick from the full list" \}\)/);
   assert.match(js, /`All \$\{n\} matchups called`/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.vs-enter \{ animation: none; \} \}/);
@@ -66,4 +66,14 @@ test("RL3 #292: lede says call each matchup; producer side shows its blocks this
   // statsOf reads only blocksWeek (never share, form, line or multiplier)
   const body = js.slice(js.indexOf("const statsOf"), js.indexOf("const statLine"));
   assert.match(body, /r\.blocksWeek/); assert.doesNotMatch(body, /share|form|line|mult/i);
+});
+
+test("RL6 #292 ab7b54f CHANGE + Vault nit + UI Hub SHOULD: 'No blocks this week'; the hidden-line note names this week's blocks; one name on our side (no small 'our pool node')", async () => {
+  assert.match(js, /: "No blocks this week"\);/);
+  assert.doesNotMatch(js, /No blocks in the last day/);
+  assert.doesNotMatch(js, /text: "our pool node"/);
+  const { execFileSync } = await import("node:child_process");
+  const os = await import("node:os"), path = await import("node:path");
+  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "vs-parse-")), "vs.mjs");
+  fs.writeFileSync(tmp, js); execFileSync(process.execPath, ["--check", tmp]);   // the page script parses (audit item 1 lesson)
 });
