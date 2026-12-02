@@ -161,3 +161,44 @@ test("results.js: in a split week the 1-hour results join both parts and read th
   const early = await resultsPage(split, { ...base, [`race-data/R${wk(W5)}-1.json`]: file(W5, [ent(ids[0])]) });
   assert.notEqual(early.text, one.text);
 });
+
+// ── a full recorder run: a split week's previous parts are read back as one (no card is lost or remade) ──
+test("recorder run: in a split week the previous R-1 and R-5 parts are read back as one; a card kept only in part 5 is reused", async () => {
+  const F = await import("./race-ruler.fixture.mjs");
+  const { run } = await import(path.join(APP, "bot/race.ts"));
+  const G = globalThis.KRaceMath, U = (s) => Date.parse(s), dirs = [];
+  const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "r1split-run-")); dirs.push(d); return d; };
+  const rd = (d, f) => JSON.parse(fs.readFileSync(path.join(d, f), "utf8"));
+  const go = async (at, prev, ledger) => {
+    const out = tmp(), log = console.log; console.log = () => {};
+    try {
+      await run({ p: F.node(at), check: F.node(at), prev, out, vhpOf: F.vhpOf, raceContract: "x", picksOf: async () => [], prizesFrom: 0, vaultHold: false, holdWeeks: [], typesFrom: 2,
+        stakedOf: async () => false, rulerFrom: 2, rulerLedger: ledger });
+    } finally { console.log = log; }
+    return out;
+  };
+  const LEDGER = F.R.ledger(F.timeline()), was = G.r1SplitOn;
+  try {
+    G.r1SplitOn = (w) => w >= 2;
+    let d = "";
+    for (const t of ["00", "01", "02"]) d = await go(U(`2026-11-02T${t}:37Z`), d, LEDGER);
+    const p1 = rd(d, "R002-1.json"), p5 = rd(d, "R002-5.json");
+    assert.deepEqual(p1.races.map((e) => e.id), ["H1-2026-11-02T00", "H1-2026-11-02T01"], "Monday's races stay in part 1");
+    assert.deepEqual(p5.races, [], "part 5 is written (empty until Thursday)");
+    assert.equal(p5.mode, "on"); assert.equal(p5.week, 2);
+    // Move race 01's entry into part 5 and run again with the ruler's data unavailable: only the read-back can keep its card.
+    const keep = p1.races[1];
+    fs.writeFileSync(path.join(d, "R002-1.json"), JSON.stringify({ ...p1, races: [p1.races[0]] }) + "\n");
+    fs.writeFileSync(path.join(d, "R002-5.json"), JSON.stringify({ ...p5, races: [keep] }) + "\n");
+    const e = await go(U("2026-11-02T02:50Z"), d, null);
+    const again = rd(e, "R002-1.json").races.find((x) => x.id === keep.id);
+    assert.ok(again && again.card, "the card came back from part 5");
+    assert.equal(JSON.stringify(again), JSON.stringify(keep), "byte for byte");
+    // Control: dark (no split), the same files: part 5 is never read, so that card can't be kept without the data.
+    G.r1SplitOn = () => false;
+    const f = await go(U("2026-11-02T02:50Z"), d, null);
+    const lost = rd(f, "R002-1.json").races.find((x) => x.id === keep.id);
+    assert.ok(!lost || !lost.card, "dark: R002-5.json is not read");
+    assert.ok(!fs.existsSync(path.join(f, "R002-5.json")), "dark: no part 5 is written");
+  } finally { G.r1SplitOn = was; for (const x of dirs) fs.rmSync(x, { recursive: true, force: true }); }
+});
