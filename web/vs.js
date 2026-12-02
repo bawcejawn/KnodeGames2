@@ -113,7 +113,7 @@ function start() {
       : el("p", { class: "note", text: "Tick the producers that beat our pool node. Unticked means the pool node wins." }));
     if (roster.rows.length) box.append(el("div", { class: "vs-tools" },
       el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(true) }, "Select all"),
-      el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(false) }, "None"), count), list);
+      el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(false) }, "Clear"), count), list);
     box.append(el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(draft.has(d) && ticked.size === 0), onclick: () => { draft.set(d, new Set()); render(); } }, "Or: our pool node beats them all"));
     if (draft.has(d)) box.append(el("p", { class: "vs-ready", text: "Ready to send." }));
     return box;

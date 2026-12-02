@@ -16,12 +16,14 @@ test("the list is an aligned grid of equal-height cards; a name never wraps lett
   assert.match(js, /el\("span", \{ text: cardName\(a\) \}\)/, "one name style on the cards: name alone, else short address");
 });
 test("Select all / None with a count; one primary button; vs All is a secondary (never looks disabled)", () => {
-  assert.match(js, /"Select all"/); assert.match(js, /"None"/); assert.match(js, /of \$\{roster\.rows\.length\} ticked/);
+  assert.match(js, /"Select all"/); assert.match(js, /"Clear"/); assert.doesNotMatch(js, /"None"/, "RL3: \"None\" read as \"the pool node beats everyone\""); assert.match(js, /of \$\{roster\.rows\.length\} ticked/);
   assert.equal((js.match(/btn-primary/g) || []).length, 2, "Send (and the OK in the pop-up) only");
   assert.match(js, /class: "btn btn-ghost vs-all"[^\n]*"Or: our pool node beats them all"/);
   assert.doesNotMatch(js, /class: "btn", onclick/);
 });
-test("short words: one-line lede, a one-line TEST note", () => {
+test("short words: one-line lede, one kg-banner line, How it works folded", () => {
   assert.match(html, /<p class="vs-lede">Each day our pool node plays every producer on the list\. Tick the producers you think beat it, then send\.<\/p>/);
-  assert.match(html, /<div class="vs-test" role="note"><b>TEST<\/b> Practice only: no stake, no prizes\.<\/div>/);
+  assert.match(html, /<p class="kg-banner">Free test: practice only, no stake and no prizes\.<\/p>/);
+  assert.match(html, /<details class="kg-more vs-card" id="how"><summary>How it works<\/summary>/, "How it works is a closed fold (RL6)");
+  assert.doesNotMatch(html, /<details class="kg-more[^"]*" id="how" open/);
 });
