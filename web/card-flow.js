@@ -17,7 +17,7 @@
        render: (card, answer) => Node,            // the card body; call answer(value, label) from its buttons
        stillOpen: (pick) => true,                 // false = locked: dropped with a note, never sent
        send: async (picks) => ({ sent: [ids], failed: [ids] }),   // the game sends with KWallet.sendBatch
-       mana: (n) => "about 3.2 Mana, paid by Knode Games",       // optional estimate next to Send
+       mana: (n) => KWallet.planBatch(ops).line,  // who pays + the estimate, from the wallet (never a fixed text); with none, the bar says "Who pays is shown before you send."
        doneText: () => "Next cards in 42 min",    // the All done screen's return time
        progress: () => ({ at: 3, of: 10, label: "this hour" }),  // optional progress strip
        connect: () => KWallet.connect(),          // optional: what Send does with no wallet
@@ -28,6 +28,7 @@
   "use strict";
   var G = typeof window !== "undefined" ? window : globalThis;
   var MAX = 10;
+  var WHO_PAYS_FALLBACK = "Who pays is shown before you send.";
 
   function el(tag, attrs) {
     var e = G.document.createElement(tag), k, v, i;
@@ -104,7 +105,9 @@
       var hasW = typeof o.wallet === "function" && !!o.wallet();
       sendBtn.textContent = sendLabel(basket.length, max, hasW);
       sendBtn.disabled = busy || (hasW && !basket.length);
-      manaEl.textContent = basket.length && typeof o.mana === "function" ? String(o.mana(basket.length) || "") : "";
+      // INBOX rule 16 (RL6 #278): the bar always says who pays before Send; a page that gives no line gets the safe fallback.
+      var line = basket.length && typeof o.mana === "function" ? String(o.mana(basket.length) || "") : "";
+      manaEl.textContent = basket.length ? (line || WHO_PAYS_FALLBACK) : "";
       bar.classList.toggle("kg-flow-bar-full", basket.length >= max);
     }
     function drawList() {
@@ -177,7 +180,7 @@
     return { refresh: refresh, basket: function () { return basket.slice(); }, send: doSend };
   }
 
-  var api = { mount: mount, addPick: addPick, sendLabel: sendLabel, readBasket: readBasket, MAX: MAX };
+  var api = { WHO_PAYS_FALLBACK: WHO_PAYS_FALLBACK, mount: mount, addPick: addPick, sendLabel: sendLabel, readBasket: readBasket, MAX: MAX };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.KCardFlow = api;
 })();

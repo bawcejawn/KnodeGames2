@@ -143,3 +143,17 @@ test("card flow: saved picks that locked while away are dropped, so the next car
   assert.match(p.$(".kg-flow-note").textContent, /10 picks locked while you were away and were dropped\./);
   assert.ok(p.$(".kg-flow-stage .kg-flow-card:last-child .pick"), "a card shows, not the full screen");
 });
+
+test("card flow: the Send bar always says who pays; the page's line wins, else a safe fallback (INBOX rule 16, RL6 #278)", () => {
+  const { $, tap, opts, w } = page();
+  assert.equal($(".kg-flow-mana").textContent, "", "empty basket: no line");
+  tap();
+  assert.equal($(".kg-flow-mana").textContent, "Who pays is shown before you send.");
+  assert.equal(w.KCardFlow.WHO_PAYS_FALLBACK, "Who pays is shown before you send.");
+  opts.mana = (n) => `About ${n} picks' worth of Mana. Free while today's free Mana lasts.`;
+  tap();
+  assert.match($(".kg-flow-mana").textContent, /^About 2 picks' worth of Mana/);
+  opts.mana = () => "";
+  tap();
+  assert.equal($(".kg-flow-mana").textContent, "Who pays is shown before you send.");
+});
