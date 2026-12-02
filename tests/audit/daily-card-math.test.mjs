@@ -224,3 +224,10 @@ test("the chain's 50-a-day limit reads as the owner's words (D-1096)", () => {
   assert.equal(D.plainError(new Error("PICKS: today's picks for this game are used up")), "Daily limit reached, next picks at 7 PM ET.");
   assert.equal(D.plainError("PICKS: today's picks for this game are used up", null, "8 PM ET"), "Daily limit reached, next picks at 8 PM ET.");
 });
+
+test("F1: the wallet's own Mana sentence is shown as it is; other rc errors keep the plain line", () => {
+  const f1 = "Your wallet has about 2.0 Mana and this needs about 2.9. Nothing was sent.";
+  assert.equal(D.plainError(new Error(f1)), f1);
+  assert.match(D.plainError(new Error("insufficient rc")), /^Not sent: not enough Mana\./);
+  assert.match(D.plainError(new Error("Your wallet has about <b>x</b> Mana")), /^Not sent: not enough Mana\./);
+});

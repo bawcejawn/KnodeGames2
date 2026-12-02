@@ -29,15 +29,24 @@ const idOf = (s) => "r" + String(Math.round((s - OU.WEEK0) / OU.SLOT)).padStart(
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 20000) { const t0 = Date.now(); for (;;) { const v = fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error("timed out"); await sleep(10); } }
 
+/** The first round the page shows: its picks lock 60 s or more from now (the page's own rule, D.LOCK_HIDE_MS). Before
+ *  choosing, wait out the few seconds around a lock minute, so the test and the page never pick different rounds. */
+async function firstShown() {
+  const near = () => OU.openStarts(Date.now()).some((s) => Math.abs(OU.locksAt(s) - Date.now() - 60000) < 10000);
+  while (near()) await sleep(500);
+  return OU.openStarts(Date.now()).find((s) => OU.locksAt(s) - Date.now() >= 60000);
+}
+
 /** Load the page with a fake wallet, fake Picks contract and fake sponsor. pickRead(round) returns the pick or throws. */
 let loads = 0;
-async function load({ pickRead, kind = "guest", abiFails = 0, seed = {} } = {}) {
+async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, ownRc = null } = {}) {
   let abiLeft = abiFails, timer = null;
   const chain = new Map();   // round → number: what the fake chain holds after a send (read back by the page)
   const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ""), { url: "https://knodegames.com/daily-card.html", pretendToBeVisual: true });
   const w = dom.window, sent = [];
   const vb = (v) => { const o = []; v = BigInt(v); do { let x = Number(v & 0x7fn); v >>= 7n; if (v > 0n) x |= 0x80; o.push(x); } while (v > 0n); return o; };
-  class Provider { async readContract({ entry_point }) {
+  class Provider { async getAccountRc() { if (ownRc === null) throw new Error("no rc"); return String(ownRc); }
+    async readContract({ entry_point }) {
     const b = entry_point === 0xda1fd8f5 ? [0x08, 1, 0x18, ...vb(2800000000n), 0x20, ...vb(20000000000n)] : [0x08, 1, 0x30, ...vb(4000000000n)];
     return { result: koilib.utils.encodeBase64url(new Uint8Array(b)) };
   } }
@@ -86,7 +95,7 @@ test("D-1095: every open More or Fewer game is on the card (not only the next); 
 });
 
 test("a failed get_pick leaves that row out: it shows \"Couldn't check this call\" and nothing can be sent for it", async () => {
-  const first = OU.roundOfStart(OU.openStarts(Date.now())[0]);
+  const first = OU.roundOfStart(await firstShown());
   const { doc, sent } = await load({ pickRead: async (r) => { if (r === first) throw new Error("node down"); return null; } });
   await until(() => doc.querySelectorAll(".dc-row").length);
   const row = doc.querySelector(".dc-row");
@@ -104,7 +113,7 @@ test("D-1095 basket: picks wait on the page, ONE send for all, read back from th
   doc.querySelectorAll(".dc-row")[1].querySelectorAll(".dc-choice")[1].click();   // ▼ Fewer on the second
   assert.equal(sent.length, 0, "nothing is sent while choosing");
   assert.equal(doc.getElementById("dc-send").textContent, "Send my picks (2 of 10)");
-  assert.match(doc.getElementById("dc-hint").textContent, /This send: about 1\.9 Mana · 28 of 40 free Mana left/);
+  assert.match(doc.getElementById("dc-hint").textContent, /This send: about 1\.9 Mana · Knode.s Mana sponsor pays · 28 of 40 free Mana left/);
   assert.match(doc.querySelectorAll(".dc-row")[0].textContent, /In your picks: More\. Not sent yet\./);
   const saved = JSON.parse(w.localStorage.getItem(B.basketKey(A)));
   assert.equal(saved.picks.length, 2, "the basket is saved for this wallet");
@@ -139,7 +148,7 @@ test("D-1095 basket: a pick the chain doesn't show after the send stays in the b
 });
 
 test("D-1095 basket: on return the saved picks are back (\"N picks are waiting to send\"); a locked one is dropped with a note", async () => {
-  const s0 = OU.openStarts(Date.now())[0];
+  const s0 = await firstShown();
   const ok = { key: `${OU.GAME}:${s0}`, game: OU.GAME, round: String(OU.roundOfStart(s0)), choice: String(OU.UNDER), locksAt: OU.locksAt(s0), label: "More or Fewer A", shown: "Fewer" };
   const old = { key: `${OU.GAME}:1`, game: OU.GAME, round: "1", choice: "1", locksAt: Date.now() - 3600000, label: "More or Fewer old", shown: "More" };
   const { doc, w } = await load({ seed: { [B.basketKey(A)]: JSON.stringify({ v: 1, picks: [ok, old] }) } });
@@ -196,7 +205,7 @@ test("words: Vault's money lines and RL6's replacements are in; the old lines ar
 });
 
 test("RL7 L-1: a saved pick edited in storage to a choice the card doesn't offer is never signed", async () => {
-  const s0 = OU.openStarts(Date.now())[0];
+  const s0 = await firstShown();
   const bad = { key: `${OU.GAME}:${s0}`, game: OU.GAME, round: String(OU.roundOfStart(s0)), choice: "9", locksAt: OU.locksAt(s0), label: "More or Fewer A", shown: "More" };
   const { doc, sent } = await load({ seed: { [B.basketKey(A)]: JSON.stringify({ v: 1, picks: [bad] }) } });
   await until(() => doc.querySelectorAll(".dc-row").length);
@@ -206,4 +215,16 @@ test("RL7 L-1: a saved pick edited in storage to a choice the card doesn't offer
   await until(() => !doc.getElementById("dc-pop").hidden && /didn't finish|Picks sent/.test(doc.getElementById("dc-pop").textContent));
   assert.equal(sent.length, 0, "nothing signed for a choice the card doesn't offer");
   assert.match(doc.getElementById("dc-pop").textContent, /Nothing was sent: those picks don't match an open call right now\./);
+});
+
+test("rule 16: before Send the bar says who pays (the sponsor for a guest; own Mana for a Kondor wallet holding selfPayMin or more)", async () => {
+  const g = await load({});
+  await until(() => g.doc.querySelectorAll(".dc-row .dc-choice").length);
+  g.doc.querySelector(".dc-row .dc-choice").click();
+  assert.match(g.doc.getElementById("dc-hint").textContent, /This send: about \d+\.\d Mana · Knode's Mana sponsor pays · 28 of 40 free Mana left/);
+  const k = await load({ kind: "kondor", ownRc: 3100000000n });
+  await until(() => k.doc.querySelectorAll(".dc-row .dc-choice").length);
+  k.doc.querySelector(".dc-row .dc-choice").click();
+  assert.match(k.doc.getElementById("dc-hint").textContent, /This send: about \d+\.\d Mana · your own Mana pays \(you have about 31\)/);
+  assert.doesNotMatch(k.doc.getElementById("dc-hint").textContent, /sponsor pays/);
 });

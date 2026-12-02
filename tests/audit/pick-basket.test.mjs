@@ -65,7 +65,20 @@ test("words: Send button count, full screen, waiting line, Mana line; no betting
   assert.equal(B.fullScreen(), "Your 10 picks are ready. Send them before you pick more.");
   assert.equal(B.waitingLine(1), "1 pick is waiting to send.");
   assert.equal(B.waitingLine(4), "4 picks are waiting to send.");
-  assert.equal(B.manaLine(390000000n, 28n, 40n), "This send: about 3.9 Mana · 28 of 40 free Mana left");
-  assert.equal(B.manaLine(null, null, null), "");
+  assert.equal(B.manaLine(390000000n, 28n, 40n), "This send: about 3.9 Mana · Knode's Mana sponsor pays · 28 of 40 free Mana left");
+  assert.equal(B.manaLine(440000000n, null, null, "own", "31"), "This send: about 4.4 Mana · your own Mana pays (you have about 31)");
+  assert.equal(B.manaLine(440000000n, 28n, 40n, "vault"), "This send: about 4.4 Mana · KOIN Vault decides how the Mana is paid (Knode's Mana sponsor isn't used)");
+  assert.equal(B.manaLine(null, null, null), "Knode's Mana sponsor pays");
   for (const t of [B.fullScreen(), B.waitingLine(2), B.splitLine([7, 3]), B.manaLine(390000000n, 1n, 40n)]) assert.equal(hasBannedWords(t), false);
+});
+
+test("rule 16: who pays, as web/wallet.js decides (vault decides; Kondor with selfPayMin or more pays its own; else the sponsor while free Mana lasts)", () => {
+  const MIN = 2500000000n;
+  assert.equal(B.payerOf({ kind: "vault", ownRc: 0n, selfPayMin: MIN, freeLeft: 10n }), "vault");
+  assert.equal(B.payerOf({ kind: "kondor", ownRc: MIN, selfPayMin: MIN, freeLeft: 10n }), "own");
+  assert.equal(B.payerOf({ kind: "kondor", ownRc: MIN - 1n, selfPayMin: MIN, freeLeft: 10n }), "sponsor");
+  assert.equal(B.payerOf({ kind: "kondor", ownRc: 5n, selfPayMin: MIN, freeLeft: 0n }), "own");
+  assert.equal(B.payerOf({ kind: "kondor", ownRc: null, selfPayMin: MIN, freeLeft: null }), "sponsor");
+  assert.equal(B.payerOf({ kind: "guest", ownRc: MIN * 9n, selfPayMin: MIN, freeLeft: 0n }), "sponsor");   // a guest only ever names the sponsor
+  assert.deepEqual(B.batches(Array.from({ length: 10 }, (_, i) => ({ key: `16:${i}`, game: 16, round: String(i), choice: "1", locksAt: 9e15 })), false).map((g) => g.length), [10]);
 });

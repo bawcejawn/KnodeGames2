@@ -66,9 +66,11 @@ function start() {
 
   // ── the meter ──
   let meter = null;   // { left, cap } base units, or null (unknown: no number shown)
+  let ownRc = null;   // the wallet's own Mana (base units), or null: tells who pays (B.payerOf, as web/wallet.js decides)
   async function readMeter() {
-    meter = null;
+    meter = null; ownRc = null;
     if (!me() || !sponsor) return;
+    if (W.kind !== "guest") { try { ownRc = BigInt(await provider.getAccountRc(me())); } catch { ownRc = null; } }
     const one = sponsor.rcLimits && sponsor.rcLimits[`${picksId}:${PICK}`];
     meter = await MM.readMeter(lib, provider, sponsor.address, me(), one || sponsor.rcLimit || "100000000", [OU.GAME]);
   }
@@ -233,7 +235,9 @@ function start() {
     $("dc-rest-list").replaceChildren(...items);
   }
   /** Sponsored sends carry at most 7 picks (Vault); with no free Mana left the wallet pays and sends up to 10. */
-  const sponsoredNow = () => !meter || meter.left > 0n;
+  const selfPayMin = () => { const v = sponsor && sponsor.selfPayMin; return typeof v === "string" && /^[0-9]{1,12}$/.test(v) ? BigInt(v) : null; };
+  const payer = () => B.payerOf({ kind: W.kind, ownRc, selfPayMin: selfPayMin(), freeLeft: meter ? meter.left : null });
+  const sponsoredNow = () => payer() === "sponsor";
   function renderBar(now, left, cap) {
     const n = basket.length;
     $("dc-send").textContent = !me() ? "Play free" : B.sendButton(n);
@@ -241,7 +245,7 @@ function start() {
     const groups = B.batches(basket, sponsoredNow());
     const asked = groups.reduce((sum, g) => { const m = D.manaForSend(sponsor, g.map(() => `${picksId}:${PICK}`)); return sum === null || m === null ? null : sum + m; }, 0n);
     const lines = n === 0 ? ["Make at least one call to send."]
-      : [B.manaLine(asked, left === null ? null : String(left), cap === null ? null : String(cap)), B.splitLine(groups.map((g) => g.length)), B.isFull(basket) ? B.fullScreen() : ""];
+      : [B.manaLine(asked, left === null ? null : String(left), cap === null ? null : String(cap), payer(), ownRc === null ? null : String(D.wholeMana(ownRc))), B.splitLine(groups.map((g) => g.length)), B.isFull(basket) ? B.fullScreen() : ""];
     $("dc-hint").textContent = [...lines, ...notes].filter(Boolean).join(" ") || D.COPY.sendHint;
   }
 

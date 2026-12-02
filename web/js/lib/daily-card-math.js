@@ -217,6 +217,9 @@ export function plainError(msg, capWhole = null, at = "7 PM ET") {
   if (/today's picks for this game are used up/i.test(m)) return `Daily limit reached, next picks at ${at}.`;
   if (/locked|too late|round (is )?closed/i.test(m)) return "That round has locked. Nothing was sent.";
   if (/daily sponsored mana is used up|sponsor.*(cap|limit)/i.test(m) && capWhole !== null) return manaCap(capWhole, at);
+  // F1 fix (Hub, web/wallet.js): the wallet's own plain sentence ("Your wallet has about X Mana and this needs about Y.
+  // Nothing was sent.") is shown as it is: it is ours, has no raw code and is true.
+  if (/^Your wallet has about \d+(\.\d+)? Mana and this needs about \d+(\.\d+)?\. Nothing was sent\.$/.test(m.trim())) return m.trim();
   if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(m)) return `Not sent: not enough Mana. Today's free Mana may be used up, so this one needs your own. Try again after ${at}, or hold a little KOIN in your wallet.`;
   if (/\bnonce\b/i.test(m)) return "Not sent: your last send was still being saved. Wait a few seconds and tap Send again.";
   // L-3 (Repo Lens 4): after a network failure or an unknown error the send may already have left, so these two lines

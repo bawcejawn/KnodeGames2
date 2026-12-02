@@ -80,10 +80,23 @@ export const fullScreen = () => `Your ${MAX} picks are ready. Send them before y
 export const waitingLine = (n) => `${n} ${plural(n, "pick is", "picks are")} waiting to send.`;
 export const lockedLine = (p, fmt) => `${p.label || "A pick"}: locked at ${fmt(p.locksAt)}, not sent.`;
 export const splitLine = (sizes) => (sizes.length > 1 ? `This goes as ${sizes.length} sends (${sizes.join(" + ")} picks). Each one says what went in.` : "");
-/** "This send: about 3.9 Mana · 28 of 40 left" (whole Mana for what is left; one decimal for the send). */
-export function manaLine(askedUnits, leftWhole, capWhole) {
+/** Who pays this send's Mana (INBOX rule 16: say it before Send). Mirrors web/wallet.js: a KOIN Vault wallet decides
+ *  itself (Knode's sponsor is never used, D-301); a Kondor wallet holding at least the sponsor's selfPayMin pays its own
+ *  (sponsor v4, hasOwnMana); otherwise the sponsor pays while the wallet's free Mana for today lasts, then the player's
+ *  own Mana. ownRc / selfPayMin / freeLeft are base-unit bigints or null (unknown). Returns "vault" | "own" | "sponsor". */
+export function payerOf({ kind, ownRc = null, selfPayMin = null, freeLeft = null }) {
+  if (kind === "vault") return "vault";
+  if (kind !== "guest" && ownRc !== null && selfPayMin !== null && selfPayMin > 0n && ownRc >= selfPayMin) return "own";
+  if (freeLeft !== null && freeLeft <= 0n && kind !== "guest") return "own";
+  return "sponsor";
+}
+/** "This send: about 3.9 Mana · Knode's Mana sponsor pays · 28 of 40 free Mana left"
+ *  "This send: about 3.9 Mana · your own Mana pays (you have about 31)" (whole Mana; one decimal for the send). */
+export function manaLine(askedUnits, leftWhole, capWhole, payer = "sponsor", ownWhole = null) {
   const asked = typeof askedUnits === "bigint" ? Number(askedUnits) / 1e8 : null;
   const a = asked === null ? "" : `This send: about ${asked.toFixed(1)} Mana`;
+  if (payer === "vault") return [a, "KOIN Vault decides how the Mana is paid (Knode's Mana sponsor isn't used)"].filter(Boolean).join(" · ");
+  if (payer === "own") return [a, `your own Mana pays${ownWhole === null ? "" : ` (you have about ${ownWhole})`}`].filter(Boolean).join(" · ");
   const l = leftWhole === null || capWhole === null ? "" : `${leftWhole} of ${capWhole} free Mana left`;
-  return [a, l].filter(Boolean).join(" · ");
+  return [a, "Knode's Mana sponsor pays", l].filter(Boolean).join(" · ");
 }
