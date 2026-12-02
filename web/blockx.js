@@ -365,7 +365,7 @@
     const shadow = pickKind && r0 != null && withinShadow(r0)
       ? `Shadow week: not counted yet. You see your result, but Within picks join the board ${withinIdx.count === null ? "once it opens" : `from week ${withinIdx.count}`}.` : "";
     box.replaceChildren(el("div", { class: "bx-kind-tabs", role: "group", "aria-label": "Kind of pick" }, tab(0, "Exact"), tab(5, "Within 5"), tab(10, "Within 10")),
-      el("p", { class: "note bx-kind-how", text: how }), shadow ? el("p", { class: "note bx-kind-shadow", text: shadow }) : null);
+      el("p", { class: "note bx-kind-how", text: how }), ...(shadow ? [el("p", { class: "note bx-kind-shadow", text: shadow })] : []));
   }
   /** Switch the kind of pick: its own picks, daily count and "Send my picks" list (a send is one game). */
   function setKind(k) {
