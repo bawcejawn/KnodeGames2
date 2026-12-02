@@ -46,8 +46,9 @@ test("the hints are only hints: the <script> tags still load every file, and the
 });
 
 // Speed (M-929): the budget counts the scripts at the end of the page; a small script in <head> (early-view.js) is not counted.
-test("budget: at most 25 script tags at the end of the home page", () => {
-  assert.ok(scripts.length <= 25, `${scripts.length} script tags at the end of the page`);
+// D-1033 (Mon 30 Nov): Home gets a 26th script slot.
+test("budget: at most 26 script tags at the end of the home page", () => {
+  assert.ok(scripts.length <= 26, `${scripts.length} script tags at the end of the page`);
 });
 
 test("PostHog runs after the page: deferred, last, its hint at low priority; every other script keeps its order", () => {
