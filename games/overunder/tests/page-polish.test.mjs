@@ -26,3 +26,8 @@ test("the button is never grey when it can be pressed: with no wallet it says Co
   assert.match(js, /!me\(\) \? "Connect a wallet" :/);
   assert.doesNotMatch(js, /"Connect to send"/);
 });
+
+test("UI Hub (D-1095 wording): the Send bar is always in view and says 'Send my picks (N of 10)'", () => {
+  assert.match(js, /\$\("ou-actions"\)\.classList\.toggle\("ready", true\);/);
+  assert.match(js, /`Send my picks \(\$\{n\} of 10\)`/);
+});

@@ -168,9 +168,9 @@ function start() {
     // D-1081 (pattern rule 2): never grey when it can be pressed: with no wallet it connects; with a wallet it waits for a pick
     // and the line under it says why.
     $("ou-send").disabled = sending || (me() ? (!picks || n === 0) : false);
-    $("ou-actions").classList.toggle("ready", n > 0);
+    $("ou-actions").classList.toggle("ready", true);   // D-1095: the Send bar is always in view (pinned on a phone)
     strip(now);
-    $("ou-send").textContent = !me() ? "Connect a wallet" : n > 1 ? `Send my ${n} picks` : "Send my pick";
+    $("ou-send").textContent = !me() ? "Connect a wallet" : `Send my picks (${n} of 10)`;
     $("ou-check").textContent = !me() ? "Connect a wallet to send your picks. A first pick is free." : n ? "A first pick is free: Knode's Mana sponsor pays. Picks can't be changed once sent." : "Tap More or Fewer on any open game.";
     renderLeague();
   }
