@@ -84,3 +84,24 @@ test("follow-up to #269 (UI Hub, RL6): kit folds, short waiting line, no 'ruler'
   assert.doesNotMatch(js, /VHP ruler's field card/);
   assert.match(js, /nodes, from the field list \(VHP as of/);
 });
+
+test("owner F3 (2 Dec): a wallet with a nickname shows the nickname alone; others a short address (3 named + 2 unnamed)", () => {
+  const a = js.indexOf("  const shortAddr = "), b = js.indexOf("\n", js.indexOf("  const nameOf = ", a)) + 1;
+  const isAddr = (x) => typeof x === "string" && /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(x);
+  const NAMES = { "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "KnodeGames pool" };
+  const nicks = { "1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW": "@jgapool", "15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ": "Armana", "1DAHmrA2Sg5PRCm6vuHYnDiJdcH3cobBrd": "@bawcejawn" };
+  const KNames = { name: (x) => nicks[x] || "", short: (x) => x.slice(0, 6) + "…" + x.slice(-4), of: () => { throw new Error("KNames.of must not be used"); } };
+  const make = (w) => new Function("window", "isAddr", "NAMES", `${js.slice(a, b)}\nreturn nameOf;`)(w, isAddr, NAMES);
+  const nameOf = make({ KNames });
+  assert.equal(nameOf("1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW"), "@jgapool");
+  assert.equal(nameOf("15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ"), "Armana");
+  assert.equal(nameOf("1DAHmrA2Sg5PRCm6vuHYnDiJdcH3cobBrd"), "@bawcejawn");
+  assert.equal(nameOf("1J5njvXdSUYhZ8c9sQ3pLmKx7aT4qRrMuE"), "1J5njv…rMuE", "unnamed: short address");
+  assert.equal(nameOf("12QQJvA8kLm3NpQr7sTuVwXyZ2b4c6aj9i"), "12QQJv…aj9i", "unnamed: short address");
+  assert.equal(nameOf("1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr"), "KnodeGames pool", "built-in name when names.js has none");
+  assert.equal(nameOf("not an address"), "–");
+  assert.equal(make({})("1J5njvXdSUYhZ8c9sQ3pLmKx7aT4qRrMuE"), "1J5njv…rMuE", "names.js not loaded yet");
+  for (const v of ["1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW", "15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ"]) assert.doesNotMatch(nameOf(v), / · /, "never 'nickname · address'");
+  assert.doesNotMatch(js, /KNames\.of\(/);
+  assert.match(js, /name: nameOf, link:/, "the leaderboard uses the same names");
+});
