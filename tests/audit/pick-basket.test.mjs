@@ -36,13 +36,14 @@ test("a locked pick is dropped before a send, with a note; it is never sent", ()
   assert.equal(B.lockedLine(dropped[1], fmt), "Game 3: locked at 11:55 PM ET, not sent.");
 });
 
-test("a sponsored send carries at most 7 picks (Vault); own Mana sends up to 10; nothing is lost if the second send fails", () => {
+test("one send takes up to 10 picks, sponsored or not (Vault 2 Dec: no 7-per-send limit); nothing is lost if a send fails", () => {
   let list = [];
   for (let i = 0; i < 10; i++) list = B.choose(list, pick(i)).picks;
-  assert.deepEqual(B.batches(list, true).map((b) => b.length), [7, 3]);
+  assert.equal(B.MAX_SPONSORED, 10);
+  assert.deepEqual(B.batches(list, true).map((b) => b.length), [10]);
   assert.deepEqual(B.batches(list, false).map((b) => b.length), [10]);
-  const first = B.batches(list, true)[0].map((p) => p.key);
-  const left = B.afterSend(list, first);              // the second send failed: its 3 stay
+  const first = list.slice(0, 7).map((p) => p.key);
+  const left = B.afterSend(list, first);              // only 7 confirmed: the other 3 stay
   assert.equal(left.length, 3);
   assert.equal(B.splitLine([7, 3]), "This goes as 2 sends (7 + 3 picks). Each one says what went in.");
   assert.equal(B.splitLine([4]), "");

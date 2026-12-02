@@ -234,7 +234,7 @@ function start() {
     ];
     $("dc-rest-list").replaceChildren(...items);
   }
-  /** Sponsored sends carry at most 7 picks (Vault); with no free Mana left the wallet pays and sends up to 10. */
+  /** One send takes up to 10 picks, sponsored or not (the sponsor's cap is 4.5 Mana a send). Who pays is said before Send. */
   const selfPayMin = () => { const v = sponsor && sponsor.selfPayMin; return typeof v === "string" && /^[0-9]{1,12}$/.test(v) ? BigInt(v) : null; };
   const payer = () => B.payerOf({ kind: W.kind, ownRc, selfPayMin: selfPayMin(), freeLeft: meter ? meter.left : null });
   const sponsoredNow = () => payer() === "sponsor";
@@ -262,8 +262,8 @@ function start() {
   }
 
   // ── send ──
-  // One confirm for the whole basket. Locked picks are dropped first (with a note). Sponsored sends carry at most 7
-  // picks and at most 4 games. Each pick is read strictly right before signing (a failed read keeps it in the basket,
+  // One confirm for the whole basket. Locked picks are dropped first (with a note). One send takes up to 10 picks and
+  // at most 4 games. Each pick is read strictly right before signing (a failed read keeps it in the basket,
   // never "no pick"). After the sends, every pick is read back: only picks the chain shows leave the basket.
   async function send() {
     if (!me()) { if (W && W.connect) { try { await W.connect(); } catch { /* the wallet says why */ } } return; }

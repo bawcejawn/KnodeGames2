@@ -6,12 +6,13 @@
  * - A pick is one row: { key, game, round, choice, locksAt, label, shown }. key is unique per round
  *   (one pick per round), so choosing again flips it; tapping the same choice removes it.
  * - A pick whose round locks (or is within the last minute) is dropped before a send, with a note. It is never sent.
- * - A sponsored send carries at most 7 picks (Vault, Tue 11:30 PM). A basket of 8 to 10 goes as 7 + the rest, and
- *   both sends say what went in. Nothing is dropped if the second send fails: what isn't confirmed stays in the basket.
+ * - Sponsored or not, one send takes up to 10 picks (Vault, 2 Dec: the sponsor takes 1 to 10 operations; its cap is
+ *   4.5 Mana a send). If a basket still goes as 2 sends (more than 4 games), each says what went in, and nothing is
+ *   dropped if the second send fails: what isn't confirmed stays in the basket.
  * - Saved per wallet in this browser (storage key per address). A broken or foreign entry reads as an empty basket. */
 
 export const MAX = 10;
-export const MAX_SPONSORED = 7;
+export const MAX_SPONSORED = 10;   // the sponsor takes 1 to 10 operations; its cap is 4.5 Mana a send (Vault, 2 Dec)
 export const LOCK_MARGIN_MS = 60000;
 export const KEY_PREFIX = "kg-pick-basket:v1:";
 const ADDR = /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/;
@@ -60,7 +61,7 @@ export function dropLocked(picks, now) {
   return { picks: keep, dropped };
 }
 
-/** Split for sending: sponsored sends carry at most 7; a wallet paying its own Mana sends up to 10 at once. */
+/** Split for sending: sponsored or not, one send takes up to 10 picks. */
 export function batches(picks, sponsored) {
   const list = parse({ v: 1, picks }), size = sponsored ? MAX_SPONSORED : MAX, out = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
