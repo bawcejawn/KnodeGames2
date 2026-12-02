@@ -144,6 +144,7 @@
 .qc .qc-tag { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; vertical-align: middle; background: var(--violet-soft, #E3EFE7); color: var(--ink, #22302B); }
 .qc p { margin: 4px 0; line-height: 1.4; }
 .qc-picks { display: grid; gap: 8px; margin-top: 12px; min-height: 196px; align-content: start; }
+.qc-picks:empty { min-height: 0; margin-top: 0; }   /* no producers to show (offline): no blank box */
 .qc-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 60px; padding: 10px 14px; border-radius: 14px; border: 2px solid var(--line, #E2E4EA); background: var(--paper, #F4F5FB); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .qc-pick b { font-size: 1.02rem; overflow-wrap: anywhere; }
 .qc-pick span { font-size: .85rem; color: var(--muted, #5E6B63); }
