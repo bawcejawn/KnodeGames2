@@ -157,3 +157,15 @@ test("card flow: the Send bar always says who pays; the page's line wins, else a
   tap();
   assert.equal($(".kg-flow-mana").textContent, "Who pays is shown before you send.");
 });
+
+test("card flow: a mana() promise of { line } shows that line after a tick (RL3 #302)", async () => {
+  const { $, tap, opts } = page();
+  opts.mana = () => Promise.resolve({ line: "Free Mana pays for this (about 3.9 Mana)." });
+  tap();
+  assert.equal($(".kg-flow-mana").textContent, "Who pays is shown before you send.");
+  await tick();
+  assert.equal($(".kg-flow-mana").textContent, "Free Mana pays for this (about 3.9 Mana).");
+  opts.mana = () => Promise.resolve({});
+  tap(); await tick();
+  assert.equal($(".kg-flow-mana").textContent, "Who pays is shown before you send.");
+});

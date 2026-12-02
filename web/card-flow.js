@@ -17,7 +17,7 @@
        render: (card, answer) => Node,            // the card body; call answer(value, label) from its buttons
        stillOpen: (pick) => true,                 // false = locked: dropped with a note, never sent
        send: async (picks) => ({ sent: [ids], failed: [ids] }),   // the game sends with KWallet.sendBatch
-       mana: (n) => KWallet.planBatch(ops).line,  // who pays + the estimate, from the wallet (never a fixed text); with none, the bar says "Who pays is shown before you send."
+       mana: (n) => KWallet.planBatch(ops),       // a promise of { line } (who pays + estimate) or a plain string; with none, the bar says "Who pays is shown before you send."
        doneText: () => "Next cards in 42 min",    // the All done screen's return time
        progress: () => ({ at: 3, of: 10, label: "this hour" }),  // optional progress strip
        connect: () => KWallet.connect(),          // optional: what Send does with no wallet
@@ -106,8 +106,10 @@
       sendBtn.textContent = sendLabel(basket.length, max, hasW);
       sendBtn.disabled = busy || (hasW && !basket.length);
       // INBOX rule 16 (RL6 #278): the bar always says who pays before Send; a page that gives no line gets the safe fallback.
-      var line = basket.length && typeof o.mana === "function" ? String(o.mana(basket.length) || "") : "";
-      manaEl.textContent = basket.length ? (line || WHO_PAYS_FALLBACK) : "";
+      // RL3 #302: mana() may return a promise of { line } (KWallet.planBatch reads the chain) or a plain string.
+      var r = basket.length && typeof o.mana === "function" ? o.mana(basket.length) : "";
+      if (r && typeof r.then === "function") { manaEl.textContent = WHO_PAYS_FALLBACK; r.then(function (v) { var t = v && typeof v === "object" ? v.line : v; manaEl.textContent = String(t || WHO_PAYS_FALLBACK); }, function () {}); }
+      else manaEl.textContent = basket.length ? (String(r || "") || WHO_PAYS_FALLBACK) : "";
       bar.classList.toggle("kg-flow-bar-full", basket.length >= max);
     }
     function drawList() {
