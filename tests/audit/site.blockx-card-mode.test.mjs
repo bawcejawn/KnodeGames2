@@ -14,7 +14,7 @@ test("one block at a time: a progress strip, Back / Block i of n · k picked / S
   assert.match(js, /`Show all \$\{rounds\.length\} open blocks`/);
 });
 test("after a confirmed pick the next open block is the card shown", () => {
-  assert.match(js, /if \(onChain\) \{ const rs = offer\(\), i = rs\.indexOf\(r\); if \(i >= 0 && i \+ 1 < rs\.length\) \{ stepRound = rs\[i \+ 1\]; slideIn = true; \} \}/);
+  assert.match(js, /if \(onChain\) \{ const rs = offerK\(\), i = rs\.indexOf\(r\); if \(i >= 0 && i \+ 1 < rs\.length\) \{ stepRound = rs\[i \+ 1\]; slideIn = true; \} \}/);
 });
 // Owner 2 Dec 2:10 PM: tapping a producer saves the pick and moves on by itself; nothing is sent until Send.
 test("auto-advance: a first pick goes into Send my picks and the next block without a pick comes up; never sends", () => {

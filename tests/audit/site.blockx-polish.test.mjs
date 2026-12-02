@@ -26,5 +26,5 @@ test("the folds: the picker under 'Pick this round…', the rest under one 'More
 test("the button opens the picker; Rules opens More and How it works; your pick is written every render", () => {
   assert.match(js, /function goPick\(\) \{\n\s+const box = \$\("pick-box"\); if \(box\) box\.open = true;/);
   assert.match(js, /if \(\$\("more-all"\)\) \$\("more-all"\)\.open = true; d\.open = true;/);
-  assert.match(js, /\$\("your-pick"\)\.textContent = mineP \? `Your pick: \$\{nameOf\(mineP\)\}` : "You haven't picked this round yet\."/);
+  assert.match(js, /\$\("your-pick"\)\.textContent = mineP \? `Your \$\{pickKind \? `Within \$\{pickKind\} ` : ""\}pick: \$\{nameOf\(mineP\)\}` : "You haven't picked this round yet\."/);   // D-1099: says which kind
 });
