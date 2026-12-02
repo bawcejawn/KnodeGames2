@@ -19,6 +19,13 @@
  *                                                   the Mana adjuster: what each sponsored action really used (read
  *                                                   from the chain), and a safe limit for each; --save writes them to
  *                                                   sponsor-data/mana-limits.json (then config --send puts them on chain)
+ *   npm run sponsor -- config [caps] [--self-pay 25] [--wallet-mana 60] [--pace 10] [--reserve 2000] [--v4-defaults] [--send]
+ *                                                   sponsor v4 only (refused until the v4 code is on chain): a wallet with
+ *                                                   self-pay Mana of its own pays itself; each wallet's allowance refills over
+ *                                                   24 h; sends spend at most pace % of the sponsor's Mana an hour; below the
+ *                                                   reserve only withdrawals are paid. 0 = off. Not given: kept as on chain.
+ *   npm run sponsor -- pause <address> --days <1-30> [--send]
+ *   npm run sponsor -- unpause <address> [--send]    sponsor v4 only: stop / restart sponsoring one wallet (abuse)
  *   npm run sponsor -- enable [--send]              switch the sponsor on (it pays within the caps)
  *   npm run sponsor -- disable [--send]             switch it off (players pay their own Mana)
  *   npm run sponsor -- payer sponsor|self [--rc-limit 1] [--send]
@@ -199,6 +206,7 @@ async function status() {
       : `  ⚠ the vault switch is off on purpose (the 4 Nov guest trap): the code on chain (${code.slice(0, 12)}…) traps with it on. Upload ${SPONSOR_V3_GUESTFIX.slice(0, 12)}… first, then run config without --vault off`);
   }
   log(`  Caps           ${mana(cfg.max_mana_per_tx)} per transaction, ${mana(cfg.max_mana_per_account_day)} per player per day, ${mana(cfg.max_mana_per_account_week)} per player per week, ${mana(cfg.max_mana_per_day)} for everyone per day`);
+  for (const l of v4Lines(cfg)) log(l);
   log(`  Race picks     ${cfg.race ? `free play, on ${cfg.race}` : "not sponsored"}`);
   log(`  Players        ${cfg.allowed ? `any covered call for any wallet within its caps; wallets without at least ${showKoin(cfg.min_vhp ?? "0")} VHP STAKED this week draw from the free pool (v3)` : `answers: any wallet; everything else: wallets holding at least ${showKoin(cfg.min_vhp ?? "0")} VHP, or with a stake in the game (v2)`}`);
   const t = await readSponsor(provider, address, "get_total_usage");
@@ -329,8 +337,58 @@ export function capsBase(a: string[], enabledArg: boolean | undefined, cur: any)
   return capsOf(cur);
 }
 
+/** Sponsor v4 builds (sha256 of the wasm). Empty until the v4 build is pinned: v4 settings and pause are refused. */
+export const V4_BUILDS: string[] = [];
+/** The owner's v4 values (docs/capacity/SPONSOR-V4-SPEC.md): 25 Mana self-pay, 60 a wallet a day, 10% an hour, 2,000 reserve. */
+export const V4_DEFAULTS = { selfPay: "25", walletMana: "60", pacePct: "10", reserve: "2000" };
+const V4_FLAGS = ["--self-pay", "--wallet-mana", "--pace", "--reserve", "--v4-defaults"];
+export type V4 = { self_pay_mana: string; wallet_mana: string; pace_pct: number; reserve_mana: string };
+
+/** The v4 settings for a config run, in chain units. No v4 flag: the values on chain (null if it has none: a v3 sponsor).
+ *  --v4-defaults starts from the owner's values; single flags then override. Checked like the contract does, so a bad
+ *  value is refused here, before anything is signed. Exported for the tests. */
+export function v4Settings(a: string[], cur: any, perTx: string): V4 | null {
+  const onChain = cur && (cur.self_pay_mana !== undefined || cur.wallet_mana !== undefined || cur.pace_pct !== undefined || cur.reserve_mana !== undefined);
+  const given = V4_FLAGS.some((f) => a.includes(f));
+  if (!given) return onChain ? { self_pay_mana: String(cur.self_pay_mana ?? "0"), wallet_mana: String(cur.wallet_mana ?? "0"), pace_pct: Number(cur.pace_pct ?? 0), reserve_mana: String(cur.reserve_mana ?? "0") } : null;
+  const start = a.includes("--v4-defaults") ? V4_DEFAULTS
+    : { selfPay: toMana(String(cur?.self_pay_mana ?? "0")), walletMana: toMana(String(cur?.wallet_mana ?? "0")), pacePct: String(cur?.pace_pct ?? 0), reserve: toMana(String(cur?.reserve_mana ?? "0")) };
+  const num = (name: string, v: string) => { if (!/^\d+(\.\d+)?$/.test(v)) throw new Error(`${name} must be a number of Mana (got "${v}"). Nothing was sent.`); return v; };
+  const selfPay = num("--self-pay", flag(a, "--self-pay", start.selfPay));
+  const walletMana = num("--wallet-mana", flag(a, "--wallet-mana", start.walletMana));
+  const reserve = num("--reserve", flag(a, "--reserve", start.reserve));
+  const paceS = flag(a, "--pace", start.pacePct);
+  if (!/^\d+$/.test(paceS) || Number(paceS) > 100) throw new Error(`--pace is a whole percent from 0 to 100 (got "${paceS}"). Nothing was sent.`);
+  const u = (x: string) => BigInt(units(x)), tx = u(perTx);
+  if (u(selfPay) !== 0n && (u(selfPay) < tx || u(selfPay) > u("5000"))) throw new Error(`--self-pay must be 0 or between the per-transaction cap (${perTx}) and 5,000 Mana. Nothing was sent.`);
+  if (u(walletMana) !== 0n && (u(walletMana) < tx || u(walletMana) > u("1000"))) throw new Error(`--wallet-mana must be 0 or between the per-transaction cap (${perTx}) and 1,000 Mana. Nothing was sent.`);
+  if (u(reserve) > u("100000")) throw new Error("--reserve can't be above 100,000 Mana. Nothing was sent.");
+  return { self_pay_mana: units(selfPay), wallet_mana: units(walletMana), pace_pct: Number(paceS), reserve_mana: units(reserve) };
+}
+
+/** One pause for `pause <address> --days N`: ends N whole days from now, 1 to 30 (the contract allows 30 days at most).
+ *  Exported for the tests. */
+export function pausePlan(address: string, daysArg: string, nowMs: number): { account: string; until_ms: string } {
+  if (!/^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(address ?? "")) throw new Error(`"${address ?? ""}" isn't a Koinos address. Nothing was sent.`);
+  if (!/^\d+$/.test(daysArg ?? "") || Number(daysArg) < 1 || Number(daysArg) > 30) throw new Error("--days must be a whole number from 1 to 30. Nothing was sent.");
+  return { account: address, until_ms: String(nowMs + Number(daysArg) * 86400000 - 60000) };   // a minute short of N days: never past the contract's 30-day limit
+}
+
+/** The v4 lines for status (none on a v3 sponsor). Exported for the tests. */
+export function v4Lines(cfg: any): string[] {
+  if (!cfg || (cfg.self_pay_mana === undefined && cfg.wallet_mana === undefined && cfg.pace_pct === undefined && cfg.reserve_mana === undefined)) return [];
+  const m = (x: any) => `${toMana(String(x ?? "0"))} Mana`;
+  const off = (x: any) => !x || String(x) === "0";
+  return [
+    `  Self-pay       ${off(cfg.self_pay_mana) ? "off" : `a wallet with ${m(cfg.self_pay_mana)} or more of its own pays itself`}`,
+    `  Per wallet     ${off(cfg.wallet_mana) ? "off (the daily caps above)" : `${m(cfg.wallet_mana)}, refilled over 24 hours`}`,
+    `  Hourly pace    ${off(cfg.pace_pct) ? "off (the daily total above limits)" : `at most ${cfg.pace_pct}% of the sponsor's own Mana an hour (the daily total no longer limits)`}`,
+    `  Reserve        ${off(cfg.reserve_mana) ? "off" : `below ${m(cfg.reserve_mana)} only withdrawals are paid`}`,
+  ];
+}
+
 /** Builds the config: the pinned game, Desk, VHP and KOIN, and the caps. Exported for the tests. */
-export function buildConfig(game: any, desk: any, caps: { perTx: string; perPlayerDay: string; perPlayerWeek: string; perDay: string; minVhp?: string; freePerDay?: string }, enabled: boolean, race?: string, picks?: string, manaRows: ReturnType<typeof readLimits>["rows"] = [], picksCards = false, gameHasVault = false, pob?: string) {
+export function buildConfig(game: any, desk: any, caps: { perTx: string; perPlayerDay: string; perPlayerWeek: string; perDay: string; minVhp?: string; freePerDay?: string }, enabled: boolean, race?: string, picks?: string, manaRows: ReturnType<typeof readLimits>["rows"] = [], picksCards = false, gameHasVault = false, pob?: string, v4: V4 | null = null) {
   const vhp = game.vhp ?? PINNED_MAINNET.vhp;
   const c = {
     enabled, game: game.contract, desk: desk.contract, tokens: [vhp, game.koin ?? PINNED_MAINNET.koin],
@@ -355,6 +413,8 @@ export function buildConfig(game: any, desk: any, caps: { perTx: string; perPlay
     ...(manaRows.length ? { mana_caps: chainRows(manaRows) } : {}),
     // v3, audit SP-37: ask the game for a stake in another game (get_game_player) only once it is the vault (v6).
     ...(gameHasVault ? { game_has_vault: true } : {}),
+    // v4: only when given (or already on chain); a v3 sponsor never gets these fields.
+    ...(v4 ? v4 : {}),
   };
   checkRows(manaRows, BigInt(units(caps.perTx)));
   if (race && [c.game, c.desk, ...c.tokens].includes(race)) throw new Error("The race contract must differ from the game, Knode Swap and the tokens.");
@@ -465,7 +525,13 @@ async function setConfig(a: string[], send: boolean, enabledArg?: boolean) {
   const vp = vaultOnProblem(code, vaultLive);
   if (vp) throw new Error(vp);
   if (vaultOff) log("  --vault off: the vault switch stays OFF (guest-trap stopgap): vault-only stakes count as free play, and the vault's own calls are not sponsored");
+  // Sponsor v4: the four v4 settings, only to v4 code (v3 code refuses unknown fields' meaning; never send them blind).
+  const v4 = v4Settings(a, cur, caps.perTx);
+  const isV4 = V4_BUILDS.includes(code);
+  if (v4 && !isV4 && V4_FLAGS.some((f) => a.includes(f))) throw new Error(`The v4 settings (--self-pay, --wallet-mana, --pace, --reserve) need the sponsor v4 code on chain; this sponsor runs ${code.slice(0, 12)}…. Nothing was sent.`);
   const config: any = buildConfig(game, desk, caps, enabled, race, v3 ? picks : undefined, v3 ? limits.rows : [], picksCards, vaultLive, v3 ? pobFor(mainnet) : undefined);
+  if (isV4 && v4) Object.assign(config, v4);   // v4 code only (above): the four v4 settings, kept or changed
+  if (isV4 && v4) for (const l of v4Lines(v4)) log(l.replace(/^  /, "  v4 "));
   if (!v3 && (picks || limits.rows.length)) log(`  ⚠ the code on chain (${code.slice(0, 12)}…) is not sponsor v3: the KnodeGames picks row and per-action limits are left out (upload v3 first)`);
   const row = (label: string, was: string, now: string) => log(`  ${label.padEnd(28)} ${was === now ? now : `${was} → ${now}`}`);
   log(`To the sponsor contract ${A} on ${rpc}${mainnet ? "   ⚠ MAINNET" : ""}, signed and paid by the sponsor wallet:`);
@@ -961,6 +1027,8 @@ async function main() {
     case "config": return setConfig(a, send);
     case "enable": return setConfig(a, send, true);
     case "disable": return setConfig(a, send, false);
+    case "pause": return pauseCmd(a, send, true);
+    case "unpause": return pauseCmd(a, send, false);
     case "mana-report": return manaReport(a);
     case "mana-limit": return manaLimit(a);
     case "site-limits": return siteLimits(send, a);
@@ -979,8 +1047,41 @@ async function main() {
       log(`Edited ${GAME_DEP} and ${DESK_DEP}. Commit and push them (git add game-data/deployment.json desk-data/deployment.json, git commit, git push): the site follows within a few minutes.`);
       return;
     }
-    default: throw new Error(`Unknown command "${cmd}". Commands: status, watch, upload, config, enable, disable, mana-report, mana-limit, site-limits, payer sponsor|self`);
+    default: throw new Error(`Unknown command "${cmd}". Commands: status, watch, upload, config, enable, disable, pause, unpause, mana-report, mana-limit, site-limits, payer sponsor|self`);
   }
+}
+
+/** The wallet in `pause <address> --days N` / `unpause <address>`: the first word that is not a flag or a flag's value.
+ *  Exported for the tests. */
+export function pauseTarget(a: string[]): string {
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].startsWith("--")) { if (a[i] === "--days") i++; continue; }
+    return a[i];
+  }
+  return "";
+}
+
+/** v4: pause or unpause one wallet. Dry run unless --send; v4 code only; mainnet needs CONFIRM_MAINNET=yes like config. */
+async function pauseCmd(a: string[], send: boolean, on: boolean) {
+  const { rpc } = knode();
+  const mainnet = onMainnet(rpc);
+  if (send && mainnet && E.CONFIRM_MAINNET !== "yes") throw new Error("MAINNET: add CONFIRM_MAINNET=yes to .env first.");
+  const provider = new Provider([rpc]);
+  const s = sponsorKey(provider);
+  const A = s.getAddress();
+  const code = await codeOn(rpc, provider, A, mainnet);
+  if (!V4_BUILDS.includes(code)) throw new Error(`pause / unpause need the sponsor v4 code on chain; this sponsor runs ${code.slice(0, 12)}…. Nothing was sent.`);
+  const who = pauseTarget(a);
+  const method = on ? "set_pause" : "clear_pause";
+  const args: any = on ? pausePlan(who, flag(a, "--days", ""), Date.now()) : (pausePlan(who, "1", Date.now()), { account: who });
+  log(on ? `Would pause sponsoring for ${who} until ${new Date(Number(args.until_ms)).toISOString()} (the wallet pays its own Mana until then).`
+    : `Would take ${who} off the pause list (the sponsor pays for it again within its caps).`);
+  log(`  sent to the sponsor contract ${A} on ${rpc}${mainnet ? "   ⚠ MAINNET" : ""}, signed and paid by the sponsor wallet`);
+  if (!send) { log("\nDry run only. Nothing was sent. Add --send to send it."); return; }
+  const chain = new KoinosChain(rpc, A);
+  const r = await chain.send([{ contract: A, abi: loadAbi(), method, args }], [s], { payer: A, rcLimitKoin: 1 });
+  log(r.ok ? `✔ done (Mana used ${showKoin(r.rcUsed)})  transaction ${r.txId}` : `✖ ${r.error}`);
+  if (!r.ok) process.exitCode = 1;
 }
 
 if (process.argv[1] && /sponsor\.ts$/.test(process.argv[1])) {
