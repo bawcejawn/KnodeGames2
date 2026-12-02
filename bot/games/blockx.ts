@@ -163,16 +163,16 @@ function loadWeek(dir: string | undefined, w: number, G: any): WeekFile {
   fresh.targets = old.targets.filter((t: any) => t && Number.isInteger(t.round) && t.height === G.target(t.round) && t.final === true);
   return fresh;
 }
-function defaultPicksContract(): string | null {
+export function defaultPicksContract(): string | null {
   try { const d = JSON.parse(fs.readFileSync(new URL("../../picks-data/deployment.json", import.meta.url), "utf8")); return isAddr(d.contract) ? d.contract : null; } catch { return null; }
 }
 
 // ── chain reads ──
-async function headOf(node: any) {
+export async function headOf(node: any) {
   const h: any = await withRetry("head", () => node.getHeadInfo());
   return { id: h.head_topology.id as string, height: Number(h.head_topology.height), time: Number(h.head_block_time), lib: Number(h.last_irreversible_block) };
 }
-function blockReader(node: any, headId: string, tries = 6) {
+export function blockReader(node: any, headId: string, tries = 6) {
   return async (h: number) => {
     const res: any = await withRetry(`block ${h}`, () => node.call("block_store.get_blocks_by_height", { head_block_id: headId, ancestor_start_height: String(h), num_blocks: 1, return_block: true, return_receipt: false }), tries);
     const it = res?.block_items?.[0];
@@ -225,7 +225,7 @@ export async function pagePicks(page: (after: string | undefined) => Promise<any
   }
   return out;
 }
-async function readPicks(node: any, contract: string, game: number, round: number, tries = 6, beforeRead: () => void = () => {}): Promise<RawPick[]> {
+export async function readPicks(node: any, contract: string, game: number, round: number, tries = 6, beforeRead: () => void = () => {}): Promise<RawPick[]> {
   const c = new Contract({ id: contract, abi: PICKS_ABI(), provider: node });
   return pagePicks(async (after) => {
     const r: any = await withRetry(`picks for round ${round}`, () => (c.functions as any).list_picks({ game, round: String(round), ...(after ? { start_after: after } : {}), limit: 100 }), tries);
