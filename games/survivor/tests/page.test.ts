@@ -173,3 +173,28 @@ test("D-1081 clarity: one plain sentence, a top box with one button, later days 
   assert.ok(!/out-zone\?/.test(js), "no jargon in the picker");
   assert.ok(js.includes('document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]")'), "lock countdowns tick in the folded days too (RL7)");
 });
+
+test("D-211 / D-1095 basket: open days only, in day order, no draft equal to the pick on chain, a producer twice is refused", () => {
+  const { basketPlan, BASKET_MAX } = page;
+  const d = (i: number) => S.weekStart(WEEK) + i * S.DAY;
+  const drafts = new Map<number, string>([[d(3), PC], [d(1), PA], [d(2), PB], [d(5), PE]]);
+  const mine = new Map([[d(2), { producers: [PB] }], [d(3), { producers: [PD] }]]);
+  const p = basketPlan(drafts, mine, [d(1), d(2), d(3), d(4)]);
+  assert.deepEqual(p.items.map((x: any) => [x.d, x.producer, x.existing]), [[d(1), PA, null], [d(3), PC, PD]], "d(2) equals the chain, d(5) isn't open");
+  assert.deepEqual(p.doubled, []);
+  const twice = basketPlan(new Map([[d(1), PA], [d(2), PA], [d(3), PB]]), new Map(), [d(1), d(2), d(3)]);
+  assert.deepEqual(twice.doubled, [PA]);
+  assert.deepEqual(twice.items.map((x: any) => x.producer), [PB], "a doubled producer is held back until the player fixes it");
+  assert.equal(BASKET_MAX, 7, "the most a sponsored send carries (Vault, D-1095)");
+});
+
+test("D-1095 basket on the page: one Send always in view, saved across closing the tab, plain words for a Mana shortfall", () => {
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(/id="basket"[^>]*hidden/.test(html) && /id="basket-send"/.test(html) && /id="basket-clear"/.test(html), "the basket bar");
+  assert.ok(/@media \(max-width: 640px\) \{ \.sv-basket \{ position: sticky; bottom: 0;/.test(html), "pinned to the bottom on a phone");
+  assert.ok(html.includes('"Send my picks" sends them together with one signature, up to 7 at a time.'), "the rules say how the basket works");
+  assert.ok(/localStorage\.setItem\(basketKey\(basketWho\)/.test(js) && /kg\.survivor\.basket\.v1\./.test(js), "kept per wallet across closing the tab");
+  assert.ok(/SP\.send\(W, p, \{ label, stillOpen/.test(js) && !/function sendPick\(/.test(js), "every send goes through the shared card, as one basket");
+  assert.ok(/insufficient rc/.test(js) && js.includes("your picks are still in your basket"), "no raw \"insufficient rc\" for players");
+  assert.ok(!/onclick: \(\) => sendPick/.test(js), "no per-day Send buttons left");
+});
