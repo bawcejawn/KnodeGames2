@@ -1,0 +1,296 @@
+{
+  "date": "W006-D3-00",
+  "week": 6,
+  "day": 3,
+  "tier": "Medium",
+  "released": "2026-12-02T00:01:41.057Z",
+  "questions": [
+    {
+      "id": "W006-D3-00-1",
+      "date": "W006-D3-00",
+      "week": 6,
+      "day": 3,
+      "tier": "Medium",
+      "template": "M9",
+      "releaseHeight": 41557626,
+      "lockHeight": 41573133,
+      "lockTime": 1796212800000,
+      "title": "Smaller producer quartiles",
+      "text": "How many blocks will producer 1Lk4D5bYDzMeh4CFXLWTpLEeJFqKmqbkEt sign between block 41,573,134 and block 41,593,133 (about 17 hours)?",
+      "subjects": [
+        "1Lk4D5bYDzMeh4CFXLWTpLEeJFqKmqbkEt"
+      ],
+      "unit": "count",
+      "windowStart": 41573134,
+      "windowEnd": 41593133,
+      "thresholds": [
+        773,
+        789,
+        817
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "773 or fewer",
+          "min": null,
+          "max": 773
+        },
+        {
+          "index": 1,
+          "label": "774 to 789",
+          "min": 774,
+          "max": 789
+        },
+        {
+          "index": 2,
+          "label": "790 to 817",
+          "min": 790,
+          "max": 817
+        },
+        {
+          "index": 3,
+          "label": "818 or more",
+          "min": 818,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.25585585585585585,
+        0.24324324324324326,
+        0.24864864864864866,
+        0.25225225225225223
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {
+          "1Lk4D5bYDzMeh4CFXLWTpLEeJFqKmqbkEt": 0.03961805555555555
+        },
+        "forecast": {
+          "1Lk4D5bYDzMeh4CFXLWTpLEeJFqKmqbkEt": 0.04
+        },
+        "window": 20000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "1Lk4D5bYDzMeh4CFXLWTpLEeJFqKmqbkEt": "62268881610999"
+        },
+        "vhpHeight": 41557729,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "5f16e63ceb8abba2e8b3d01cd9c9e77a45cc97a14420fc65e1e78b67cc3165a3",
+      "chainId": 222
+    },
+    {
+      "id": "W006-D3-00-2",
+      "date": "W006-D3-00",
+      "week": 6,
+      "day": 3,
+      "tier": "Medium",
+      "template": "M1",
+      "releaseHeight": 41557626,
+      "lockHeight": 41573133,
+      "lockTime": 1796212800000,
+      "title": "Core producer quartiles",
+      "text": "How many blocks will producer 1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW sign between block 41,573,134 and block 41,583,133 (about 8 hours)?",
+      "subjects": [
+        "1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW"
+      ],
+      "unit": "count",
+      "windowStart": 41573134,
+      "windowEnd": 41583133,
+      "thresholds": [
+        1705,
+        1750,
+        1796
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "1,705 or fewer",
+          "min": null,
+          "max": 1705
+        },
+        {
+          "index": 1,
+          "label": "1,706 to 1,750",
+          "min": 1706,
+          "max": 1750
+        },
+        {
+          "index": 2,
+          "label": "1,751 to 1,796",
+          "min": 1751,
+          "max": 1796
+        },
+        {
+          "index": 3,
+          "label": "1,797 or more",
+          "min": 1797,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.24914965986394558,
+        0.2542517006802721,
+        0.2465986394557823,
+        0.25
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {
+          "1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW": 0.1700173611111111
+        },
+        "forecast": {
+          "1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW": 0.1761111111111111
+        },
+        "window": 10000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW": "213879969328996"
+        },
+        "vhpHeight": 41557729,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "cc7f84baff3338f3e6c5a847cb40e8df19e04b7a23b6a7300572e0073c8dbbc9",
+      "chainId": 223
+    },
+    {
+      "id": "W006-D3-00-3",
+      "date": "W006-D3-00",
+      "week": 6,
+      "day": 3,
+      "tier": "Medium",
+      "template": "M6",
+      "releaseHeight": 41557626,
+      "lockHeight": 41573133,
+      "lockTime": 1796212800000,
+      "title": "Share of empty blocks",
+      "text": "What share of blocks will contain no transactions between block 41,573,134 and block 41,578,133?",
+      "subjects": [],
+      "unit": "permille",
+      "windowStart": 41573134,
+      "windowEnd": 41578133,
+      "thresholds": [
+        981,
+        989,
+        992
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "98.1% or less",
+          "min": null,
+          "max": 981
+        },
+        {
+          "index": 1,
+          "label": "98.2% to 98.9%",
+          "min": 982,
+          "max": 989
+        },
+        {
+          "index": 2,
+          "label": "99.0% to 99.2%",
+          "min": 990,
+          "max": 992
+        },
+        {
+          "index": 3,
+          "label": "99.3% or more",
+          "min": 993,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.24390243902439024,
+        0.2804878048780488,
+        0.23170731707317074,
+        0.24390243902439024
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {},
+        "window": 5000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "network": "2304941337374097"
+        },
+        "vhpHeight": 41557729,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "a3bbd4724a941c67ee0349fc710fa8257639814098b3cdb3b706cb70a8728fb3",
+      "chainId": 224
+    },
+    {
+      "id": "W006-D3-00-4",
+      "date": "W006-D3-00",
+      "week": 6,
+      "day": 3,
+      "tier": "Medium",
+      "template": "M4",
+      "releaseHeight": 41557626,
+      "lockHeight": 41573133,
+      "lockTime": 1796212800000,
+      "title": "Largest gap between blocks",
+      "text": "What will be the longest gap between two consecutive blocks between block 41,573,134 and block 41,578,133?",
+      "subjects": [],
+      "unit": "ms",
+      "windowStart": 41573134,
+      "windowEnd": 41578133,
+      "thresholds": [
+        27740,
+        29220
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "27.740 s or less",
+          "min": null,
+          "max": 27740
+        },
+        {
+          "index": 1,
+          "label": "27.741 s to 29.220 s",
+          "min": 27741,
+          "max": 29220
+        },
+        {
+          "index": 2,
+          "label": "29.221 s or more",
+          "min": 29221,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.3048780487804878,
+        0.35365853658536583,
+        0.34146341463414637
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {},
+        "window": 5000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "network": "2304941337374097"
+        },
+        "vhpHeight": 41557729,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "d69ced29575f3e74840077fa45861819c8f9cd93b2fb4bc3c1591f3e59421e46",
+      "chainId": 225
+    }
+  ],
+  "daySeal": "d4f78e8e3e5f9f2080e189304bc7772dd3a7572eb216ea81de3c0b417b8f3623"
+}
