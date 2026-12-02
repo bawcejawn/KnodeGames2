@@ -39,7 +39,13 @@ function start() {
   const when = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
   const hm = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const dur = (ms) => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
-  const clock = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`; };
+  /** Time to a lock in the site's one countdown wording and clock (owner bot review bug 2: one countdown for every game):
+   *  "28 min", "1 h 5 min", "under a minute", "Wed 7:00 PM ET". Falls back to this page's own wording if countdown.js is missing. */
+  const left = (lockMs) => {
+    const K = window.KCountdown;
+    if (K && typeof K.text === "function") { const t = K.text(lockMs, K.now()); return t ? t.replace(/^(in|on) /, "") : "Locked"; }
+    return dur(lockMs - Date.now());
+  };
   const say = (t) => { $("status").textContent = t; $("status").hidden = !t; };
   const same = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
   /** The week players see on the Fantasy page is the platform's real (vault) week, the same number as the week files and
@@ -289,7 +295,7 @@ function start() {
     const l = listOf(mine.tw), now = Date.now(), lock = lockOfDay(mine.sd);
     renderPlan();
     $("fx-for").replaceChildren(`Team for ${when(dayStart(mine.sd))}`, el("span", { class: "fx-for-s", text: `${WL(mine.tw)}${mine.sd !== mine.td ? " · planning ahead" : ""}` }));
-    $("fx-lock").replaceChildren(el("span", { text: "Locks in" }), el("b", { text: dur(lock - now) }), el("span", { text: `at ${hm(lock)}, plays from ${hm(dayStart(mine.sd))}` }));
+    $("fx-lock").replaceChildren(el("span", { text: lock - now > 864e5 ? "Locks" : "Locks in" }), el("b", { text: left(lock) }), el("span", { text: `at ${hm(lock)}, plays from ${hm(dayStart(mine.sd))}` }));
     renderRule();
     const price = priceMap(l);
     $("fx-slots").replaceChildren(...Array.from({ length: F.TEAM }, (_, i) => {
@@ -613,7 +619,7 @@ function start() {
   // ── the hero and the rest ──
   function renderHero() {
     const now = Date.now(), lock = lockOfDay(mine.td), l = listOf(mine.tw), v = verdict();
-    $("fx-kick").textContent = clock(lock - now);
+    $("fx-kick").textContent = left(lock);
     $("fx-kick-s").textContent = `at ${hm(lock)}. The day starts ${hm(dayStart(mine.td))}.`;
     $("fx-weekline").textContent = `Fantasy Producers · ${WL(weekOf(now))}`;
     let step, act = null;
@@ -658,7 +664,7 @@ function start() {
     if (!depFailed && !filesFailed) say(!PICKS ? "Teams open when the Knode Games Picks games are live. Until then you can watch the price list and the league." : "");
     await refreshMine();
     setInterval(() => { if (!document.hidden) renderSheet(); }, 15000);
-    setInterval(() => { if (!document.hidden && mine.td != null) $("fx-kick").textContent = clock(lockOfDay(mine.td) - Date.now()); }, 1000);
+    setInterval(() => { if (!document.hidden && mine.td != null) $("fx-kick").textContent = left(lockOfDay(mine.td)); }, 15000);   // same 15 s beat as countdown.js
     setInterval(() => { if (!document.hidden) loadFiles().then(refreshMine); }, 300000);
     setInterval(() => { if (!document.hidden && mine.td !== targetDay()) { draftFor = null; refreshMine(); } }, 20000);
   })();
