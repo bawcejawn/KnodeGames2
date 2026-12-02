@@ -185,14 +185,14 @@ test("D-211 / D-1095 basket: open days only, in day order, no draft equal to the
   const twice = basketPlan(new Map([[d(1), PA], [d(2), PA], [d(3), PB]]), new Map(), [d(1), d(2), d(3)]);
   assert.deepEqual(twice.doubled, [PA]);
   assert.deepEqual(twice.items.map((x: any) => x.producer), [PB], "a doubled producer is held back until the player fixes it");
-  assert.equal(BASKET_MAX, 7, "the most a sponsored send carries (Vault, D-1095)");
+  assert.equal(BASKET_MAX, 10, "the sponsor takes 1 to 10 operations a send (Vault, 2 Dec); Survivor has at most 6 days open");
 });
 
 test("D-1095 basket on the page: one Send always in view, saved across closing the tab, plain words for a Mana shortfall", () => {
   const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
   assert.ok(/id="basket"[^>]*hidden/.test(html) && /id="basket-send"/.test(html) && /id="basket-clear"/.test(html), "the basket bar");
   assert.ok(html.includes("@media (max-width: 760px) { .sv-basket { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 35;"), "fixed above the 66 px bottom menu on a phone (UI Hub, RL3's #276 rule)");
-  assert.ok(html.includes('"Send my picks" sends them together with one signature, up to 7 at a time.'), "the rules say how the basket works");
+  assert.ok(html.includes('"Send my picks" sends them together with one signature, up to 10 at a time.'), "the rules say how the basket works");
   assert.ok(/localStorage\.setItem\(basketKey\(basketWho\)/.test(js) && /kg\.survivor\.basket\.v1\./.test(js), "kept per wallet across closing the tab");
   assert.ok(/SP\.send\(W, p, \{ label, stillOpen/.test(js) && !/function sendPick\(/.test(js), "every send goes through the shared card, as one basket");
   assert.ok(/insufficient rc/.test(js) && js.includes("your picks are still in your basket"), "no raw \"insufficient rc\" for players");
@@ -208,4 +208,12 @@ test("F1 / D-1095: the Mana estimate before Send comes from the live batch numbe
   assert.equal(batchMana(sp, "1Other111111111111111111111111111", 6), null, "no row for this contract: no number");
   assert.equal(batchMana(null, P, 6), null);
   assert.equal(batchMana({ batch: { fixed: "9e7", margin: "1", perOp: {} } }, P, 3), null, "bad numbers: no number");
+});
+
+test("RL6 #296: times players read are in ET, never UTC, in the basket and its messages", () => {
+  const js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  const basket = js.slice(js.indexOf("function renderBasket("), js.indexOf("// \"For the curious\""));
+  assert.ok(basket.length > 1000);
+  assert.ok(!/\bUTC\b/.test(basket.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "")), "no UTC in player text");
+  assert.ok(/timeZone: "America\/New_York"/.test(js) && /etTime\(nextReset\(\)\)/.test(basket) && /etTime\(S\.lockTime\(/.test(basket));
 });

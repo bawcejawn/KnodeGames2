@@ -136,8 +136,9 @@ export function pickDays(t, margin = 2 * 60000) {
   return out;
 }
 
-/** D-211 / D-1095: the basket. Up to 7 picks go out in one send (one signature; the most a sponsored send carries). */
-export const BASKET_MAX = 7;
+/** D-211 / D-1095: the basket. Up to 10 picks go out in one send (one signature). The sponsor takes 1 to 10 operations a
+ *  send; its limit is 4.5 Mana a send, and 10 picks ask 3.9 (Vault, 2 Dec). Survivor has at most 6 play days open. */
+export const BASKET_MAX = 10;
 /** What "Send my picks" would send now. drafts: Map day → producer; mine: Map day → { producers }; open: the open days.
  *  Keeps only open days whose draft differs from the pick on chain, in day order; a producer drafted for two days is
  *  refused (each producer once a season), so the player fixes it before anything is signed. */
@@ -192,6 +193,9 @@ function start() {
   const dayName = (day) => new Date(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   const addrLink = (a) => el("a", { href: EXPLORER + a, target: "_blank", rel: "noopener noreferrer", text: nameOf(a) });
   const localTime = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
+  /** Owner standard: times players read are in ET (RL6, #296). 23:55 UTC is 6:55 PM ET in winter, 7:55 PM in summer. */
+  const etTime = (t) => `${new Date(t).toLocaleString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`;
+  const nextReset = () => (S.dayNo(now()) + 1) * S.DAY;   // the contract's day counter resets at 00:00 UTC
   const dur = (ms) => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 1440 ? `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h` : m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
   const hearts = (n) => "♥".repeat(Math.max(0, n)) + "♡".repeat(Math.max(0, S.LIVES - n));
   const say = (t) => { $("status").textContent = t; $("status").hidden = !t; };
@@ -570,7 +574,7 @@ function start() {
     const notes = [];
     if (doubled.length) notes.push(`${doubled.map(nameOf).join(", ")} is in your basket for two days. Each producer counts once a season: choose another for one of them.`);
     if (items.length > BASKET_MAX) notes.push(`One send carries up to ${BASKET_MAX} picks: the first ${BASKET_MAX} go now, the rest stay in your basket.`);
-    if (limitReached) notes.push("Today's picks are used up (changes count). More after 00:00 UTC; your basket waits.");
+    if (limitReached) notes.push(`Today's picks are used up (changes count). More at ${etTime(nextReset())}; your basket waits.`);
     const est = n > 1 ? batchMana(sponsorCfg, picksId, n) : null;
     notes.push(n > 1 ? `One signature for ${n} picks${est !== null ? `, about ${est.toFixed(1)} Mana` : ""}. ${payLine(W && W.kind)}${changes ? " Changes go separately, each with your own Mana." : ""}` : manaLine(W && W.kind, changes));
     $("basket-note").textContent = notes.join(" ");
@@ -583,7 +587,7 @@ function start() {
 
   /** Send the basket through the shared Send my picks card (D-255 / D-256 / D-278): Survivor's own checks first, then the
    *  card reads each pick on chain, asks before a change, sends the new picks together (one signature; the sponsor may
-   *  pay, up to 7 a send) and each change alone with the player's own Mana; a guest can't change a pick. Picks that went
+   *  pay, up to 10 a send) and each change alone with the player's own Mana; a guest can't change a pick. Picks that went
    *  in leave the basket; the rest stay. 5 changes per pick (MAX_CHANGES, the contract's limit). */
   async function sendBasket() {
     const who = me();
@@ -640,15 +644,15 @@ function start() {
       const left = drafts.size;
       if (done.length === want.length) pickModal("ok", want.length === 1 ? "Pick confirmed" : `${want.length} picks confirmed`, [
         ...done.map((it) => el("p", {}, `${dayName(it.d)}: `, el("b", { text: nameOf(it.wanted) }))),
-        `Each locks at 23:55 UTC the night before. Until then you can change it (up to ${MAX_CHANGES} times; each change uses your own Mana).`,
+        `Each locks at ${etTime(S.lockTime(done[0].d))} the evening before its day. Until then you can change it (up to ${MAX_CHANGES} times; each change uses your own Mana).`,
         left ? `${left} pick${left === 1 ? "" : "s"} still in your basket.` : "",
         r.ids[0] ? el("p", { class: "ago mono", text: `Transaction ${String(r.ids[0]).slice(0, 18)}…` }) : null].filter(Boolean), [okBtn()]);
       else pickModal("info", "Sent, not all seen on the chain yet", [done.length ? `On the chain: ${done.map((it) => `${dayName(it.d)}: ${nameOf(it.wanted)}`).join(", ")}.` : "", "Your wallet sent it. It usually shows within a minute; this list updates by itself."].filter(Boolean), [okBtn("OK")]);
     } catch (e) {
       const m = String((e && e.message) || e);
-      const why2 = /locked/i.test(m) ? "The chain says that day is locked (picks close at 23:55 UTC the night before, by the chain's clock). Nothing was saved for it."
+      const why2 = /locked/i.test(m) ? `The chain says that day is locked (picks close at ${etTime(S.lockTime(items[0].d))} the evening before, by the chain's clock). Nothing was saved for it.`
         : /not open yet/i.test(m) ? "That day isn't open yet (picks open 7 days ahead)."
-        : /used up/i.test(m) ? "Today's picks are used up (changes count). More after 00:00 UTC."
+        : /used up/i.test(m) ? `Today's picks are used up (changes count). More at ${etTime(nextReset())}.`
         : /changed again/i.test(m) ? `That pick has been changed ${MAX_CHANGES} times already.`
         : /already your pick/i.test(m) ? "Those are already your picks."
         : m === SP.GUEST_CHANGE ? SP.GUEST_CHANGE
