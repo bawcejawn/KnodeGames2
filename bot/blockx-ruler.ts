@@ -127,12 +127,16 @@ export type RulerTarget = { round: number; height: number; lock: number; cardRou
   /** Within 5 / within 10 (Block X, only on a target that carries `next`; Ruler, TO-BLOCKX-WITHIN-CREDIT-ANSWER): each
    *  distinct signer of X … X+9 → its own credit at block X in millionths (null: no row on the card). Keys sorted. */
   credits?: Record<string, number | null> };
-/** The `credits` of a within-N target: creditOf(own, eff(a, X)) for each distinct signer of X … X+9, keys sorted. */
+/** The `credits` of a within-N target: creditOf(own, eff(a, X)) for each distinct signer of X … X+9, keys sorted; null
+ *  with no row on the card, or when eff(a, X) is outside the exact pick's 1-hour VHP band around the card's own. */
 export function creditsOf(card: any, L: any, X: number, signers: string[]): Record<string, number | null> {
   const out: Record<string, number | null> = {};
   for (const a of [...new Set(signers)].sort()) {
     const p = (card.producers || []).find((x: any) => x.a === a);
-    out[a] = p ? Number(R.creditOf(big(p.own), big(L.eff(a, X)))) : null;
+    if (!p) { out[a] = null; continue; }
+    // Ruler CHANGE on #265: the exact pick's VHP band applies to the picked producer too (outside it: null, scores 0).
+    const own = big(p.own), eff = big(L.eff(a, X)), [down, up] = R.voidBand(VOID_BLOCKS);
+    out[a] = eff < (own * (Mn - down)) / Mn || eff > (own * (Mn + up)) / Mn ? null : Number(R.creditOf(own, eff));
   }
   return out;
 }

@@ -2602,7 +2602,10 @@ jobs:
                       cj, L = json.loads(e["card"]), ruler_ledger(); want_c = {}
                       for a in sorted(set([t["signer"]] + t["next"])):
                           row = next((p for p in cj.get("producers") or [] if p.get("a") == a), None)
-                          want_c[a] = None if row is None else VR().credit_of(int(row["own"]), L.eff(a, h))
+                          if row is None: want_c[a] = None; continue
+                          own_a, eff_a = int(row["own"]), L.eff(a, h); down, up = VR().void_band(RULER_VOID)
+                          # the exact pick's VHP band applies to the picked producer too (Ruler, #265): outside it, null
+                          want_c[a] = None if eff_a < own_a * (RM - down) // RM or eff_a > own_a * (RM + up) // RM else VR().credit_of(own_a, eff_a)
                   assert (want_c is None and "credits" not in e) or (want_c is not None and e.get("credits") == want_c and list(e["credits"]) == list(want_c)), tag + ": its within-N credits aren't the card's"
           # Repo Lens #G-49 G49-2: an index.json made with another switch value (the variable changed while the record job
           # ran) is held with an alert, never a stop: the Bracket and Questions publish in this same step.

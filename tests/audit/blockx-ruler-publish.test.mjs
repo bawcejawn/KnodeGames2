@@ -248,3 +248,22 @@ test("within-N: an ON week with games 18/19 picks is recounted in tenths (JS = P
   const rg = check(good, pubBad, { now: NOW5, env });
   assert.ok(!rg.held.includes("blockx/X004-1.json"), rg.out);
 });
+
+test("within-N credits (Ruler CHANGE on #265): a producer whose VHP at X is outside the 1-hour band gets null and scores 0; inside, its credit", async () => {
+  const W = await import(path.resolve(APP, "bot/games/blockx-within.ts"));
+  const next = Array.from({ length: 9 }, (_, k) => L0.signer(X + 1 + k));
+  const e = BR.entryFor(L0, { ...target, next }, 100, T_X + 7200000, null);
+  const card = JSON.parse(e.card), a = [signer, ...next].find((x) => card.producers.some((p) => p.a === x && p.entry === true));
+  const row = card.producers.find((p) => p.a === a), own = BigInt(row.own);
+  const shift = (f) => Object.assign(Object.create(Object.getPrototypeOf(L0)), L0, { eff: (who, h) => (who === a ? f : L0.eff(who, h)) });
+  const [down, up] = R.voidBand(BR.VOID_BLOCKS), M = 1000000n;
+  const hi = (own * (M + up)) / M, lo = (own * (M - down)) / M;
+  assert.equal(BR.creditsOf(card, shift(hi + 1n), X, [signer, ...next])[a], null, "above the band: null");
+  assert.equal(BR.creditsOf(card, shift(lo - 1n), X, [signer, ...next])[a], null, "below the band: null");
+  assert.equal(typeof BR.creditsOf(card, shift(hi), X, [signer, ...next])[a], "number", "at the band's edge: a credit");
+  assert.equal(BR.creditsOf(card, shift(own), X, [signer, ...next])[a], 1000000, "its own VHP: full credit");
+  const r = W.scoreWithin(card, a, [signer, ...next], 10, 120, false, 0n);
+  assert.equal(r.pts10, 0, "a null credit scores 0");
+  // The publish job's twin: the same band rule (games.yml), word for word on the two bounds.
+  assert.match(yml, /want_c\[a\] = None if eff_a < own_a \* \(RM - down\) \/\/ RM or eff_a > own_a \* \(RM \+ up\) \/\/ RM else VR\(\)\.credit_of\(own_a, eff_a\)/);
+});
