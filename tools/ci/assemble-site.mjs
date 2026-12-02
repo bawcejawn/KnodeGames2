@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { addHints } from "./preload-hints.mjs";
+import { addVersion, buildVersion } from "./cache-version.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const out = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, "dist-site");
@@ -39,9 +40,11 @@ for (const name of ["deployment.json", "game.json"]) {
 }
 
 // Speed: one preload hint per script on every published page (the CSP <meta> makes scripts load one by one without them).
+// Then ?v=<commit> on same-site file links (Speed, cache plan): a new publish is always a new file for the browser.
+const version = await buildVersion(root);
 for (const name of fs.readdirSync(out).filter((n) => n.endsWith(".html"))) {
-  const p = path.join(out, name), html = fs.readFileSync(p, "utf8"), withHints = addHints(html);
-  if (withHints !== html) fs.writeFileSync(p, withHints);
+  const p = path.join(out, name), html = fs.readFileSync(p, "utf8"), built = addVersion(addHints(html), version);
+  if (built !== html) fs.writeFileSync(p, built);
 }
 
 const banned = [];
