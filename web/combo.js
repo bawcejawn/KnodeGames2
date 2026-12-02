@@ -501,7 +501,18 @@ import * as SP from "./js/lib/send-picks.js";
       const ask = (lines) => popup("Change your card?", lines, [["Change it", true], ["Keep my card", false]]);
       const cannot = (lines) => popup("Can't change this card", lines, [["OK", false]]);
       if (!(await SP.confirm(plan, ask, legText, { guest: W.kind === "guest", cannot }))) { toast = "Nothing was sent."; render(); return; }
-      toast = `Confirm in ${W.label ? W.label() : "your wallet"}…`; render();
+      // Rule 16 / F1 (2 Dec): say who pays the Mana before the wallet asks to sign. A changed card is always the player's own
+      // Mana (D-278); a new card asks KWallet.planBatch (Hub #294) when it is there. Own Mana too low: stop here, nothing sent.
+      let pays = "";
+      if (existing) pays = "A changed card is paid with your own Mana.";
+      else if (typeof W.planBatch === "function") {
+        try {
+          const pb = await W.planBatch([operation]);
+          if (pb && pb.enough === false) { toast = pb.line; render(); return; }
+          pays = (pb && pb.line) || "";
+        } catch { /* no estimate: the wallet still shows its own prompt */ }
+      }
+      toast = `${pays ? `${pays} ` : ""}Confirm in ${W.label ? W.label() : "your wallet"}…`; render();
       await SP.send(W, plan, { label, stillOpen: open });
       toast = "Sent. Checking the chain…"; render();
       let seen = false;
