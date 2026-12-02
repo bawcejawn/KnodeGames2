@@ -75,6 +75,8 @@ npm run bot -- deposit <amount> / answer <question #> <letter> / claim <week> / 
 npm run bot -- void <question #> "reason" / claim-fee / claim-share <amount> / pause on|off [--send]
 npm run bot -- sponsor-limit <KOIN> [floor KOIN] [--send]   most (and least) Mana one free transaction may use; 0 = off
 npm run bot -- min-stake <VHP> [--send]                     minimum stake for rewards, from next week (never 0)
+npm run bot -- seed-min <VHP> [--send]                      Seed Sponsor: smallest new donation or support deposit (whole VHP, never 0)
+npm run bot -- seed-hide <wallet> / seed-show <wallet> [--send]   Seed Sponsor: hide or show one sponsor's nickname
 npm run bot -- admin <method> key=value ... --as owner|seed|operator|player [--send]   (anything else)
 npm run bot -- rehearse --weeks 3     whole weeks on a simulated chain (no network, no keys, no KOIN)
 ```

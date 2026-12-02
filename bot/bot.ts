@@ -1809,6 +1809,32 @@ export function whole(amount: string): string {
   return units(amount);
 }
 
+/**
+ * Seed Sponsor (vault v6.2), the owner's two settings, as one vault call each (dry run unless --send):
+ *   seed-min <VHP>        the smallest new donation or support deposit, whole VHP, at least 1 (withdrawals never limited)
+ *   seed-hide <wallet>    hide that sponsor's nickname on the page (amounts and their own choices stay)
+ *   seed-show <wallet>    show it again
+ */
+export function seedSponsorCall(cmd: string, arg: string | undefined): { method: string; args: any; note: string } {
+  if (cmd === "seed-min") {
+    if (arg === undefined || arg.startsWith("--")) throw new Error("missing VHP (whole number, at least 1)");
+    const v = whole(arg);
+    if (BigInt(v) === 0n) throw new Error("The Seed Sponsor minimum can never be 0 (at least 1 VHP).");
+    return { method: "set_min_sponsor", args: { min_sponsor_vhp: v },
+      note: `New donations and support deposits must be at least ${arg.trim()} VHP. Deposits already made and every withdrawal are not affected.` };
+  }
+  if (cmd === "seed-hide" || cmd === "seed-show") {
+    if (arg === undefined || arg.startsWith("--")) throw new Error("missing the sponsor's wallet address");
+    const who = arg.trim();
+    if (!/^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(who)) throw new Error(`"${who}" is not a Koinos wallet address (it starts with 1).`);
+    const hidden = cmd === "seed-hide";
+    return { method: "set_sponsor_hidden", args: { sponsor: who, hidden },
+      note: hidden ? "The page shows this sponsor as \"Anonymous Donor\" / \"Anonymous Sponsor\". Their amounts and their own choices stay; the vault refuses a wallet with no Seed Sponsor record."
+                   : "The page shows this sponsor's own nickname again (if they set one and chose to show it)." };
+  }
+  throw new Error(`not a Seed Sponsor command: ${cmd}`);
+}
+
 /** A producer public key in any common text form (base64, base64url or hex) → the base64url the ABI expects. */
 export function normalizeKey(k: string): string {
   const t = k.trim();
@@ -1964,6 +1990,11 @@ async function friendly(cmd: string, a: string[], send: boolean): Promise<boolea
     case "sponsor-limit": await act("owner", "set_sponsor_limit", { max_sponsor_rc: units(need(0, "KOIN of Mana (0 = off)")), min_sponsor_rc: units(a[1] && !a[1].startsWith("--") ? a[1] : "0") }, send); return true;
     case "min-stake": await act("owner", "set_min_stake", { min_stake: whole(need(0, "VHP (whole number, at least 1)")) }, send); return true;
     case "pause": await act("owner", "set_paused", { paused: need(0, "on or off") === "on" }, send); return true;
+    case "seed-min": case "seed-hide": case "seed-show": {
+      const c = seedSponsorCall(cmd, a[0]);
+      log(c.note);
+      await act("owner", c.method, c.args, send); return true;
+    }
 
     // ─────────── Vault v6: games ───────────
     case "games": await vaultStatus(gameChain(), log); return true;
