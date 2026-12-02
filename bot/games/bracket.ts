@@ -125,6 +125,7 @@ type Opts = {
   freeSwitches?: Switches | null;                                // the free-prize switches (tests; default BRACKET_FREE_SWITCHES)
   rulerFrom?: string | null;                                     // the ruler switch (tests; default BRACKET_RULER_FROM_WEEK)
   rulerSchedule?: string | null;                                 // the scoring-mode schedule (tests; default BRACKET_RULER_MODE)
+  keepHeld?: boolean;                                            // never-void §5: write held/W###.json (tests; default BRACKET_KEEP_HELD=1)
   ledger?: any | null;                                           // the ruler's ledger (tests; default from BRACKET_VHP_DATA)
   dayCardOf?: (settings: any) => { text: string } | { notYet: string };   // a day's scored card (tests; default the ruler)
   head?: Head;
@@ -226,6 +227,25 @@ function finalOk(old: any, f: WeekFile) {
 }
 export function seedHash(w: number, s: Omit<Seeding, "hash">) {
   return crypto.createHash("sha256").update(JSON.stringify({ week: w, at: s.at, cardAt: s.cardAt, size: s.size, seeds: s.seeds, vhp: s.vhp, totalVhp: s.totalVhp, out: s.out, outVhp: s.outVhp, raw: s.raw, pooled: s.pooled })).digest("hex");
+}
+
+/** Never-void plan §5 ("carry the held seeding"). When the publish job holds a new week file, the seeding the
+ *  recorder made in time would be lost: each run starts again from the published files (that's how week 6 went
+ *  void). So a run also writes the seeding alone to `held/W###.json` (only with BRACKET_KEEP_HELD=1, which the
+ *  workflow sets once its publish step keeps that folder), and the next run carries it. It's used only if it's the
+ *  week's own seeding, its sha recomputes (it can't be edited into another bracket), and the run that made it read
+ *  it within the seeding's 24 hours (`recordedAt`, that run's chain time): a late read still never seeds (#E-3 L-4).
+ *  It still needs its second read, and it gives no picks, points or prizes by itself. */
+export const HELD_V = 1;
+export function heldSeeding(dir: string | undefined, w: number): { seeding: Seeding; recordedAt: number } | null {
+  const h = readJson(dir, path.join("held", wName(w)));
+  if (!h || typeof h !== "object" || h.v !== HELD_V || h.week !== w || !Number.isSafeInteger(h.recordedAt)) return null;
+  const s = h.seeding;
+  if (!seedingOk(w, s) || "re" in s || s.at !== B.seedTime(w)) return null;
+  const { hash, ...base } = s;
+  if (hash !== seedHash(w, base)) return null;
+  if (h.recordedAt < s.at || h.recordedAt >= s.at + SEED_GRACE) return null;
+  return { seeding: s, recordedAt: h.recordedAt };
 }
 function defaultPicksContract(): string | null {
   try { const d = JSON.parse(fs.readFileSync(new URL("../../picks-data/deployment.json", import.meta.url), "utf8")); return isAddr(d.contract) ? d.contract : null; } catch { return null; }
@@ -538,6 +558,17 @@ export async function run(o: Opts) {
 
   // R-BR-7: every week still being recorded carries the switch as this run read it and the week's mode
   for (const [w, wf] of weeks) if (wf.status !== "final" && wf.status !== "none" && wf.status !== "void") { wf.rulerFrom = RULER_FROM; wf.rulerMode = RU.rulerMode(w, RULER_FROM); wf.rulerSchedule = RULER_SCHED; }
+  // never-void §5: a seeding a held run made in time is carried (see heldSeeding); heldAt = when it was read
+  const KEEP_HELD = o.keepHeld ?? E.BRACKET_KEEP_HELD === "1";
+  const heldAt = new Map<number, number>();
+  for (const [w, wf] of weeks) {
+    if (wf.seeding || wf.status !== "waiting") continue;
+    const h = heldSeeding(PREV, w);
+    if (!h) continue;
+    wf.seeding = h.seeding; wf.days = emptyDays(h.seeding.size); wf.status = h.seeding.size ? "open" : "waiting";
+    heldAt.set(w, h.recordedAt);
+    console.log(`week ${w}: seeding carried from a held run (read ${new Date(h.recordedAt).toISOString()}); read again before it counts`);
+  }
   for (const [w, wf] of weeks) {
     if (wf.status === "final" || wf.status === "none" || wf.status === "void") continue;
     const backstop = B.weekStart(w + 1) + VAULT_DAYS;
@@ -563,6 +594,7 @@ export async function run(o: Opts) {
       try { card = await readCard(at); } catch (e) { problems.push(`week ${w}: seeding: ${(e as Error).message} (tried again next run)`); continue; }
       const base = seedingFrom(card);
       wf.seeding = { ...base, hash: seedHash(w, base) };
+      heldAt.set(w, now);
       wf.days = emptyDays(base.size);
       console.log(`week ${w}: seeded (${base.size || "no"} bracket); read again next run before it counts`);
       wf.status = base.size ? "open" : "waiting";
@@ -805,12 +837,20 @@ export async function run(o: Opts) {
     files.push([path.join("vault", `W${w}.json`), JSON.stringify(file) + "\n"]);
   }
   files.push(...rulerFiles.map(([f, t]) => [path.join("ruler", f), t] as [string, string]));
+  // never-void §5: the seeding alone, for every week whose seeding this run carries or made and the published
+  // files don't have yet (the publish job keeps held/ even when it holds the week file)
+  if (KEEP_HELD) for (const [w, wf] of weeks) {
+    if (!wf.seeding || !heldAt.has(w) || seedingOk(w, readJson(PREV, wName(w))?.seeding)) continue;
+    const { re: _re, ...seeding } = wf.seeding;
+    files.push([path.join("held", wName(w)), JSON.stringify({ v: HELD_V, week: w, seeding, recordedAt: heldAt.get(w) }) + "\n"]);
+  }
   files.push(["index.json", JSON.stringify({ v: 1, updated: new Date(now).toISOString(), weeks: [...known].sort((a, b) => a - b), contract: contract || null, game: B.GAME_ID, prizesFromWeek: PRIZES_FROM, rulerFrom: RULER_FROM, rulerSchedule: RULER_SCHED }) + "\n"]);
   files.push(["board.json", JSON.stringify(board) + "\n"]);
   const big = files.filter(([, t]) => Buffer.byteLength(t) > MAX_FILE_BYTES).map(([f]) => f);
   if (big.length) throw new Error(`refusing to write files over ${MAX_FILE_BYTES} bytes (the publish job's limit): ${big.join(", ")}`);
   fs.mkdirSync(path.join(OUT, "vault"), { recursive: true });
   if (rulerFiles.length) fs.mkdirSync(path.join(OUT, "ruler"), { recursive: true });
+  if (files.some(([f]) => f.startsWith("held" + path.sep))) fs.mkdirSync(path.join(OUT, "held"), { recursive: true });
   for (const [f, t] of files) fs.writeFileSync(path.join(OUT, f), t);
   if (!fs.readdirSync(path.join(OUT, "vault")).length) fs.rmdirSync(path.join(OUT, "vault"));
   for (const pr of problems) console.log(`::warning::${pr}`);
