@@ -195,4 +195,11 @@ test("D-1095: each card says how long its game is open (start, length in blocks 
   assert.equal(D.lockWords(30000), "1 min");
   assert.equal(D.lockWords(0), "under a minute");
   assert.equal(D.hasBannedWords(D.openForLine({ start, end, blocks: 14400, locksAt: start - 300000, now }, fmt)), false);
+test("the reset time is worked out from 00:00 UTC: 7 PM ET in winter, 8 PM ET in summer (Repo Lens 5, Low 1)", () => {
+  assert.equal(D.resetET(MON30), "7 PM ET");
+  assert.equal(D.resetET(Date.UTC(2027, 2, 14, 12)), "8 PM ET", "Sun 14 Mar 2027, after the clocks change");
+  assert.equal(D.resetET(Date.UTC(2027, 2, 13, 12)), "7 PM ET");
+  assert.equal(D.meterLine("28", "40", "8 PM ET"), "28 of 40 free Mana left · resets 8 PM ET");
+  assert.equal(D.manaCap("40", "8 PM ET"), "You've used today's 40 free first-pick Mana. New first picks open at 8 PM ET. Nothing else was sent.");
+  assert.match(D.plainError("insufficient rc", null, "8 PM ET"), /after 8 PM ET/);
 });

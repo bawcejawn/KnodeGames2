@@ -172,8 +172,8 @@ export const COPY = Object.freeze({
   ],
 });
 const s = (n, one, many) => (n === 1 ? one : many);
-export const statusStrip = (weekLabel, weekday, left, cap) =>
-  `${weekLabel} · ${weekday}` + (left === null || cap === null ? " · resets 7 PM ET" : ` · ${left} of ${cap} free Mana left · resets 7 PM ET`);
+export const statusStrip = (weekLabel, weekday, left, cap, at = "7 PM ET") =>
+  `${weekLabel} · ${weekday}` + (left === null || cap === null ? ` · resets ${at}` : ` · ${left} of ${cap} free Mana left · resets ${at}`);
 export const streakStrip = (n, shield) => (n > 0 ? `${n}-day streak · ${shield ? "1 shield" : "no shield"} left this week` : COPY.noStreak);
 export const sendLabel = (n) => (n === 1 ? "Send my pick" : `Send my ${n} picks`);
 export const confirmTitle = (n) => `Send your ${n} first ${s(n, "pick", "picks")}?`;
@@ -186,8 +186,15 @@ export const missedAsk = (n) => `You missed yesterday. Use your weekly streak sh
 export const ribbonLine = (played) => `${played} of 7 days played this week · a weekly title at 5, a gold title at 7.`;
 export const ribbonTitle = (weekLabel, t) => (t === "gold" ? `${weekLabel} gold` : t === "regular" ? `${weekLabel} regular` : null);
 /** The Mana-cap refusal: the spec's words, with the live per-player cap (the spec's example is 40). */
-export const manaCap = (cap) => `You've used today's ${cap} free first-pick Mana. New first picks open at 7 PM ET. Nothing else was sent.`;
-export const meterLine = (left, cap) => `${left} of ${cap} free Mana left · resets 7 PM ET`;
+export const manaCap = (cap, at = "7 PM ET") => `You've used today's ${cap} free first-pick Mana. New first picks open at ${at}. Nothing else was sent.`;
+export const meterLine = (left, cap, at = "7 PM ET") => `${left} of ${cap} free Mana left · resets ${at}`;
+/** The sponsor's day turns at 00:00 UTC. In New York that is 7 PM ET in winter and 8 PM ET in summer (Repo Lens 5, Low 1:
+ *  from Sun 14 Mar 2027). Worked out from the next 00:00 UTC, never a fixed hour. */
+export function resetET(nowMs) {
+  const next = (dayOf(nowMs) + 1) * DAY_MS;
+  const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/New_York" }).format(new Date(next)));
+  return `${h > 12 ? h - 12 : h || 12} ${h >= 12 ? "PM" : "AM"} ET`;
+}
 
 /** The words the card must never use (spec section 10 ground rules; DoD-4 plain words). */
 export const BANNED = /\b(bet|bets|betting|wager|wagers|odds|parlay|jackpot|gamble|gambling|pot|payout)\b/i;
@@ -202,12 +209,12 @@ export function soonestResult(times) {
 /** Plain words for a send that failed (Repo Lens 4, L-1/L-2 on #229): the same kinds as app.js friendlyError and
  *  send-queue.js plainError, in the card's words. Raw error text never reaches the player; anything unknown gets one
  *  generic line. A line says "Nothing was sent" only when that is certain. capWhole: the live daily cap in whole Mana, or null. */
-export function plainError(msg, capWhole = null) {
+export function plainError(msg, capWhole = null, at = "7 PM ET") {
   const m = String((msg && msg.message) || msg || "");
   if (/reject|denied|cancel/i.test(m)) return COPY.cancelled;
   if (/locked|too late|round (is )?closed/i.test(m)) return "That round has locked. Nothing was sent.";
-  if (/daily sponsored mana is used up|sponsor.*(cap|limit)/i.test(m) && capWhole !== null) return manaCap(capWhole);
-  if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(m)) return "Not sent: not enough Mana. Today's free Mana may be used up, so this one needs your own. Try again after 7 PM ET, or hold a little KOIN in your wallet.";
+  if (/daily sponsored mana is used up|sponsor.*(cap|limit)/i.test(m) && capWhole !== null) return manaCap(capWhole, at);
+  if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(m)) return `Not sent: not enough Mana. Today's free Mana may be used up, so this one needs your own. Try again after ${at}, or hold a little KOIN in your wallet.`;
   if (/\bnonce\b/i.test(m)) return "Not sent: your last send was still being saved. Wait a few seconds and tap Send again.";
   // L-3 (Repo Lens 4): after a network failure or an unknown error the send may already have left, so these two lines
   // never say "Not sent" or "Nothing was sent" (the same words as app.js after #211).

@@ -144,7 +144,7 @@ function start() {
     const now = Date.now(), who = me(), st = loadState(), today = D.dayOf(now), week = D.weekOfDay(today);
     const weekLabel = WIN.KWeeks ? WIN.KWeeks.label(WIN.KWeeks.of(now)) : `Week ${week}`;
     const left = meter ? D.wholeMana(meter.left) : null, cap = meter ? D.wholeMana(meter.cap) : null;
-    $("dc-status").textContent = D.statusStrip(weekLabel, D.WEEKDAYS[D.weekdayOf(today)], left === null ? null : String(left), cap === null ? null : String(cap));
+    $("dc-status").textContent = D.statusStrip(weekLabel, D.WEEKDAYS[D.weekdayOf(today)], left === null ? null : String(left), cap === null ? null : String(cap), D.resetET(now));
     if (offline) $("dc-status").textContent = OFFLINE;   // stays up until boot() succeeds; tick() retries each minute
     $("dc-guest").hidden = !!who;
     $("dc-bar").hidden = !who;   // signed out: the welcome box has the one Play free button
@@ -200,7 +200,7 @@ function start() {
     $("dc-ribbon-text").textContent = D.ribbonLine(rb.played) + (t ? ` Title: ${t}.` : "");
   }
   function renderRest(now, left, cap) {
-    $("dc-rest-meter").textContent = left === null ? "Resets 7 PM ET" : D.meterLine(String(left), String(cap));
+    $("dc-rest-meter").textContent = left === null ? `Resets ${D.resetET(now)}` : D.meterLine(String(left), String(cap), D.resetET(now));
     const items = [
       ...rest.map((r) => el("li", {}, el("a", { href: adapters.find((a) => a.game === r.game).href, text: `${r.gameName}: game locking ${hm(r.locksAt)}` }))),
       ...LINKS.map(([n, h]) => el("li", {}, el("a", { href: h, text: n }))),
@@ -258,7 +258,7 @@ function start() {
       // The free-Mana cap: refuse a send that would go over. Guests only: a wallet with its own Mana may pay for itself
       // (sponsor selfPayMin), so for it the wallet decides. With no live meter there is no number and no refusal here.
       const need = D.manaForSend(sponsor, batch.map(() => `${picksId}:${PICK}`));
-      if (W.kind === "guest" && meter && need !== null && need > meter.left) { await pop("Not sent", [D.manaCap(String(D.wholeMana(meter.cap)))]); return; }
+      if (W.kind === "guest" && meter && need !== null && need > meter.left) { await pop("Not sent", [D.manaCap(String(D.wholeMana(meter.cap)), D.resetET(Date.now()))]); return; }
       const res = await SP.send(W, { ...p, changes: [], fresh: batch }, { label: "Tonight's card", stillOpen: (it) => it.locksAt - Date.now() >= D.LOCK_HIDE_MS });
       const sent = res ? res.sent : batch.length;
       for (const it of batch) choice.delete(it.key);
@@ -273,7 +273,7 @@ function start() {
       ]);
     } catch (e) {
       // Plain words only: raw error text never reaches the player (Repo Lens 4, L-2).
-      await pop("The send didn't finish", [D.plainError(e, meter ? String(D.wholeMana(meter.cap)) : null)]);
+      await pop("The send didn't finish", [D.plainError(e, meter ? String(D.wholeMana(meter.cap)) : null, D.resetET(Date.now()))]);
     } finally { sending = false; await refresh(); }
   }
 
