@@ -96,3 +96,4 @@ main.gf details.fold > summary { cursor: pointer; min-height: 52px; display: fle
 main.gf details.fold > summary::-webkit-details-marker { display: none; }
 main.gf details.fold > summary::after { content: "▾"; margin-left: auto; padding-left: 12px; color: var(--muted); transition: transform .15s; }
 main.gf details.fold[open] > summary::after { transform: rotate(180deg); }
+.gf-next { margin: 0 0 16px; }

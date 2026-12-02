@@ -170,6 +170,18 @@
 .fx-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; padding: 10px 0; }
 .fx-search input:focus-visible { outline: 0; }
 .fx-search:focus-within { outline: 3px solid var(--gold); outline-offset: 1px; }
+/* Season so far (IDEAS #7) */
+.fx-season { margin: 10px 0 0; font-size: 13px; color: var(--navy-muted); }
+.fx-season[hidden] { display: none; }
+/* Price movers (IDEAS #5): change from last week's price */
+.fx-move { display: block; font-size: 11px; font-weight: 700; line-height: 1.1; margin-top: 2px; white-space: nowrap; }
+.fx-move.up { color: var(--rose); }
+.fx-move.down { color: var(--mint); }
+.fx-move.new { color: var(--navy-muted); font-weight: 600; }
+/* 320 px: the players table's hidden header text (.sr, absolute) and the search box made the page 15 px wider than the
+   screen when the Players row is open. Keep both inside. */
+.fx-scroll { position: relative; }
+.fx-search { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .fx-filter { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .fx-filter-l { font-size: 13px; color: var(--muted); font-weight: 700; margin-right: 4px; }
 .fx-filter button { font-size: 13.5px; font-weight: 700; padding: 7px 12px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--ink); }

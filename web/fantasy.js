@@ -355,6 +355,15 @@ function start() {
     const q = ($("fx-q") && $("fx-q").value.trim().toLowerCase()) || "";
     const shown = q ? rows.filter((r) => r.a.toLowerCase().includes(q) || nameOf(r.a).toLowerCase().includes(q)) : rows;
     const full = draft.length >= F.TEAM, price = priceMap(l), spent = draft.reduce((t, a) => t + (price.get(a) || 0), 0);
+    // Price movers (IDEAS #5): each price against the same producer's price on last week's list, when the page has it.
+    const prevList = listOf(weekOf(l.start) - 1), before = prevList ? priceMap(prevList) : null;
+    const move = (r) => {
+      if (!before) return null;
+      if (!before.has(r.a)) return el("span", { class: "fx-move new", title: "Not on last week's list", text: "new" });
+      const d = r.price - before.get(r.a);
+      if (!d) return null;
+      return el("span", { class: `fx-move ${d > 0 ? "up" : "down"}`, title: `${Math.abs(d)} ${d > 0 ? "more" : "less"} than last week (${before.get(r.a)})`, text: `${d > 0 ? "▲" : "▼"}${Math.abs(d)}` });
+    };
     const meter = (h) => { const v = pts(h), m = el("span", { class: "fx-meter" + (v == null ? "" : v >= 103 ? " hi" : v < 90 ? " lo" : "") }, el("i"), el("b", { text: v == null ? "–" : fmt(v, 0) })); m.firstChild.style.setProperty("--p", `${v == null ? 0 : Math.max(4, Math.min(100, (v / 150) * 100))}%`); return m; };
     tbody.replaceChildren(...shown.map((r) => {
       const on = draft.includes(r.a), fits = spent + r.price <= l.budget;
@@ -364,17 +373,33 @@ function start() {
       const little = r.days < F.FORM_DAYS;
       return el("tr", { class: on ? "on" : null },
         el("td", {}, el("span", { class: "fx-prod" }, nameCell(r.a), little ? el("span", { class: "fx-steady s0", title: "Its form is from fewer than 7 days, so its price is less certain" }, el("i"), `Little history · ${r.days} of 7 days`) : null)),
-        el("td", { class: "num" }, el("span", { class: "fx-price", text: String(r.price) })), el("td", { class: "fx-td-form" }, meter(r.form)),
+        el("td", { class: "num" }, el("span", { class: "fx-price", text: String(r.price) }), move(r)), el("td", { class: "fx-td-form" }, meter(r.form)),
         el("td", { class: "num hide-sm", text: `${r.days} / ${F.FORM_DAYS}` }), el("td", { class: "num" }, btn));
     }));
     if (!shown.length) tbody.replaceChildren(el("tr", {}, el("td", { colspan: "5", class: "fx-none", text: `No producer matches "${q}".` })));
     $("pool-sub").textContent = `${l.pool.length} producers to choose from. ${full ? "Your team is full: remove one to add another." : `You have ${Math.max(0, l.budget - spent)} left to spend.`}`;
     const w = weekOf(l.start);
-    $("pool-note").textContent = `Prices are fixed for ${WL(w)}: published once before it started and never changed. Form is from ${dayLabel(dayNo(F.formDays(l.start)[0] ))} to ${dayLabel(dayNo(F.formDays(l.start)[F.FORM_DAYS - 1]))}; the pool is every producer past the VHP Ruler's form gate.${w !== mine.tw ? ` ${WL(mine.tw)}'s list comes out ${when(sheetTime(mine.tw))}.` : ""}`;
+    $("pool-note").textContent = `Prices are fixed for ${WL(w)}: published once before it started and never changed.${before ? ` ▲ and ▼ show the change from ${WL(w - 1)}'s price.` : ""} Form is from ${dayLabel(dayNo(F.formDays(l.start)[0] ))} to ${dayLabel(dayNo(F.formDays(l.start)[F.FORM_DAYS - 1]))}; the pool is every producer past the VHP Ruler's form gate.${w !== mine.tw ? ` ${WL(mine.tw)}'s list comes out ${when(sheetTime(mine.tw))}.` : ""}`;
   }
 
   // ── your week ──
+  // Season view (IDEAS #7): every final week added up (alltime.json, already loaded). My total, weeks played and best
+  // place, and the season's top player. Display only; nothing here is paid from.
+  function renderSeason() {
+    const box = $("fx-season"), at = files.alltime;
+    if (!box) return;
+    const rows = at && Array.isArray(at.rows) ? at.rows.filter((r) => r && typeof r.a === "string" && Number.isFinite(r.pts)) : [];
+    if (!rows.length) { box.hidden = true; return; }
+    const ws = (at.weeks || []).filter(Number.isInteger), span = ws.length ? (ws.length === 1 ? WL(ws[0]) : `${WL(ws[0])} to ${WL(ws[ws.length - 1])}`) : "";
+    const top = [...rows].sort((a, b) => b.pts - a.pts || (a.a < b.a ? -1 : 1))[0], me_ = me() ? rows.find((r) => r.a === me()) : null;
+    const parts = [el("b", { text: "Season so far" }), span ? ` (${span}): ` : ": "];
+    if (me_) parts.push(`you have ${fmt(pts(me_.pts), 2)} points from ${me_.weeks} week${me_.weeks === 1 ? "" : "s"}${Number.isInteger(me_.best) ? `, best place #${me_.best}` : ""}. `);
+    parts.push(top.a === me() ? "You lead the season." : `Top of the season: ${nameOf(top.a)} with ${fmt(pts(top.pts), 2)} points.`);
+    box.replaceChildren(...parts);
+    box.hidden = false;
+  }
   function renderWeek() {
+    renderSeason();
     const now = Date.now(), wNow = weekOf(now), today = dayNo(now), who = me(), wf = files.weeks.get(wNow);
     const scores = daysOf(wf, who), days = F.weekDays(weekStart(wNow)).map(dayNo);
     $("week-sub").textContent = `${WL(wNow)}: ${dayLabel(dayNo(weekStart(wNow)))} to ${dayLabel(dayNo(weekStart(wNow)) + 6)} (UTC days; Sunday is the fun round)`;

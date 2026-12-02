@@ -29,7 +29,8 @@ test("the free-prize line follows game 13's switch (true when on, true when off,
 
 test("no wallet: one big Play free button, and 'node' explained in plain words", () => {
   assert.match(js, /"Play free: pick a node"/);
-  assert.match(js, /A node is one of the computers that run the Koinos network\. Pick the one you think lasts longest\. It's free: no crypto needed\./);
+  assert.match(js, /"A node is a computer that runs Koinos\. Free, no crypto needed\."/, "short words (owner, 1 Dec D-1081)");
+  assert.doesNotMatch(js, /Tap the button, then/);
   assert.doesNotMatch(js, /Connect a wallet to pick \(Kondor, KOIN Vault or a guest wallet\)/);
   assert.match(box["lastnode.html"][1], /^Pick a node \(one of the computers that run Koinos\); each hour the unluckiest node is knocked out\. Free to play\.$/);
   // The switch file: the data mirror first, GitHub as the fallback, so the CSP allows prize-settings/ (M-987).
@@ -78,12 +79,13 @@ test("bug B: the prize line reads the week from the real board.json shape (week 
   assert.doesNotMatch(js, /prizeLine\(board && board\.week\)/);
 });
 
-test("live check 30 Nov: names wrap at every width (720 px was 766 px wide); clock words get a smaller size", () => {
+test("names fit at every width without breaking letter by letter (30 Nov live check, owner 1 Dec D-1081); clock words get a smaller size", () => {
   const css = read("web/lastnode.css");
-  const firstMedia = css.indexOf("@media");
-  const wrap = css.indexOf(".ln .hist td.who { white-space: normal; }");
-  assert.ok(wrap > 0 && (firstMedia < 0 || wrap < firstMedia || !/@media[^{]*\{[^}]*$/.test(css.slice(0, wrap))), "the wrap rule is not inside a media query");
-  assert.ok(wrap > css.lastIndexOf(".ln .hist td.who { white-space: nowrap; }"), "RL3 CHANGE 30 Nov: the wrap comes after the base nowrap rule, or the base wins (461 px at 320)");
+  const one = ".ln .hist td.who a { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }";
+  const at = css.indexOf(one);
+  assert.ok(at > 0 && !/@media[^{]*\{[^}]*$/.test(css.slice(0, at)), "one line with an ellipsis, at every width");
+  assert.doesNotMatch(css, /\.hist td\.who[^{]*\{[^}]*overflow-wrap: anywhere/, "never a letter-by-letter break");
+  assert.match(css, /\.ln table\.hist \{ table-layout: fixed; \}/, "the table stays inside its card");
   assert.ok(css.indexOf(".ln .hist td.who > span.ln-whobox { display: flex; min-width: 0; }") > css.lastIndexOf("span.ln-whobox { display: inline-flex"), "flex after inline-flex");
   assert.match(css, /\.ln-clock b\.ln-clock-word \{ font-size: clamp\(28px, 7vw, 44px\); line-height: 1\.05; \}/);
   assert.equal((js.match(/\$\("ev-clock"\)\.textContent = /g) || []).length, 0, "every clock write goes through setClock");

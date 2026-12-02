@@ -178,7 +178,7 @@
     <div id="stake-badge" hidden></div>
     <div class="bx-intro">
       <h1>Who Signs Block X</h1>
-      <p class="bx-links"><a href="#how" id="rules-link">Rules</a> · <a href="ruler.html">Ruler</a></p>
+      <p class="bx-links"><a href="#how" id="rules-link">Rules</a> · <a href="ruler.html">Block count</a></p>
     </div>
     <p class="status" id="status" role="status">Reading the chain…</p>
 
@@ -191,18 +191,16 @@
       </div>
       <div class="bx-stage-foot">
         <div class="bx-lock" id="lock-line">Picks lock <b id="lock-clock">–:–</b> before the block</div>
+        <p class="bx-mypick" id="your-pick" aria-live="polite">You haven't picked this round yet.</p>
+        <p class="bx-reveal" id="reveal" aria-live="polite" hidden></p>
         <button class="bx-cta" type="button" id="cta">Pick who signs it</button>
       </div>
       <div class="bx-bar"><i id="lock-bar"></i></div>
     </section>
 
-    <div class="bx-you" id="you" hidden>
-      <div><b id="you-left">–</b><span>picks left today</span></div>
-      <div><b id="you-pts">0.00</b><span>points this week</span></div>
-      <div><b id="you-rank">–</b><span>your place this week</span></div>
-      <div><b id="you-mana">–</b><span>your Mana (the sponsor pays for picks)</span></div>
-    </div>
-
+    <!-- D-1081 (owner feedback): the top of the page is this round, your pick and one button; everything else is folded. The picker starts open so the one-block-at-a-time cards show (RL3 on #291). -->
+    <details class="bx-how bx-more kg-more" id="pick-box" open>
+      <summary>Pick this block, then the next ones</summary>
     <section class="bx-sec" id="targets-box">
       <div class="bx-sec-head"><h2>Open targets</h2><p id="game-rules"></p></div>
       <div class="bx-games" id="game-tabs" hidden></div>
@@ -211,6 +209,16 @@
       <span id="picks-left" hidden></span>
       <div class="bx-grid" id="targets"></div>
     </section>
+    </details>
+
+    <details class="bx-how bx-more kg-more" id="more-all">
+      <summary>More: your week, results, leaderboard and rules</summary>
+    <div class="bx-you" id="you" hidden>
+      <div><b id="you-left">–</b><span>picks left today</span></div>
+      <div><b id="you-pts">0.00</b><span>points this week</span></div>
+      <div><b id="you-rank">–</b><span>your place this week</span></div>
+      <div><b id="you-mana">–</b><span>your Mana (the sponsor pays for picks)</span></div>
+    </div>
 
     <div class="bx-panels bx-sec">
       <section class="bx-panel" id="results-box" hidden>
@@ -256,9 +264,10 @@
         <p><b>The score.</b> Koinos picks who signs each block in proportion to VHP, so big producers sign more often. A right pick scores</p>
         <p><span class="formula">top producer's VHP ÷ your producer's VHP</span>, in points, at most <span data-bx="cap">5</span></p>
         <p>with the VHP from the Producer Race's hourly handicap card at the lock. This rule is used only when the VHP ruler's data is late. A wrong pick scores 0. Ties on the board go to more right picks, then the earlier last right pick.</p>
-        <p><b>Prizes.</b> Two boards, as in every Knode Games game: Staked (1 VHP or a Knode Games stake) and Free play (everyone else, guests too). Each week the top 2 of Free play (picks on at least 3 days) win 2 and 1 VHP. The <b>Staked</b> board shares Block X's weekly reward bucket. Winners claim prizes and bucket shares from the vault. Targets count for the week Monday to Saturday (UTC). Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday). Sunday's targets are fun rounds that count on Today and All time, not the week. A week is final from Monday 00:00 UTC, once its results read the same on two checks an hour apart.</p>
+        <p><b>Prizes.</b> Two boards, as in every Knode Games game: Staked (1 VHP or a Knode Games stake) and Free play (everyone else, guests too). Each week the top 2 of Free play (picks on at least 3 days) win 2 and 1 VHP. The <b>Staked</b> board shares Block X's weekly reward bucket. Winners collect prizes and bucket shares from the vault. Targets count for the week Monday to Saturday (UTC). Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday). Sunday's targets are fun rounds that count on Today and All time, not the week. A week is final from Monday 00:00 UTC, once its results read the same on two checks an hour apart.</p>
         <p><b>Fair checks.</b> Results come from irreversible blocks that match on two independent nodes, and the scoring code is public: the page and the recorder run the same file.</p>
       </div>
+    </details>
     </details>
   </main>
 
