@@ -168,6 +168,8 @@
     sendBtn.addEventListener("click", doSend);
     function refresh() {
       load();
+      // RL7 #278 L-1: saved picks that locked while the player was away leave the basket (they can never be sent).
+      if (typeof o.stillOpen === "function") { var before = basket.length; basket = basket.filter(function (p) { try { return o.stillOpen(p); } catch (e) { return false; } }); if (basket.length !== before) { save(); note = (before - basket.length) + (before - basket.length === 1 ? " pick locked while you were away and was dropped." : " picks locked while you were away and were dropped."); } }
       note = basket.length && !note ? basket.length + (basket.length === 1 ? " pick is" : " picks are") + " waiting to send." : note;
       draw();
     }

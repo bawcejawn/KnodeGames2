@@ -79,6 +79,7 @@ test("card flow: the basket survives a reload for the same wallet; the same card
   assert.ok(saved && JSON.parse(saved).length === 2);
   const b = page();
   b.w.localStorage.setItem("kg-basket:t:1Wallet", saved);
+  b.opts.stillOpen = () => true;   // nothing has locked in this case
   const again = b.w.KCardFlow.mount(b.w.document.getElementById("cards"), b.opts);   // a page reload
   assert.equal(again.basket().length, 2);
   assert.match(b.$(".kg-flow-note").textContent, /2 picks are waiting to send\./);
@@ -121,6 +122,7 @@ test("card flow: safe by construction (no HTML strings, no network, no wallet ca
 
 test("card flow: answers made before connecting carry into the wallet that connects (RL3 #278)", () => {
   const p = page({ wallet: "" });
+  p.opts.stillOpen = () => true;   // nothing has locked in this case
   p.tap(); p.tap();
   assert.equal(p.flow.basket().length, 2);
   assert.equal(p.$(".kg-flow-bar .btn").textContent, "Connect a wallet to send 2 picks");
@@ -129,4 +131,15 @@ test("card flow: answers made before connecting carry into the wallet that conne
   assert.equal(JSON.parse(p.w.localStorage.getItem("kg-basket:t:1New")).length, 2, "and saved for that wallet");
   p.opts.who = "1Other"; p.flow.refresh();
   assert.equal(p.flow.basket().length, 0, "another wallet shows its own basket");
+});
+
+test("card flow: saved picks that locked while away are dropped, so the next card shows (RL7 #278 L-1)", () => {
+  const p = page();
+  const saved = Array.from({ length: 10 }, (_, i) => ({ id: "c" + (i + 2), value: "more", label: "old " + i }));
+  p.w.localStorage.setItem("kg-basket:t:1Wallet", JSON.stringify(saved));
+  p.opts.stillOpen = (pick) => !pick.label || !pick.label.startsWith("old ");   // the old ones have locked
+  const again = p.w.KCardFlow.mount(p.w.document.getElementById("cards"), p.opts);
+  assert.equal(again.basket().length, 0);
+  assert.match(p.$(".kg-flow-note").textContent, /10 picks locked while you were away and were dropped\./);
+  assert.ok(p.$(".kg-flow-stage .kg-flow-card:last-child .pick"), "a card shows, not the full screen");
 });
