@@ -62,6 +62,19 @@ test("FC-26: an unregistered game writes no vault file; a registered one does", 
   assert.equal((await toFinal(w2)).rp.read("vault/W4.json")?.week, 4);
 });
 
+test("recorder health (RL1 gap 2): an unregistered or stopped game with stakes this week is an error; before from_week a note", async () => {
+  const unreg = qworld(); unreg.games = {};
+  const e1 = (await toFinal(unreg)).last!.result!.alerts;
+  assert.ok(e1.errors.some((e) => /FC-26.*Wallets have stakes in it this week/.test(e)), e1.errors.join("; "));
+  const stopped = qworld(); stopped.games = { 250: { from_week: 0, last_week_plus_one: 4 } };
+  assert.ok((await toFinal(stopped)).last!.result!.alerts.errors.some((e) => /FC-26.*Wallets have stakes/.test(e)));
+  const early = qworld(); early.games = { 250: { from_week: 5 } };
+  const e3 = (await toFinal(early)).last!.result!.alerts;
+  assert.ok(e3.notes.some((n) => /FC-26/.test(n)) && !e3.errors.some((e) => /FC-26/.test(e)), "before from_week: a note");
+  const free = qworld(); free.games = {}; for (const p of free.players) p.entry.stake = "0";
+  assert.ok(!(await toFinal(free)).last!.result!.alerts.errors.some((e) => /FC-26/.test(e)), "no stake: a note");
+});
+
 test("FC-26: the two nodes must agree on the game's registration", async () => {
   const wd = qworld();
   const b = fakeNode("b", () => wd, { tweak: (m, _a, r) => (m === "get_game" ? { ...r, game: { ...r.game, from_week: 9 } } : r) });

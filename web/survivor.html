@@ -137,8 +137,45 @@
     .sv-now-you { font-size: 16px; }
     .sv-now-btn { display: block; width: 100%; max-width: 360px; margin: 10px 0 8px; min-height: 44px; font-weight: 700; }
     .sv-now-next { margin: 0; }
+    /* F4 redesign (UI Hub plan): a hero with three big numbers, a "last night" line, producers as cards. */
+    .sv-hero { border-top: 4px solid var(--rose, #e5484d); }
+    .sv-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+    .sv-stats > div { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+    .sv-stats b { font-family: var(--display, inherit); font-size: clamp(18px, 5.4vw, 26px); line-height: 1.15; color: var(--ink); overflow-wrap: anywhere; }
+    #stat-lives { color: var(--rose, #e5484d); letter-spacing: .05em; }
+    .sv-stats span { font-size: 13px; color: var(--muted); }
+    .sv-night { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--r-sm, 10px); background: var(--sun-soft, rgba(255,200,0,.15)); font-weight: 600; }
+    .sv-night.ok { background: var(--mint-soft, rgba(0,200,120,.12)); }
+    .sv-night.warn { background: var(--rose-soft, rgba(229,72,77,.12)); color: var(--rose, #e5484d); }
+    .kg-grid.sv-grid { margin: 8px 0; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+    .kg-grid.sv-grid > label.sv-prod { padding: 8px 10px; gap: 8px; }
+    .sv-grid > label.sv-prod { align-items: flex-start; }
+    .sv-prod-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+    .sv-prod-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .sv-grid > label.used { opacity: .5; cursor: not-allowed; }
+    .sv-grid > label.mine { border-color: var(--violet, #5a43e6); }
+    .sv-join { border-left: 4px solid var(--violet, #5a43e6); }
+    .sv-join h3 { margin: 0 0 6px; font-size: 1.05rem; }
+    .sv-field { margin-top: 14px; }
+    .sv-field-rows tr.me { background: var(--violet-soft, rgba(90,67,230,.1)); font-weight: 700; }
+    @media (max-width: 559px) {
+      .kg-rows.sv-field-rows tr { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 10px 6px; }
+      .kg-rows.sv-field-rows td { display: block; padding: 0; }
+      .kg-rows.sv-field-rows td.hide-sm { display: none; }
+      .sv-field-rows td:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
+    .sv-field-rows tr.gone td { color: var(--muted); }
+    .sv-field-rows tr.gone td.lives { color: var(--muted); font-size: 13px; letter-spacing: 0; }
     .sv-ahead { margin-top: 10px; }
     .sv-ahead > .bx-list { margin-top: 8px; }
+    .sv-basket { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--violet, #5a43e6); border-radius: 14px; background: var(--surface, #fff); }
+    .sv-basket-what { margin: 0 0 4px; font-weight: 700; }
+    .sv-basket-note { margin: 0 0 8px; }
+    .sv-basket-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+    .sv-basket-acts .btn { min-height: 44px; }
+    .sv-basket-acts .btn-primary { flex: 1 1 auto; font-weight: 700; }
+    .bx-row.drafted { outline: 2px dashed var(--violet, #5a43e6); outline-offset: -2px; }
+    @media (max-width: 760px) { .sv-basket { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 35; margin: 0; border-radius: 0; box-shadow: var(--shadow); } main { padding-bottom: 190px; } }
   </style>
   <link rel="stylesheet" href="page-box.css">
   <link rel="stylesheet" href="hub-ui.css">
@@ -203,11 +240,23 @@
 
     <section class="card" id="pick-box">
       <p class="status" id="status" role="status">Reading the chain…</p>
-      <div class="sv-now" id="now-box">
+      <div class="kg-card sv-now sv-hero" id="now-box">
+        <div class="sv-stats">
+          <div><b id="stat-lives">♥♥</b><span id="stat-lives-l">2 lives to start</span></div>
+          <div><b id="stat-alive">–</b><span>still in</span></div>
+          <div><b id="stat-lock">–</b><span id="stat-lock-l">next lock</span></div>
+        </div>
+        <p class="sv-night" id="night-line" hidden></p>
         <p class="sv-now-season" id="now-season"></p>
         <p class="sv-now-you" id="now-you"></p>
         <button class="btn btn-primary sv-now-btn" type="button" id="now-btn" hidden></button>
         <p class="note sv-now-next">Play days are Monday to Saturday. Results show the morning after.</p>
+      </div>
+      <div class="kg-card sv-join" id="join-card" hidden>
+        <h3 id="join-title"></h3>
+        <p id="join-when"></p>
+        <p class="note">Meanwhile: watch the field below to see who goes out each day, and look at the producer cards: steady signers are the safe picks. You'll need a wallet (Kondor, KOIN Vault, or a free guest wallet). It's free to play.</p>
+        <button class="btn btn-primary sv-now-btn" type="button" id="join-btn" hidden></button>
       </div>
       <div class="head"><h2>Your picks</h2><span class="note" id="picks-left" style="margin:0"></span></div>
       <p class="season-line" id="season-line"></p>
@@ -215,26 +264,34 @@
       <p class="note" style="margin-top:0" id="picks-who"></p>
       <div class="bx-list" id="days"></div>
       <details class="fold sv-ahead" id="ahead" hidden><summary id="ahead-sum">Pick ahead</summary><div class="bx-list" id="days-ahead"></div></details>
+      <div class="sv-basket" id="basket" hidden role="region" aria-label="Your basket">
+        <p class="sv-basket-what" id="basket-what"></p>
+        <p class="note sv-basket-note" id="basket-note"></p>
+        <div class="sv-basket-acts"><button class="btn btn-primary" type="button" id="basket-send">Send my picks</button><button class="btn" type="button" id="basket-clear">Clear</button></div>
+      </div>
       <p class="note" id="me-line"></p>
     </section>
 
-    <details class="fold" id="curious" hidden>
+    <section class="kg-card sv-field" id="field" hidden>
+      <div id="standings-box" hidden>
+        <div class="head"><h2 id="standings-title">The field</h2><span class="note" id="standings-sub" style="margin:0"></span></div>
+        <div class="tabs2" role="group" aria-label="Board" id="board-tabs" hidden><button type="button" id="board-free" aria-pressed="true">Free play</button><button type="button" id="board-staked" aria-pressed="false">Staked</button></div>
+        <p class="note" id="board-note" style="margin-top:0"></p>
+        <div id="prizes" class="champs"></div>
+        <div id="stake-panel" hidden></div>
+        <table class="kg-rows sv-field-rows"><thead><tr><th class="num">#</th><th>Wallet</th><th>Lives</th><th class="num">Score</th><th class="num hide-sm">Days</th></tr></thead><tbody id="standings-rows"></tbody></table>
+      </div>
+    </section>
+
+    <details class="fold kg-more" id="curious" hidden>
       <summary>For the curious</summary>
       <section id="mine-box" hidden>
         <div class="head"><h2>Your season</h2></div>
         <table class="hist"><thead><tr><th class="num">Day</th><th>Date</th><th>Your pick</th><th>Result</th></tr></thead><tbody id="mine-rows"></tbody></table>
       </section>
-      <section id="standings-box" hidden>
-        <div class="head"><h2 id="standings-title">Season standings</h2><span class="note" id="standings-sub" style="margin:0"></span></div>
-        <div class="tabs2" role="group" aria-label="Board" id="board-tabs" hidden><button type="button" id="board-free" aria-pressed="true">Free play</button><button type="button" id="board-staked" aria-pressed="false">Staked</button></div>
-        <p class="note" id="board-note" style="margin-top:0"></p>
-        <div id="prizes" class="champs"></div>
-        <div id="stake-panel" hidden></div>
-        <table class="hist"><thead><tr><th class="num">#</th><th>Wallet</th><th>Lives</th><th class="num">Score</th><th class="num hide-sm">Days</th></tr></thead><tbody id="standings-rows"></tbody></table>
-      </section>
     </details>
 
-    <details class="fold explain" id="rules">
+    <details class="fold explain kg-more" id="rules">
       <summary>Rules and how points work</summary>
       <p><b>Dates.</b> Season 1 starts Mon 30 Nov 2026 and is practice (nothing is paid). Season 2 starts Mon 14 Dec.</p>
       <p><b>A season.</b> Two weeks, Monday to Saturday each (UTC): 12 play days. Sundays rest: there is no pick and no life is lost. Pick for day 1 to join; after day 1 locks, nobody new can join until the next season.</p>
@@ -242,20 +299,20 @@
       <p><span class="formula">score = where its credited blocks rank against its own expected blocks (0 = unluckiest, 999 = luckiest)</span></p>
       <p><b>The out-zone.</b> The lowest scores of the day. It starts at a quarter of the field on day 1 and grows to half by day 12 (with 18 producers: 4 on day 1, 9 on day 12). A tie at the line is safe. A void producer is out of that day's field: a pick on it costs no life, but it still counts as used.</p>
       <p><b>A day with no ruler card.</b> If a day's VHP ruler card still can't be made 48 hours after the day ends (the ruler's data stopped), that day doesn't count: nobody loses a life, no pick is used, and the next day is still the next season day.</p>
-      <p><b>Lives.</b> You have 2. You lose one if your producer lands in the out-zone, or if you have no valid pick that day (no pick, a producer not in the field, or one you already used). Each producer once a season. The safety net works per board: if nobody still in on your board (staked or free) has a safe pick that day, nobody on that board loses a life for the out-zone, but the producer still counts as used. Free players never switch the staked board's net off, and the other way round. A missing pick, a producer not in the field, or one used before always costs a life. You can pick up to 7 days ahead. A day's field is the producers with enough blocks on the day for the ruler (its minimum): pick one that signs steadily.</p>
+      <p><b>Lives.</b> You have 2. You lose one if your producer lands in the out-zone, or if you have no valid pick that day (no pick, a producer not in the field, or one you already used). Each producer once a season. The safety net works per board: if nobody still in on your board (staked or free) has a safe pick that day, nobody on that board loses a life for the out-zone, but the producer still counts as used. A pick on a void producer is not a safe pick here. Free players never switch the staked board's net off, and the other way round. A missing pick, a producer not in the field, or one used before always costs a life. You can pick up to 7 days ahead. A day's field is the producers with enough blocks on the day for the ruler (its minimum): pick one that signs steadily.</p>
       <p><b>The end.</b> Each board ends on its own: when 2 or fewer of its players are left (if it started with more than 2), when none is left, or after day 12. Its players then stop. Ranking: who lasted longest, then lives left, then the total score of your picks.</p>
       <p id="prize-off"><b>Prizes.</b> <b>The Free play board pays no VHP for now.</b> Free players play for the standings only. The owner may switch the free prize on later (4 VHP for 1st and 2 VHP for 2nd each season); it then starts with a season that begins after the switch, and this page will say so.</p>
       <p id="prize-on" hidden><b>Prizes.</b> Free players: up to 4 VHP for 1st and 2 VHP for 2nd each season, paid by the Knode Games vault from its prize money (every game's prizes shrink by the same share in a week it runs short), in a season with at least 3 free players who could win and made 2 or more valid picks. A player knocked out by a pick that couldn't count (a missed pick, a producer not in the field, or one already used) can't win a prize; only an out-zone knockout keeps you eligible. You need at least 1 VHP in your wallet (or at least 1 VHP staked in Knode) at every daily check while you're in, so empty wallets can't farm the prize.</p>
       <p><b>Knode's own producers.</b> Knode runs two producers (the Knode pool and Knode Swap nodes). They're in the field like any other, so you can pick them. If one of them has a bad day, it lands in the out-zone like anyone else's would.</p>
       <p><b>Fair checks.</b> Results come from irreversible blocks that match on two independent nodes, and the scoring code is public: the page and the recorder run the same file.</p>
-      <p><b>Picking.</b> One pick per day, open 7 days ahead. A day locks at 23:55 UTC the night before, so every pick is in before any of its blocks. Change a pick until then, up to 5 times. Up to 20 picks a day (changes count). A first pick is free: Knode's Mana sponsor pays, unless your wallet has enough Mana of its own (then it uses yours). Each change uses your own Mana, so a guest wallet can't change a pick.</p>
+      <p><b>Picking.</b> One pick per day, open 7 days ahead. A day locks at 6:55 PM ET the evening before (7:55 PM ET in summer), so every pick is in before any of its blocks. Choose producers for as many open days as you like: they wait in your basket (kept on this device), and "Send my picks" sends them together with one signature, up to 10 at a time. Change a pick until then, up to 5 times. Up to 20 picks a day (changes count). A first pick is free: Knode's Mana sponsor pays, unless your wallet has enough Mana of its own (then it uses yours). Each change uses your own Mana, so a guest wallet can't change a pick.</p>
       <p><b>Results.</b> Each day's result is published the morning after (UTC), once the day's VHP ruler card is made from irreversible blocks that match on two independent nodes. The week's results are final from Monday.</p>
-      <p><b>Standings.</b> Ranked by how long you last, then lives left, then the total score of your picks. Staking in Survivor opens when Survivor joins the vault. Until then everyone plays on the Free play board. The Free play board pays no VHP for now: it ranks players only (see Prizes below). Each week's results are final from Monday, after Sunday's review.</p>
+      <p><b>Standings.</b> Ranked by how long you last, then lives left, then the total score of your picks. Staking in Survivor opens when Survivor joins the vault. Until then everyone plays on the Free play board. To be paid in a Survivor season, make a pick in its first week. A stake that misses week 1 can't win that season, and you can withdraw it at any time. The Free play board pays no VHP for now: it ranks players only (see Prizes below). Each week's results are final from Monday, after Sunday's review.</p>
     </details>
 
     <p class="sv-links sv-more"><a href="index.html#leaderboard/survivor">Leaderboard →</a> <a href="index.html#results/survivor">Results →</a></p>
     <p class="note" id="stake-closed">Staking in Survivor opens when Survivor joins the vault. Until then everyone plays on the Free play board.</p>
-    <p class="sv-links sv-more" id="stake-link" hidden><a href="stake.html#g3">Stake in Survivor →</a></p>
+    <div id="stake-link" hidden><p class="note">To be paid in a Survivor season, make a pick in its first week. A stake that misses week 1 can't win that season, and you can withdraw it at any time.</p><p class="sv-links sv-more"><a href="stake.html#g3">Stake in Survivor →</a></p></div>
   </main>
 
   <nav class="tabbar" aria-label="Main">

@@ -51,7 +51,7 @@ async function replay(over: Record<string, unknown>) {
     if (h.error) errors.push(h.error);
   }
   const got: Record<string, string> = {};
-  for (const f of files(rp.pub)) got[f] = sha256(fs.readFileSync(path.join(rp.pub, f), "utf8"));
+  for (const f of files(rp.pub)) if (f !== "health.json") got[f] = sha256(fs.readFileSync(path.join(rp.pub, f), "utf8"));
   return { got, errors };
 }
 const CASES: Record<string, Record<string, unknown>> = {
