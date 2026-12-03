@@ -211,6 +211,33 @@
     $("club-sub").textContent = !who ? "Connect a wallet to see your Clubhouse. Each feature you use is earned once and kept for good."
       : `${n} feature${n === 1 ? "" : "s"} earned: ${G.NAMES[G.clubStrokes(n)]} on the Clubhouse hole. Each one is kept for good; doing it again adds nothing.`;
     $("club-list").replaceChildren(...all.map((f) => el("span", { class: mine[f] !== undefined ? "gf-club-on" : "gf-club-off", text: `${mine[f] !== undefined ? "✓" : "○"} ${nameOfF(f)}` })));
+    // IDEAS A2: the easiest feature this wallet hasn't earned yet, with where to do it. Free, quick ones first; a
+    // feature with no page to send a player to (a reward to claim) is never suggested; nothing on a final week.
+    const nx = who && !wf.final ? clubNext(mine, course) : null, line = $("club-next");
+    line.hidden = !nx;
+    if (nx) line.replaceChildren("Next easy feature: ", el("a", { href: nx.href, text: nx.text }), nx.note ? ` (${nx.note})` : "");
+  }
+  // Easiest first. play-<game>: this week's course games, free, about a minute each.
+  const CLUB_EASY = [
+    ["name", "names.html", "Get an @name", "about a minute"],
+    ["blockx-3-days", "blockx.html", "Make Block X picks on 3 days this week", "free"],
+    ["all-games", "games.html", "Play every game on the course this week", "free"],
+    ["staked", "stake.html", "Stake VHP in a Knode game", ""],
+    ["two-games", "stake.html", "Stake in 2 games in one week", ""],
+    ["move-stake", "stake.html", "Move stake between games", ""],
+    ["swap", "swap.html", "Swap VHP for KOIN on the swap desk", ""],
+    ["burn", "burn.html", "Burn KOIN for VHP", ""],
+    ["producer-key", "run-node.html", "Register a producer key", ""],
+    ["producer", "run-node.html", "Run a producer that signs a block", ""],
+  ];
+  function clubNext(mine, course) {
+    for (const f of course) {
+      const g = games.get(f.slice(5));
+      if (mine[f] !== undefined || !g || typeof g.href !== "string" || !/^[a-z0-9-]+\.html(#[a-z0-9/-]*)?$/.test(g.href)) continue;
+      return { href: g.href, text: `Play ${g.name}`, note: "free, about a minute" };
+    }
+    for (const [f, href, text, note] of CLUB_EASY) if (mine[f] === undefined) return { href, text, note };
+    return null;
   }
   // Your record: per game, the weeks this wallet played it, its best counted place and where it stands this week; plus
   // its best Golf finish. From Golf's own week files (a few KB each), loaded after the first screen is drawn.

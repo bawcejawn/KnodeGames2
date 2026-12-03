@@ -226,3 +226,17 @@ test("Golf \"Your record\" (owner 5:07 PM; bots asked for a record across all ga
   assert.match(js, /const older = list\.slice\(-12, -2\);/, "at most 12 weeks, the older ones after the first screen");
   assert.match(js, /drawCard\(\); drawNext\(\); drawTodo\(\); drawClub\(\); drawRecord\(\);/);
 });
+
+test("Golf IDEAS A2: the Clubhouse names the easiest feature not earned yet, with a link (free ones first)", () => {
+  const js = read("web/golf.js");
+  assert.match(html, /<p class="gf-sub" id="club-next" hidden><\/p>/);
+  assert.ok(html.indexOf('id="club-next"') > html.indexOf('id="club-sub"') && html.indexOf('id="club-next"') < html.indexOf('id="club-list"'), "under the Clubhouse line, above the list");
+  assert.match(js, /const nx = who && !wf\.final \? clubNext\(mine, course\) : null/, "a guest or a final week gets no suggestion");
+  const fn = js.slice(js.indexOf("const CLUB_EASY = ["), js.indexOf("// Your record:"));
+  const order = [...fn.matchAll(/\["([a-z0-9-]+)", "([a-z0-9-]+\.html)"/g)].map((m) => m[1]);
+  assert.deepEqual(order.slice(0, 3), ["name", "blockx-3-days", "all-games"], "free features before anything that uses VHP or KOIN");
+  assert.ok(!order.includes("claimed"), "never suggests claiming a reward (not something a player can just go and do)");
+  for (const m of fn.matchAll(/"([a-z0-9-]+\.html)"/g)) assert.ok(fs.existsSync(`${APP}/web/${m[1]}`) || fs.existsSync(`${APP}/${m[1]}`), `${m[1]} exists`);
+  assert.match(fn, /mine\[f\] !== undefined \|\| !g \|\| typeof g\.href !== "string"/, "a game with no live page is skipped");
+  assert.doesNotMatch(fn, /innerHTML/);
+});
