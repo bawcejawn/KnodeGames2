@@ -9,7 +9,7 @@ const SRC = fs.readFileSync(`${process.env.APP || "."}/web/pick-status.js`, "utf
 const ME = "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr";
 const T = (s) => Date.parse(s);
 
-function load({ wallet = { address: ME, kind: "kondor" }, picks = () => ({ result: {} }), race = () => ({ result: {} }), files = {}, picksFails = false } = {}) {
+function load({ wallet = { address: ME, kind: "kondor" }, picks = () => ({ result: {} }), race = () => ({ result: {} }), files = {}, picksFails = false, height = "61000" } = {}) {
   const calls = [];
   const win = { location: { href: "https://knodegames.com/games.html" }, KWallet: wallet, URL, console };
   win.fetch = async (u) => {
@@ -19,7 +19,7 @@ function load({ wallet = { address: ME, kind: "kondor" }, picks = () => ({ resul
     return k ? { ok: true, json: async () => files[k] } : { ok: false, status: 404, json: async () => null };
   };
   win.koilib = {
-    Provider: class {},
+    Provider: class { async getHeadInfo() { return { head_topology: { height } }; } },
     Contract: class { constructor({ abi }) { this.abi = abi; this.functions = { get_pick: async (a) => { calls.push(a); if (picksFails) throw new Error("rpc"); return "race" in a ? race(a) : picks(a); } }; } },
   };
   vm.createContext(win); vm.runInContext(SRC, win);
@@ -72,7 +72,7 @@ test("state(): guest and no wallet get nothing; a game without a row gets nothin
     assert.equal(calls.length, 0, "a guest triggers no read");
   }
   const { K } = load();
-  for (const id of ["golf", "survivor", "fantasy", "blockx", "questions", "nope", "__proto__"]) assert.equal(await K.state(id), null, id);
+  for (const id of ["golf", "survivor", "fantasy", "questions", "nope", "__proto__"]) assert.equal(await K.state(id), null, id);
 });
 
 test("state(): a pick on chain is done, none is open, a failed read is null (never open)", async () => {
@@ -107,4 +107,23 @@ test("state(): More or Fewer skips rounds without a schedule file; none at all i
   assert.equal(s.state, "open");
   assert.equal(some.calls[0].game, 16);
   assert.equal(some.calls[0].round, String((first + 1800000) / 1800000), "the soonest round that has a file");
+});
+
+test("Block X: the soonest target not yet locked (Picks 12, target every 1,200 blocks, lock 100 blocks before)", async () => {
+  const { K, calls } = load({ height: "61000" });
+  // h = 61000: target 51 = 61200 (lock 61100, still ahead); target 50 = 60000 locked long ago.
+  const p = K._plan.blockx(1000000, 61000);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.reads)), [{ c: "picks", game: 12, round: 51 }]);
+  assert.equal(p.next, 1000000 + 100 * 3000, "done turns back to open when block 61100 passes (about 3 s a block)");
+  // h = 61100 exactly: round 51 locks now (height < lock is the rule), so round 52 counts.
+  assert.equal(K._plan.blockx(0, 61100).reads[0].round, 52);
+  assert.equal(K._plan.blockx(0, 61099).reads[0].round, 51);
+  const s = await K.state("blockx");
+  assert.deepEqual(JSON.parse(JSON.stringify(s)), { state: "open" });
+  assert.equal(calls[0].game, 12); assert.equal(calls[0].round, "51");
+  const done = load({ height: "61000", picks: () => ({ result: { pick: { producers: [ME] } } }) });
+  const d = await done.K.state("blockx");
+  assert.equal(d.state, "done"); assert.ok(d.nextOpen > Date.now());
+  const noHead = load({ height: "x" });
+  assert.equal(await noHead.K.state("blockx"), null, "no readable head: no state, never a guess");
 });
