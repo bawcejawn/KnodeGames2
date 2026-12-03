@@ -83,3 +83,13 @@ test("Fantasy page reads live.json for this week's rank so far (one ranking; boa
   assert.match(js, /const ptsOf = \(a\) => \{ const r = rowNow\(wNow, a\); return r \? r\.pts : 0; \};/);
   assert.match(js, /return \{ week: b && !b\.final \? week : null, lastWeek: b && b\.final \? week : null, allTime \};/, "the league's week tab still comes from board.json only");
 });
+
+// IDEAS #3 "Fill my five": one tap fills a valid team (math.js suggestTeam), only when any five may be saved.
+test("Fill my five: hidden button, shown only on a free-change day, fills the draft (never saves)", () => {
+  const h = fs.readFileSync(`${APP}/web/fantasy.html`, "utf8"), js = fs.readFileSync(`${APP}/web/fantasy.js`, "utf8");
+  assert.match(h, /<p class="fx-fill" id="fx-fill-line" hidden><button type="button" class="fx-ghost" id="fx-fill">Fill my five for me<\/button>/);
+  assert.match(js, /if \(fill\) fill\.hidden = !l \|\| !me\(\) \|\| !\(mine\.monday \|\| !mine\.inForce\) \|\| !F\.suggestTeam\(l\);/);
+  assert.match(js, /\$\("fx-fill"\)\.addEventListener\("click", \(\) => \{ const t = F\.suggestTeam\(listOf\(mine\.tw\)\); if \(t\) \{ draft = t; render\(\); \} \}\);/);
+  const handler = js.slice(js.indexOf('$("fx-fill").addEventListener'), js.indexOf('$("fx-fill").addEventListener') + 160);
+  assert.doesNotMatch(handler, /send|save\(/i, "fills the draft only; Save stays the player's tap");
+});
