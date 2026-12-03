@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { Signer, utils } from "koilib";
-import { buildGenesis, KEEP_KEYS, CONFIG_YML, MAINNET_CHAIN_ID, BOOT_MAX_RC, SYSCALL, KOIN_ENTRY } from "../../tools/testchain.ts";
+import { buildGenesis, KEEP_KEYS, CONFIG_YML, MAINNET_CHAIN_ID, BOOT_MAX_RC, SYSCALL, KOIN_ENTRY, BOOT_RC_LIMIT, rcLimitFor } from "../../tools/testchain.ts";
 
 const ps1 = fs.readFileSync("ops/testchain/testchain.ps1", "utf8");
 const setupNode = fs.readFileSync("ops/node/setup-node.ps1", "utf8");
@@ -89,4 +89,15 @@ test("TC-8 Windows: the script passes explicit words to node.exe / docker.exe (n
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tc-args-")); fs.rmSync(dir, { recursive: true });
   assert.match(run("--root", dir, "init", "--template", "tests/fixtures/koinos-genesis-b05b8337.json"), /OK  genesis address/, "the command after the options still works");
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("TC-9 boot transactions never ask for a payer's whole Mana (the mempool reserves it until irreversible; owner's run 3 Dec)", async () => {
+  const fake = (rc: bigint) => ({ getAddress: () => "1x", provider: { getAccountRc: async () => rc.toString() } }) as any;
+  assert.equal(await rcLimitFor(fake(BOOT_MAX_RC)), BOOT_RC_LIMIT.toString(), "boot Mana: capped");
+  assert.ok(BOOT_RC_LIMIT * 4n <= BOOT_MAX_RC, "a payer can have 4 boot transactions pending at once");
+  assert.equal(await rcLimitFor(fake(1000n)), "950", "little Mana: 95% of it");
+  const src = fs.readFileSync("tools/testchain.ts", "utf8");
+  assert.match(src, /koin\.deploy\(\{ rcLimit: await rcLimitFor\(koinSigner\) \}\)/, "the upload is capped too");
+  assert.match(src, /insufficient pending account resources/, "a reservation is waited out, not fatal");
+  assert.match(src, /already funded|> 0n\) continue/, "re-run: wallets with KOIN aren't minted again");
 });
