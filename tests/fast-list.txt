@@ -12,6 +12,7 @@ tests/audit/site.questions-board-speed.test.mjs
 tests/audit/site.race-results-speed.test.mjs
 tests/audit/site.preload-hints.test.mjs
 tests/audit/site.speed-budget.test.mjs
+tests/audit/site.page-budget.test.mjs
 tests/audit/site.layout-reserve.test.mjs
 tests/audit/site.analytics.test.mjs
 tests/audit/bot.reads-game-data.test.mjs
@@ -67,8 +68,11 @@ tests/audit/admin.current-rules-m593.test.ts
 tests/audit/names.all-boards-m756.test.mjs
 tests/audit/site.game-icons.test.mjs
 tests/audit/site.seed-sponsor.test.mjs
+tests/audit/site.seed-sponsor-flows.test.mjs
 tests/audit/site.games-cards.test.mjs
+tests/audit/site.pick-status.hub.test.mjs
 tests/audit/site.node-older-reads.hub.test.mjs
+tests/audit/site.node-first-load.hub.test.mjs
 tests/audit/site.game-page-css.test.mjs
 tests/audit/site.learn.test.mjs
 tests/audit/ci-guards-ab081-ab084.test.mjs
@@ -90,3 +94,5 @@ tests/audit/site.lib-check.test.mjs
 tests/audit/ci-web-parse.test.mjs
 tests/audit/site.countdown.test.mjs
 tests/audit/blocks-snapshot-7d.test.mjs
+tests/audit/vhp-ruler.producers-file.test.mjs
+tests/audit/watch.recorders.test.mjs

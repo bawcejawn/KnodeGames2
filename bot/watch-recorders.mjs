@@ -1,0 +1,114 @@
+/**
+ * RECORDER WATCHDOG (recorder health, part 2; claude/architecture/RECORDER-HEALTH-DESIGN-2026-12-02.md). Runs inside
+ * the node watchdog's job (watch.yml, every 30 minutes). Read-only: it fetches the public data branches without a token,
+ * writes nothing but its own entry in watch-state.json, and runs no install.
+ *
+ * Two checks, each emailing ONCE per incident (then a reminder every 12 hours while it lasts):
+ *  - gap 4: a kit game whose health.json `at` (its newest FINISHED run) is older than 2 x its freshness target. A run
+ *    cancelled in a queue doesn't count against it while another run of the hour finished (Combo's ask).
+ *  - gap 3: any game (old recorders included: games.yml, combo.yml, race.yml) that was paid last week and still has no
+ *    vault file for the week that ended, 12 hours before that week's results deadline (Thursday 00:00 UTC).
+ * A game with no health.json yet (before its first run with the health file) is a notice, not an alarm.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+export const GENESIS_MS = 1792368000_000;          // the vault's week 0: Mon 19 Oct 2026 00:00 UTC
+export const WEEK_MS = 7 * 86_400_000;
+export const DEADLINE_AFTER_END_MS = 3 * 86_400_000; // results deadline: Thursday 00:00 UTC after the week ends
+export const WARN_BEFORE_DEADLINE_MS = 12 * 3_600_000;
+export const REMIND_MS = 12 * 3_600_000;
+const H = 3_600_000;
+
+export const weekOf = (ms) => Math.floor((ms - GENESIS_MS) / WEEK_MS);
+export const weekEnd = (w) => GENESIS_MS + (w + 1) * WEEK_MS;
+
+/**
+ * Pure: the problems right now. `trees`: { [branch]: { list(folder) -> names, read(file) -> text | null } }.
+ * `kitGames`: [{ slug, branch }]. `folders`: [{ id, branch, vault }] (vault = the folder holding W<n>.json).
+ */
+export function findProblems({ now, trees, kitGames, folders }) {
+  const out = [];
+  for (const g of kitGames) {
+    const raw = trees[g.branch]?.read(`${g.slug}/health.json`);
+    if (raw == null) { out.push({ id: `health:${g.slug}`, notice: true, text: `${g.slug}: no health.json yet (it appears after the first kit run with the recorder health file)` }); continue; }
+    let h; try { h = JSON.parse(raw); } catch { h = null; }
+    if (!h || !Number.isSafeInteger(h.at) || !Number.isSafeInteger(h.target)) { out.push({ id: `health:${g.slug}`, text: `${g.slug}: its health.json can't be read` }); continue; }
+    if (now - h.at > 2 * h.target) out.push({ id: `stale:${g.slug}`, text: `${g.slug}: no kit run has finished since ${new Date(h.at).toISOString()} (${Math.floor((now - h.at) / H)} h; over 2 x its ${h.target / H} h target). Check the kit-games workflow and the Worker` });
+  }
+  const last = weekOf(now) - 1;                      // the newest week that has ended
+  const due = weekEnd(last) + DEADLINE_AFTER_END_MS;
+  if (now >= due - WARN_BEFORE_DEADLINE_MS) {
+    for (const f of folders) {
+      const names = new Set(trees[f.branch]?.list(f.vault) ?? []);
+      if (names.has(`W${last - 1}.json`) && !names.has(`W${last}.json`)) {
+        out.push({ id: `vault:${f.id}:W${last}`, text: `${f.id}: no vault file for week ${last} (paid last week), and its results deadline is ${new Date(due).toISOString()}: check its recorder` });
+      }
+    }
+  }
+  return out;
+}
+
+/** Pure: which problems email this run (a new one, or a reminder), and the state to keep. */
+export function decide(problems, state, now) {
+  const next = {}, email = [], notices = [];
+  for (const p of problems) {
+    if (p.notice) { notices.push(p.text); continue; }
+    const was = state?.[p.id];
+    const first = Number.isSafeInteger(was?.first) ? was.first : now;
+    const lastMail = Number.isSafeInteger(was?.mailed) ? was.mailed : null;
+    const mail = lastMail === null || now - lastMail >= REMIND_MS;
+    next[p.id] = { first, mailed: mail ? now : lastMail };
+    (mail ? email : notices).push(p.text + (lastMail !== null && mail ? ` (still, since ${new Date(first).toISOString()})` : ""));
+  }
+  return { email, notices, state: next };
+}
+
+/** The kit games and their data branches, from games/<slug>/game.json (a kit game has a GameModule recorder.ts). */
+export function kitGamesFrom(root) {
+  const out = [];
+  for (const slug of fs.readdirSync(path.join(root, "games")).sort()) {
+    const dir = path.join(root, "games", slug), rec = path.join(dir, "recorder.ts"), man = path.join(dir, "game.json");
+    if (!fs.existsSync(rec) || !fs.existsSync(man) || !/GameModule/.test(fs.readFileSync(rec, "utf8"))) continue;
+    const m = /^([a-z0-9-]+):([a-z0-9-]+)\/vault$/.exec(JSON.parse(fs.readFileSync(man, "utf8"))?.data?.vaultFolder ?? "");
+    if (m && m[2] === slug) out.push({ slug, branch: m[1] });
+  }
+  return out;
+}
+
+function gitTree(repoUrl, branch, dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const git = (...a) => execFileSync("git", ["-C", dir, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  if (!fs.existsSync(path.join(dir, ".git"))) git("init", "-q");
+  git("fetch", "-q", "--depth", "1", repoUrl, branch);
+  return {
+    list: (folder) => { try { return git("ls-tree", "--name-only", `FETCH_HEAD:${folder}`).split("\n").filter(Boolean); } catch { return []; } },
+    read: (file) => { try { return git("show", `FETCH_HEAD:${file}`); } catch { return null; } },
+  };
+}
+
+async function main() {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const repo = `https://github.com/${process.env.GITHUB_REPOSITORY || "bawcejawn/KnodeGames2"}.git`;
+  const tmp = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || "/tmp", "watch-rec-"));
+  const trees = {};
+  for (const b of ["games-data", "race-data"]) {
+    try { trees[b] = gitTree(repo, b, path.join(tmp, b)); } catch (e) { console.log(`::warning title=Recorder watchdog::${b} couldn't be fetched this run (${e.message}); next run tries again`); }
+  }
+  const kitGames = kitGamesFrom(root);
+  // Every game folder on games-data, plus Race's vault at race-data's root (old recorders included).
+  const folders = [...(trees["games-data"]?.list("") ?? []).filter((n) => /^[a-z][a-z0-9-]{1,23}$/.test(n)).map((n) => ({ id: n, branch: "games-data", vault: `${n}/vault` })), { id: "race", branch: "race-data", vault: "vault" }];
+  const now = Number(process.env.WATCH_NOW_MS || Date.now());   // the tests set a clock; the workflow never does
+  const STATE = "watch-state.json";
+  let all = {}; try { all = JSON.parse(fs.readFileSync(STATE, "utf8")); } catch { all = {}; }
+  const { email, notices, state } = decide(findProblems({ now, trees, kitGames, folders }), all.recorders, now);
+  fs.writeFileSync(STATE, JSON.stringify({ ...all, recorders: state }, null, 2));
+  for (const n of notices) console.log(`::notice title=Recorder watchdog::${n}`);
+  for (const e of email) console.log(`::error title=Recorder watchdog::${e}`);
+  console.log(`Recorder watchdog: ${kitGames.length} kit game(s), ${folders.length} vault folder(s) checked; ${email.length} alert(s), ${notices.length} notice(s).`);
+  if (email.length) process.exit(1);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((e) => { console.log(`::warning title=Recorder watchdog::stopped (${e.message})`); });

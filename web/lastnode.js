@@ -90,6 +90,8 @@ import * as SP from "./js/lib/send-picks.js";
   const nameOf = (a) => (!isAddr(a) ? "–" : (window.KNames && typeof window.KNames.name === "function" && window.KNames.name(a)) || NAMES[a] || shortAddr(a));
   const fmt = (n, d = 0) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const ET = "America/New_York";
+  const etClock = (t) => `${new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: ET })} ET`;
   const dayTime = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
   const dur = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : m >= 1 ? `${m} min` : `${s} s`; };
   const steps = (x) => fmt(x / L.H_SCALE, 0);
@@ -258,8 +260,28 @@ import * as SP from "./js/lib/send-picks.js";
     track.append(el("button", { class: "ln-more", type: "button", "aria-expanded": String(lanesAll), onclick: () => { lanesAll = !lanesAll; render(); } },
       lanesAll ? "Show fewer nodes" : `Show all ${SL.total} nodes (${SL.hidden} more)`));
   }
+  /** IDEAS A2: the latest finished race (the shown one if it's over, else the one before), cut by cut. */
+  function renderStory(ev) {
+    const box = $("story-box");
+    if (!box) return;
+    for (const e of [ev, L.eventOf(ev.start - L.PERIOD)]) {
+      const d = days.get(e.day);
+      if (!d || !d.field || d.void) continue;
+      const r = result(d);
+      if (!r.done) continue;
+      const lines = L.raceStory(r.cuts, r.winner, nameOf, (at) => etClock(d.start + at * H));
+      if (!lines.length) continue;
+      // RL6 (#357): player times in ET, never the device's time zone.
+      $("story-sub").textContent = `${new Date(d.start).toLocaleDateString("en-US", { weekday: "long", timeZone: ET })} ${etClock(d.start)} race`;
+      $("story").replaceChildren(...lines.map((t) => el("li", { text: t })));
+      box.hidden = false;
+      return;
+    }
+    box.hidden = true;
+  }
   function render() {
     const now = nowT(), { ev, df } = shownEvent(now);
+    renderStory(ev);
     $("ev-title").textContent = `${new Date(ev.start).toLocaleDateString(undefined, { weekday: "long" })} ${clock(ev.start)} event`;
     const track = $("track");
     const tag = (text, cls) => { $("ev-tag").textContent = text; $("ev-tag").className = `ln-tag ${cls}`; };
@@ -544,6 +566,13 @@ import * as SP from "./js/lib/send-picks.js";
     } }, "Copy my race");
     return el("div", { class: "ln-share-row" }, btn, note, pre);
   }
+  /** "2026-12-02" → "Wed 2 Dec" (the recorder's day string; read as a calendar date, no time zone shift). */
+  function dayLabel(day) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+    if (!m) return day;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12));
+    return `${d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} ${+m[3]} ${d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}`;
+  }
   function renderMe(ev, df, res, st) {
     const box = $("me"), now = nowT(), who = me(), parts = [];
     $("me-who").textContent = !picksContract ? "" : who ? `as ${nameOf(who)}${W.kind === "guest" ? " (playing free as a guest)" : ""}` : "";
@@ -557,6 +586,12 @@ import * as SP from "./js/lib/send-picks.js";
         ...(pl ? [el("p", { class: "note", style: "margin:0", text: pl })] : []),
         el("button", { class: "ln-go ln-go-big", type: "button", onclick: () => (TESTNET || !W || typeof W.connect !== "function" ? walletButton() : W.connect()) }, "Play free: pick a node"));
       return;
+    }
+    // IDEAS 3: the last finished race (board.json's `today`), once the page has moved on to another day's race.
+    const bt = board && board.today;
+    if (!TESTNET && bt && typeof bt.day === "string" && bt.day !== ev.day) {
+      const recap = L.recapLine(board, who, dayLabel(bt.day));
+      if (recap) parts.push(el("p", { class: "ln-recap", text: recap }));
     }
     // Fix-check LNF-25: between the lock and the start, your locked pick for the race about to start.
     const locked = df && df.field && now < ev.start && now >= lockAt(ev.round) ? picksFor(ev) : null;

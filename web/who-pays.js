@@ -10,6 +10,9 @@
 
   /** The two sentences for a wallet kind and the sponsor's state ("ok" | "low" | "used" | "off" | "unknown"). Pure. */
   function words(kind, state) {
+    // RL3 (2 Dec 6:40 PM): with free Mana off, "Free to play. Mana paid by Knode Games." would contradict the rest.
+    // RL4 (3 Dec): a guest or a visitor with no wallet has no Mana of its own, so they are told to connect one.
+    if (state === "off") return { who: kind === "kondor" || kind === "vault" ? "Free Mana is off right now, so your own Mana pays." : "Free Mana is off right now. Connect a wallet to play.", now: "" };
     // RL6 audit #8 (owner 2:45 PM, 2 Dec): one short line under the title, not a box that pushes the game down.
     // The full "who pays" detail is shown next to Send on every page (INBOX rule 16).
     const who = kind === "vault" ? "KOIN Vault chooses who pays the Mana."
@@ -53,7 +56,10 @@
         // RL6 audit #8: one quiet line right under the title (site variables only); a small dot shows low / used / off.
         s.textContent = ".wp{margin:2px 0 12px;font-size:14px;color:var(--muted);min-height:22px;line-height:1.5}.wp b{font-weight:600}"
           + ".wp::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint);margin-right:8px;vertical-align:middle}"
-          + ".wp.low::before{background:var(--sun)}.wp.used::before,.wp.off::before{background:var(--rose)}";
+          + ".wp.low::before{background:var(--sun)}.wp.used::before,.wp.off::before{background:var(--rose)}"
+          // RL3 (2 Dec 8:32 PM) + RL6: on the four dark page tops the grey line was unreadable in light mode
+          // (Race 1.45:1, Bracket 1.4:1, Fantasy 1.95:1, More or Fewer 1.2:1). A small pill in the card colour: about 17:1.
+          + ":is(.fx-hero-copy,.rc-hero,.bk-hero,.ou-hero) .wp{display:inline-block;background:var(--surface);color:var(--ink);padding:2px 10px;border-radius:999px}";
         document.head.append(s);
       }
       box = el("p", { class: "wp", role: "status", "aria-live": "polite" });

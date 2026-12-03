@@ -366,7 +366,7 @@
       GAME: g, GAME_ID: g.id, PICKS_GAME, CUT, LEAD, OFFSET, AHEAD, PERIOD, PHASE, LOCK_BEFORE, MAX_FIELD,
       HOUR, DAY, WEEK, GENESIS, MIN_KH, FORM_HOURS, FORM_MIN, FORM_MAX, FORM_MIN_HOURS, formOf, BONUS, SEED, TRIALS, H_SCALE, START_HOUR: PERIOD === DAY ? PHASE / HOUR : null,
       roundOf, roundTime, lockTime, isOpen, eventOf, nextEvent, pickable, nextEntry, cardTotal, raceCut, weekOf, weekStart, rng, handicapOf, calibrate, makeField, hInt,
-      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
+      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, recapLine, raceStory, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
     };
   }
 
@@ -384,6 +384,8 @@
   /** order: standing addresses, best luck first (the arena's order); node: the one you ride; name(a) shows a node;
    *  o.wouldGo: the node out if the cut were now (null when the hour's luck isn't measured yet); o.backup / o.jumped;
    *  o.measured: false while no luck is known (the order is then only by address, so nothing is said). */
+  /** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st. */
+  function ord(k) { return k + (k % 100 >= 11 && k % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] || "th"); }
   function whereNow(order, node, name, o = {}) {
     const i = order.indexOf(node), n = order.length;
     if (i < 0 || !o.measured) return "";
@@ -391,10 +393,43 @@
     if (n === 1) return `${nm} is the last node standing.`;
     const backup = o.backup && !o.jumped && o.backup !== node && order.includes(o.backup) ? ` If ${nm} is cut, your backup ${name(o.backup)} takes over.` : "";
     if (o.wouldGo === node) return `${nm} is in the danger spot: out if the cut were now.${backup}`;
-    const ord = (k) => k + (k % 100 >= 11 && k % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] || "th");
     const above = n - 1 - i;
     return above === 0 ? `${nm} is last of ${n} on luck so far.${backup}`
       : `${nm} is ${ord(i + 1)} of ${n} standing: ${above} place${above === 1 ? "" : "s"} above the cut.`;
+  }
+
+  /** IDEAS 3: the last finished race, from the published board only (board.json `today` and `week`; no new data).
+   *  board: { today: { day, rows }, week: { rows } }; who: the player's address; label: the race's day, e.g. "Wed 2 Dec".
+   *  Says nothing if the player has no row for that race. Points and places only (no prize words). */
+  function recapLine(b, who, label) {
+    const t = b && b.today, rows = t && Array.isArray(t.rows) ? t.rows : [];
+    const r = rows.find((x) => x && x.a === who);
+    if (!r || !Number.isFinite(r.pts) || !Number.isInteger(r.place) || r.place < 1) return "";
+    const pts = (n) => `${n} point${n === 1 ? "" : "s"}`;
+    let line = `Last race (${label}): ${pts(r.pts)}, ${ord(r.place)} of ${rows.length} players.`;
+    const wr = b.week && Array.isArray(b.week.rows) ? b.week.rows.find((x) => x && x.a === who) : null;
+    if (wr && Number.isFinite(wr.pts) && Number.isInteger(wr.place) && wr.place >= 1) line += ` This week: ${ord(wr.place)} on the Free play board with ${pts(wr.pts)}.`;
+    return line;
+  }
+
+  /** IDEAS A2: a finished race, hour by hour, from its own cuts (no new data).
+   *  cuts: [{ at, a, why }]; winner: address or null; name(a) → nickname; when(at) → "11:00 AM" (the cut's clock time).
+   *  One line per hour that had cuts, then the winner. Returns [] for no cuts. */
+  function raceStory(cuts, winner, name, when) {
+    const why = { luck: "worst luck", "no entry": "no entry", void: "VHP left the band" };
+    const byHour = new Map();
+    for (const c of Array.isArray(cuts) ? cuts : []) {
+      if (!c || !Number.isInteger(c.at) || c.at < 1 || typeof c.a !== "string") continue;
+      if (!byHour.has(c.at)) byHour.set(c.at, []);
+      byHour.get(c.at).push(`${name(c.a)} (${why[c.why] || c.why || "out"})`);
+    }
+    if (!byHour.size) return [];
+    const lines = [...byHour.keys()].sort((x, y) => x - y).map((at) => {
+      const out = byHour.get(at), t = when ? when(at) : "";
+      return `Hour ${at}${t ? ` (${t})` : ""}: ${out.length === 1 ? out[0] : `${out.slice(0, -1).join(", ")} and ${out[out.length - 1]}`} out.`;
+    });
+    lines.push(winner ? `${name(winner)} was the last node standing.` : "No winner: no node finished the race.");
+    return lines;
   }
 
   // ── leaderboard (the same for every timing) ──
