@@ -12,8 +12,8 @@ const run = (W) => new Function("W", `${ready[0]}; return batchReady();`)(W);
 const ok = { fixed: "100", margin: "50", perOp: { "abc:0000000a": "10" } };
 const sp = (batch, payer = "sponsor") => ({ payer, sponsor: batch === undefined ? {} : { batch } });
 
-test("G85-1: sendBatch reads perOp only through batchReady()", () => {
-  const body = w.slice(w.indexOf("async function sendBatch"), w.indexOf("async function sendBatch") + 3000);
+test("G85-1: sendBatch (through planBatch) reads perOp only through batchReady()", () => {
+  const body = w.slice(w.indexOf("async function planBatch"), w.indexOf("async function planBatch") + 3000);
   assert.match(body, /const bt = batchReady\(\) \? W\.sponsor\.batch\.perOp : null;/);
   assert.doesNotMatch(body, /const bt = W\.sponsor && W\.sponsor\.batch && W\.sponsor\.batch\.perOp/);
   assert.match(body, /const together = bt \? live\.filter\(\(o\) => typeof bt\[opKey\(o\)\] === "string"\) : live\.slice\(0, 1\);/, "gate off: one pick per transaction");
