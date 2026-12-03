@@ -158,6 +158,8 @@
     .rt-win button { border: 1px solid var(--line); background: var(--paper); border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 13px; cursor: pointer; color: inherit; }
     .rt-win button[aria-pressed="true"] { background: var(--ink); color: var(--paper, #fff); border-color: transparent; font-weight: 600; }
     .rt-board { overflow-x: auto; }
+    .rt-pager button { min-height: 36px; }
+    .rt-win button:disabled { opacity: .45; cursor: default; }
     .rt-lane { min-width: 640px; }
     .rt-head { font-size: 12px; color: var(--muted); font-weight: 700; align-items: end; }
     .rt-pc { display: flex; flex-direction: column; text-align: center; line-height: 1.15; }
@@ -341,6 +343,7 @@
           <summary>Games</summary>
           <div class="dd-menu">
             <a href="games.html">All games</a>
+            <a href="daily-card.html"><span class="mi gi acc-sun" aria-hidden="true">🌙</span>Tonight's card</a>
             <a href="index.html#play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span>Daily Questions</a>
             <a href="race.html" aria-current="page"><span class="mi gi acc-blue" aria-hidden="true">🏇</span>Producer Race</a>
             <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span>Who Signs Block X</a>
@@ -520,6 +523,7 @@
   <div class="more-sheet" id="more-sheet" hidden>
     <nav class="more-panel" aria-label="More pages">
       <p class="ms-h">Play</p>
+      <a href="daily-card.html"><span class="mi gi acc-sun" aria-hidden="true">🌙</span><span>Tonight's card</span></a>
       <a href="index.html#play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span><span>Daily Questions</span></a>
       <a href="race.html"><span class="mi gi acc-blue" aria-hidden="true">🏇</span><span>Producer Race</span></a>
       <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span><span>Who Signs Block X</span></a>
@@ -580,6 +584,7 @@
   <script src="race-math.js"></script>
   <script src="board.js"></script>
   <script src="stake-panel.js"></script>
+  <script src="lib-check.js"></script>
   <script src="race.js"></script>
   <script src="who-pays.js"></script>
   <script src="vendor/posthog-1.438.13.js"></script>

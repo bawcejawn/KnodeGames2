@@ -76,10 +76,16 @@
     }
     const { card, whose } = pick(wf, who);
     const live = wf.holes.filter((h) => h.status !== "skipped");
-    const counted = live.length >= 2 ? live.length - 1 : 0;
+    // Bug 1 (owner bots, 2 Dec): a live hole with too few scorers isn't on anyone's card yet, so it must not read
+    // "Didn't play · Lost ball". A hole counts when it is on the cards (every card has every counted hole); with no
+    // cards yet, a live hole counts unless the recorder gave a reason it doesn't.
+    const onCards = new Set(wf.cards.flatMap((c) => c.holes.map((x) => x[0])));
+    const counts = (h) => h.status !== "skipped" && (wf.cards.length ? onCards.has(h.id) : !h.why);
+    const scoring = live.filter(counts);
+    const counted = scoring.length >= 2 ? scoring.length - 1 : 0;
     const state = wf.final ? "final" : Date.now() >= wf.end ? "results being checked" : "in play";
     // D-1081 / UI Hub rule 3: numbers first, words short. "Free play" and "after the mulligan" live in the Rules fold.
-    $("card-sub").textContent = `${weekLabel(wf.week)} · ${state} · ${live.length} holes · par ${G.PAR * counted}`
+    $("card-sub").textContent = `${weekLabel(wf.week)} · ${state} · ${live.length} holes${scoring.length < live.length ? ` (${scoring.length} counting)` : ""} · par ${G.PAR * counted}`
       + (whose === "leader" ? " · the leader's card" : "");
     const byHole = new Map(card ? card.holes.map((x) => [x[0], x]) : []);
     let n = 0;
@@ -90,6 +96,12 @@
           el("td", { class: "num" }, el("span", { class: "gf-tag", text: "Skipped" }), el("span", { class: "gf-name", text: h.why || "" })));
       }
       n++;
+      if (!counts(h)) {
+        const game = gameCell(h.id, h.name);
+        return el("tr", { class: "gf-off" }, el("td", { class: "gf-hole", text: String(n) }), game,
+          el("td", { class: "hide-sm gf-place", text: "–" }), el("td", { class: "num", text: "–" }),
+          el("td", { class: "num" }, el("span", { class: "gf-tag", text: wf.final ? "Not counted" : "Not counted yet" }), el("span", { class: "gf-name", text: h.why || "" })));
+      }
       const x = byHole.get(h.id);
       const s = x ? x[1] : G.LOST;
       const dropped = card && card.mulligan === h.id;
@@ -128,13 +140,26 @@
 
   // "Your move" (D-1081, UI Hub rule 2): one sentence and one primary button. A guest is sent to the games list;
   // a wallet sees its round in one line and the next hole it can still play.
+  // The holes this wallet played: the ones on its card, plus a live hole not counted yet whose rows list it (bug 1).
+  function playedBy(wf, card, who) {
+    const out = new Set(card ? card.holes.filter((x) => x[2] !== null).map((x) => x[0]) : []);
+    for (const h of wf.holes) if (Array.isArray(h.rows) && h.rows.some((r) => Array.isArray(r) && r[0] === who)) out.add(h.id);
+    return out;
+  }
+
   function drawNext() {
     const wf = weeks.this, who = me(), t = $("next-t"), btn = $("next-btn");
     const go = (text, label, href) => { t.textContent = text; btn.textContent = label; btn.setAttribute("href", href); };
-    if (!wf || wf.final || !who) return go("No round yet: play any game this week to start one.", "Play a game", "games.html");
+    if (wf && wf.final) {
+      // RL6 (#284): a final week is closed; a player who played sees how the round ended, not "No round yet"
+      const mine = who ? wf.cards.find((c) => c.a === who) : null;
+      if (mine) return go(`${weekLabel(wf.week)} is final: you finished ${G.toParText(mine.toPar)}, place ${mine.place} of ${wf.cards.length}.`, "See the leaderboard", "index.html#leaderboard/golf");
+      return go("This week's course is closed. The new week's scorecards appear within the hour.", "See the leaderboard", "index.html#leaderboard/golf");
+    }
+    if (!wf || !who) return go("No round yet: play any game this week to start one.", "Play a game", "games.html");
     const live = wf.holes.filter((h) => h.status !== "skipped");
     const card = wf.cards.find((c) => c.a === who);
-    const played = new Set(card ? card.holes.filter((x) => x[2] !== null).map((x) => x[0]) : []);
+    const played = playedBy(wf, card, who);
     const n = live.filter((h) => played.has(h.id)).length;
     const so = card ? ` · ${G.toParText(card.toPar)} so far` : "";
     const next = live.find((h) => h.id !== G.CLUBHOUSE && !played.has(h.id));
@@ -150,7 +175,7 @@
     const box = $("todo-box");
     if (!wf || !who || wf.final) { box.hidden = true; return; }
     const card = wf.cards.find((c) => c.a === who);
-    const played = new Set(card ? card.holes.filter((x) => x[2] !== null).map((x) => x[0]) : []);
+    const played = playedBy(wf, card, who);
     const todo = wf.holes.filter((h) => h.status !== "skipped" && !played.has(h.id));
     box.hidden = !todo.length;
     $("todo").replaceChildren(...todo.map((h) => {
