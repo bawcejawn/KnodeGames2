@@ -205,3 +205,32 @@ export function matches(challenges, points, staked) {
   }
   return [...seen.values()].sort((x, y) => cmp(x[0], y[0]) || cmp(x[1], y[1]));
 }
+
+// ── Suggested team (page helper; never used in scoring) ──
+/** The five with the highest total form (7-day form, 1/100 points) that fit the budget, the best form first, so the
+ *  captain is the in-form pick. Exact: a small knapsack over price (budget 100, five slots). Ties: lower total
+ *  price, then addresses in order, so everyone sees the same suggestion for the same list. A producer with no form
+ *  counts 0. Returns null when no five fit. Page-only "Fill my five" (Fantasy IDEAS #3, Wed 2 Dec). */
+export function suggestTeam(pl) {
+  const budget = pl?.budget || BUDGET;
+  const pool = (pl?.pool || []).filter((p) => isAddr(p.a) && Number.isInteger(p.price) && p.price > 0)
+    .map((p) => ({ a: p.a, price: p.price, form: Number.isFinite(p.form) && p.form > 0 ? p.form : 0 }))
+    .sort((x, y) => cmp(x.a, y.a));
+  // best[k][c] = the best pick of k producers costing exactly c: [form, list]
+  let best = Array.from({ length: TEAM + 1 }, () => new Map());
+  best[0].set(0, [0, []]);
+  for (const p of pool) {
+    const next = best.map((m) => new Map(m));
+    for (let k = TEAM - 1; k >= 0; k--) for (const [c, [f, list]] of best[k]) {
+      const c2 = c + p.price; if (c2 > budget) continue;
+      const cand = [f + p.form, [...list, p.a]], cur = next[k + 1].get(c2);
+      if (!cur || cand[0] > cur[0] || (cand[0] === cur[0] && cand[1].join() < cur[1].join())) next[k + 1].set(c2, cand);
+    }
+    best = next;
+  }
+  let pick = null;
+  for (const [c, [f, list]] of best[TEAM]) if (!pick || f > pick.f || (f === pick.f && (c < pick.c || (c === pick.c && list.join() < pick.list.join())))) pick = { f, c, list };
+  if (!pick) return null;
+  const form = new Map(pool.map((p) => [p.a, p.form]));
+  return [...pick.list].sort((x, y) => form.get(y) - form.get(x) || cmp(x, y));
+}
