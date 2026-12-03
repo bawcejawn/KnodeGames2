@@ -51,7 +51,7 @@ test("K-2: a non-rolling game's published files are byte for byte what main made
     await rp.hour(nodes(), wd.time + 5 * 60000);
   }
   const got: Record<string, string> = {};
-  for (const f of files(rp.pub)) got[f] = sha256(fs.readFileSync(path.join(rp.pub, f), "utf8"));
+  for (const f of files(rp.pub)) if (f !== "health.json") got[f] = sha256(fs.readFileSync(path.join(rp.pub, f), "utf8"));
   if (process.env.KIT_GOLDEN_WRITE) { fs.writeFileSync(new URL("./fixtures/rolling-golden.k2.json", import.meta.url), JSON.stringify(got, null, 2) + "\n"); return; }
   assert.deepEqual(got, GOLDEN);
   assert.ok(Object.keys(GOLDEN).includes("vault/W4.json") && Object.keys(GOLDEN).includes("W004.json"), "the replay reached a final week and its vault file");

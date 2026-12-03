@@ -13,6 +13,8 @@ import { at, DAY, GENESIS, HOUR as H, WEEK } from "../testing/fake-clock.ts";
 import { PENDING, type GameModule, type Round } from "../recorder/types.ts";
 import { validateManifest } from "../../tools/game-manifest.mjs";
 import { kitConfig } from "../recorder/manifest.ts";
+/** Recorder health (2 Dec): every run also publishes health.json; these tests are about the game files. */
+const noHealth = (xs: string[]) => xs.filter((f) => f !== "health.json");
 
 const A = "1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", B = "1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
 const TEAM = 40;
@@ -80,14 +82,14 @@ test("firstWeek 5: hourly runs in weeks 3 and 4 raise no error and record nothin
     assert.equal(h.error, undefined, h.error);
     assert.deepEqual(h.result!.alerts.errors, [], `${new Date(t).toISOString()}: ${h.result!.alerts.errors}`);
     assert.equal(h.result!.state, "before-first-week");
-    assert.deepEqual(h.published, [], "nothing published before the first week");
+    assert.deepEqual(noHealth(h.published), [], "nothing published before the first week");
   }
   assert.equal(rp.read("inputs/W4.json"), null, "no inputs file for a week before firstWeek");
   assert.equal(rp.read("W002.json"), null); assert.equal(rp.read("W003.json"), null);
   // Saturday 01:00 before week 5: week 5's inputs file is made, still with no error for week 3
   const h = await hour(rp, wd, at(5) - 2 * DAY + H);
   assert.deepEqual(h.result!.alerts.errors, [], String(h.result!.alerts.errors));
-  assert.ok(h.published.includes("inputs/W5.json"), JSON.stringify(h.published));
+  assert.ok(noHealth(h.published).includes("inputs/W5.json"), JSON.stringify(noHealth(h.published)));
   assert.deepEqual(rp.read("inputs/W5.json").data, { prices: { P1: 10, P2: 20 } });
   // the rest of week 4 (records week 3): still nothing
   const h4 = await hour(rp, wd, at(5) - H);
@@ -172,4 +174,38 @@ test("K1 on the Picks contract (Survivor's ASK 1, 14 Nov): a season game with pi
   assert.equal(j.state, "final");
   assert.equal(j.season, 4, "the game's first week starts its season");
   assert.ok(seen.length && seen.every((s) => s && s.seasonStart === 4 && s.seasonWeek === 1 && s.seasonStaked.has(A) && !s.seasonStaked.has(B)), "seasonStaked from the Picks-contract game's own stakes");
+});
+
+// Survivor, Thu 3 Dec (kit-alerts red every hour, run 47107522755): a liveWeek game publishes its FIRST week's open copy
+// during that week. The run for last week (before firstWeek) must not read that copy as "firstWeek moved past a recorded
+// week", and must not go on to raise the results-deadline backstop for a week the game never played. Only a published
+// week BEFORE firstWeek means firstWeek was moved.
+test("firstWeek + liveWeek: the first week's own open copy is not 'firstWeek moved past a recorded week'", async () => {
+  const { exampleGame, exampleCfg } = await import("../testing/example/index.ts");
+  const qw = (t: number) => {
+    const s4 = at(4), s5 = at(5), wd = world(t);
+    wd.questions[200] = { week: "3", outcome: 1, lock_time: String(s4 - DAY) };
+    for (let i = 0; i < 3; i++) wd.questions[201 + i] = { week: "4", outcome: 1, lock_time: String(s4 + (i + 1) * DAY) };
+    for (let i = 0; i < 4; i++) wd.questions[204 + i] = { week: "5", outcome: 1, lock_time: String(s5 + (i + 1) * DAY) };
+    wd.next = 208;
+    wd.players = [];
+    wd.playersByWeek = { 5: [{ address: A, entry: { stake: "0", peak_stake: "0", voided: false, answers: [{ question_id: 204, option: 0 }] } }] };
+    return wd;
+  };
+  const wd = qw(at(5, 2, 1));
+  const rp = new Replay(exampleGame, { ...exampleCfg(), liveWeek: true, firstWeek: 5 });
+  const n = (): [any, any] => [fakeNode("a", () => wd), fakeNode("b", () => wd)];
+  const h1 = await rp.hour(n(), wd.time + 5 * 60000);
+  assert.equal(h1.error, undefined, h1.error);
+  assert.equal(rp.read("W005.json")?.state, "open", "week 5's open copy is published");
+  for (let d = 1; d <= 3; d++) {                       // later runs in week 5, past week 4's results deadline (Thu 00:00)
+    wd.time = at(5, 2, 1) + d * DAY;
+    const h = await rp.hour(n(), wd.time + 5 * 60000);
+    assert.equal(h.error, undefined, h.error);
+    const errs = h.result!.alerts.errors;
+    assert.ok(!errs.some((e) => /firstWeek is 5/.test(e)), String(errs));
+    assert.ok(!errs.some((e) => /not final by its results deadline/.test(e)), String(errs));
+    assert.equal(h.result!.state, "before-first-week");
+  }
+  assert.equal(rp.read("W004.json"), null, "nothing recorded for week 4");
 });
