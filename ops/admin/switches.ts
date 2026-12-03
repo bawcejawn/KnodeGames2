@@ -41,6 +41,7 @@ export const GAMES: Game[] = [
   { id: 8, name: "Combo Card", area: "combo", season: 1, freePrize: "off", addable: true },
   { id: 9, name: "Producer Bracket", area: "bracket", season: 1, freePrize: "on", addable: true },
   { id: 13, name: "Last Node Standing", area: "lastnode", season: 1, freePrize: "off", addable: true },
+  { id: 16, name: "More or Fewer", area: "overunder", season: 1, freePrize: "off", addable: true },
 ];
 
 export type Variable = {
@@ -148,11 +149,10 @@ export const VARIABLES: Variable[] = [
 export const LAUNCH_AS_OF = "Tue 24 Nov 2026";
 
 /** Games that are NOT in the vault's game list (deployment.json vaultGames), shown on "Games at a glance" under their
- *  own heading: Over Under is announced in the vault but not applied (it joins GAMES when Vault adds it to vaultGames);
+ *  own heading. Over Under (More or Fewer, game 16) joined GAMES when Vault added it to vaultGames (Mon 30 Nov);
  *  Knode Games VS is a Picks-only game (D-585). Their free-prize switch is the same prizes tool as every game's. */
 export type OtherGame = { id: number; name: string; area: string; players?: string; vault: string; freePrize: string; now: string };
 export const OTHER_GAMES: OtherGame[] = [
-  { id: 16, name: "Over Under", players: "More or Fewer", area: "overunder", vault: "Announced in the vault Sun 22 Nov; apply Mon 30 Nov (its window closes Tue 1 Dec ~6:26 PM ET); earns from week 7 (Mon 7 Dec).", freePrize: "OFF from week 6 (sent Mon 23 Nov)", now: "Free play is live on Picks game 16." },
   { id: 17, name: "Knode Games VS", area: "vs", vault: "Not a vault game (Picks only, D-585): never added or applied.", freePrize: "Free prizes come only from the prizes tool (game 17); none in the TEST.", now: "Free TEST since Sat 21 Nov." },
 ];
 
@@ -178,4 +178,5 @@ export const LAUNCH: Launch[] = [
   { game: 8, steps: [{ text: "Announced in the vault Mon 23 Nov (free prize OFF). Picks apply 8 Wed 25 Nov from ~9:35 AM ET (dry run to Vault), then Picks upgrade-clear. COMBO_RULER_FROM_WEEK and COMBO_ENABLED by Sun 29 Nov 23:59 UTC. Vault apply (Add a game, step 2) Mon 30 Nov: the dry run must say week 7.", check: "glance-vault" }], dates: "Earns from week 7 (Mon 7 Dec). The vault announcement ends Wed 2 Dec ~9:30 AM ET." },
   { game: 9, steps: [{ text: "Live and staked, earning from week 5 (Vault M-594). How it was launched: its fix-check, then: free prize ON (owner, 14 Nov; it was OFF from 11 Nov): npm run prizes -- on 9 --send --from 5, after Sun 15 Nov 7:30 PM ET and before Sun 22 Nov 6:30 PM ET (later, it starts Week 3 and Week 2 pays no free prize though the pages promise one), then Add a game, then apply it during vault week 4 (Week 1: Mon 16 to Sun 22 Nov) so its practice week and first paid week match its page, then BRACKET_PRIZES_FROM_WEEK, and its Ruler switch with its own Repo Lens GO.", check: "glance-vault" }], dates: "Ruler switch: PR by Fri 20 Nov 12:00 ET to be live from Week 2 (Mon 23 Nov), otherwise Week 3 (Mon 30 Nov)." },
   { game: 13, steps: [{ text: "Free play is live (first event Tue 24 Nov 9 AM ET; LASTNODE_FROM_WEEK = 5). Apply it in the vault (Add a game, step 2) Tue 24 Nov from 6:21 PM ET: the dry run must say week 6. Free prize OFF. Until the Worker (#103) starts its recorder on time, run it by hand (D-799).", check: "glance-vault" }], dates: "Earns from week 6 (Mon 30 Nov) once applied." },
+  { game: 16, steps: [{ text: "Players see it as More or Fewer. Announced in the vault Sun 22 Nov; apply it (Add a game, step 2) Mon 30 Nov, before its window closes Tue 1 Dec ~6:26 PM ET: the dry run must say it earns from week 7 (Sun 6 Dec 7 PM ET). Free prize OFF. Its results come from games-data:overunder/vault (vaultGames.16, kit pin KC-26)." }], dates: "Earns from week 7. Free prize OFF." },
 ];
