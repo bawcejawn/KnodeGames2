@@ -121,6 +121,18 @@ test("firstWeek can't skip a week already final: an error, and the week is recor
   assert.equal(moved.raw("W004.json"), before, "the final week is unchanged");
 });
 
+test("Survivor 3 Dec: the game's own first week published (its live copy) is not 'firstWeek moved'; the week before stays silent", async () => {
+  const rp = new Replay(game, { ...cfg, firstWeek: 6, liveWeek: true });
+  const wd = fworld(at(6) - 2 * DAY + H);
+  await hour(rp, wd, at(6) - 2 * DAY + H);                         // week 6's inputs file
+  await hour(rp, wd, at(6, 1, 2));                                   // the live pass publishes week 6's open copy
+  assert.ok(fs.existsSync(path.join(rp.pub, "W006.json")), "week 6 (the first week) is published, open");
+  const h = await hour(rp, wd, at(6, 3, 2));                         // the closing pass looks at week 5, before the first week
+  assert.equal(h.error, undefined, String(h.error));
+  assert.equal(h.result!.state, "before-first-week");
+  assert.deepEqual(h.result!.alerts.errors, [], "no 'firstWeek is 6, but week 6 is already published', no week-5 backstop");
+});
+
 test("firstWeek in game.json: a whole number 0–9999, passed into the kit's config", () => {
   const m = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../../games/fantasy/game.json"), "utf8"));
   for (const bad of [-1, 2.5, "5", 10000]) assert.ok(validateManifest({ ...m, firstWeek: bad }, { kit: true }).some((p: string) => /firstWeek/.test(p)), String(bad));

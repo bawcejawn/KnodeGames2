@@ -403,7 +403,9 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   if (cfg.firstWeek !== undefined && w < cfg.firstWeek) {
     // Repo Lens #G-79 G79-2: any published week file at or after this week (pending too, not only finals) means firstWeek
     // was moved past a recorded week: never dropped silently.
-    const fin = prev.weeks().filter((x) => x >= w);
+    // Only a week BEFORE firstWeek counts (a week firstWeek would skip). The game's own first week and later ones (e.g. the
+    // live/open copy of week firstWeek, #220) are its normal weeks, not a sign that firstWeek moved (Survivor, 3 Dec).
+    const fin = prev.weeks().filter((x) => x >= w && x < cfg.firstWeek!);
     if (!fin.length) {
       log(`${cfg.slug}: week ${w} is before the game's first week (${cfg.firstWeek}): nothing to read or record.`);
       return { week: null, state: "before-first-week", alerts, written: out.written };
