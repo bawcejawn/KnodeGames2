@@ -26,3 +26,10 @@
 .kb .kb-kinds { display: inline-flex; gap: 0; padding: 3px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); margin-bottom: 12px; }
 .kb .kb-kinds button { border: 0; font-weight: 700; font-size: 14px; padding: 8px 16px; }
 .kb .kb-kinds button[aria-pressed="true"] { background: var(--tang); color: #1b1206; border-color: var(--tang); }
+/* D-1103 (owner, 3 Dec): every game's board uses this one look (wrap in .kb, table.hist, medal rows tr.top).
+   The Daily Questions board is a step larger: add kb-lg to its .kb wrapper. A board that is empty on purpose says so
+   in one plain line (.kb-empty: "Starts week 7", "No finished picks yet") instead of looking broken. */
+.kb.kb-lg table.hist { font-size: 16px; }
+.kb.kb-lg .hist th { font-size: 13px; }
+.kb.kb-lg .mono { font-size: 15px; }
+.kb .kb-empty { margin: 12px 0; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: 14px; text-align: center; }
