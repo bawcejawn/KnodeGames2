@@ -234,8 +234,11 @@ test("Golf IDEAS A2: the Clubhouse names the easiest feature not earned yet, wit
   assert.match(js, /const nx = who && !wf\.final \? clubNext\(mine, course\) : null/, "a guest or a final week gets no suggestion");
   const fn = js.slice(js.indexOf("const CLUB_EASY = ["), js.indexOf("// Your record:"));
   const order = [...fn.matchAll(/\["([a-z0-9-]+)", "([a-z0-9-]+\.html)"/g)].map((m) => m[1]);
-  assert.deepEqual(order.slice(0, 3), ["name", "blockx-3-days", "all-games"], "free features before anything that uses VHP or KOIN");
-  assert.ok(!order.includes("claimed"), "never suggests claiming a reward (not something a player can just go and do)");
+  assert.deepEqual(order, ["name", "blockx-3-days", "all-games"], "free things only: never stake, swap, burn or claim (RL3 on #370)");
+  const clubNext = new Function("games", `${fn}; return clubNext;`)(new Map([["race", { name: "Producer Race", href: "race.html" }]]));
+  assert.equal(clubNext({}, ["play-race"]).text, "Play Producer Race", "an unplayed course game comes first");
+  assert.equal(clubNext({ "play-race": 1 }, ["play-race"]).text, "Get an @name");
+  assert.equal(clubNext({ "play-race": 1, name: 1, "blockx-3-days": 2, "all-games": 3 }, ["play-race"]), null, "every free feature earned: no line");
   for (const m of fn.matchAll(/"([a-z0-9-]+\.html)"/g)) assert.ok(fs.existsSync(`${APP}/web/${m[1]}`) || fs.existsSync(`${APP}/${m[1]}`), `${m[1]} exists`);
   assert.match(fn, /mine\[f\] !== undefined \|\| !g \|\| typeof g\.href !== "string"/, "a game with no live page is skipped");
   assert.doesNotMatch(fn, /innerHTML/);
