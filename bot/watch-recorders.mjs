@@ -44,9 +44,9 @@ export function bracketProblem({ now, read, testWeek }) {
     const ok = j && j.week === wk && j.seeding && typeof j.seeding === "object" && (j.status === "open" || j.status === "final" || j.status === "none");
     if (ok) return null;
     const what = raw == null ? "is not published" : !j ? "can't be read" : j.status === "void" ? "is void" : "is published but not seeded";
-    if (late) return { id: `bracket:void:${wk}`, remind: Infinity, text: `Producer Bracket week ${wk} ${what} after its deadline (${etTime(GENESIS_MS + wk * WEEK_MS)}): it was voided. Runbook: claude/bracket/RUNBOOK-BRACKET-2026-11-30.md` };
+    if (late) return { id: `bracket:void:${wk}`, remind: Infinity, text: `Producer Bracket week ${wk} ${what} after its deadline (${etTime(GENESIS_MS + wk * WEEK_MS)}): it was voided. Runbook: docs/games/ProducerBracket-RUNBOOK.md` };
     const h = Math.max(0, Math.ceil((GENESIS_MS + wk * WEEK_MS - now) / 3_600_000));
-    return { id: `bracket:seed:${wk}`, remind: BRACKET_REMIND_MS, text: `Producer Bracket week ${wk} ${what}. It turns void at ${etTime(GENESIS_MS + wk * WEEK_MS)} (in about ${h} h). Runbook: claude/bracket/RUNBOOK-BRACKET-2026-11-30.md` };
+    return { id: `bracket:seed:${wk}`, remind: BRACKET_REMIND_MS, text: `Producer Bracket week ${wk} ${what}. It turns void at ${etTime(GENESIS_MS + wk * WEEK_MS)} (in about ${h} h). Runbook: docs/games/ProducerBracket-RUNBOOK.md` };
   };
   if (now >= seed + BRACKET_ALERT_AFTER_SEED_MS && now < start) return check(w, false);
   if (after) return check(weekOf(now), true);

@@ -66,7 +66,7 @@ test("Bracket: quiet before seeding + 2 h; missing or unseeded next week alerts 
   const p = bracketProblem({ now: seed + 2 * H, read: bread({}) });
   assert.equal(p.id, "bracket:seed:7");
   assert.equal(p.remind, BRACKET_REMIND_MS);
-  assert.match(p.text, /^Producer Bracket week 7 is not published\. It turns void at Sun 7:00 PM ET \(in about 22 h\)\. Runbook: /);
+  assert.match(p.text, /^Producer Bracket week 7 is not published\. It turns void at Sun 7:00 PM ET \(in about 22 h\)\. Runbook: docs\/games\/ProducerBracket-RUNBOOK\.md$/);
   assert.match(bracketProblem({ now: seed + 3 * H, read: bread({ "bracket/W007.json": bweek(7, "waiting", null) }) }).text, /week 7 is published but not seeded/);
   assert.match(bracketProblem({ now: seed + 3 * H, read: bread({ "bracket/W007.json": "{" }) }).text, /week 7 can't be read/);
   for (const ok of [bweek(7, "open"), bweek(7, "none", { size: 0 }), bweek(7, "final")]) assert.equal(bracketProblem({ now: start - 1, read: bread({ "bracket/W007.json": ok }) }), null, ok);
