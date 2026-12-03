@@ -73,7 +73,18 @@
       },
       "hashRule": 2,
       "paramsHash": "01e5a696e1b49d6eba5fed9534daa8a74baec05c51377206ad328b469ae81d8e",
-      "chainId": 226
+      "chainId": 226,
+      "vhpReadings": [
+        {
+          "height": 41588112,
+          "readAt": "2026-12-03T02:08:31.276Z",
+          "values": {
+            "network": "2295240320309025"
+          },
+          "seal": "b5f7af482afef31f12ead76864120b8a924a60bdafd8bb2fa0975c731859dfeb"
+        }
+      ],
+      "vhpSeal": "6f9602f46ac6e818013c488e556f10b9808e7fd8a5e7248b9b2a79cc83eea243"
     },
     {
       "id": "W006-D3-2",
@@ -143,7 +154,18 @@
       },
       "hashRule": 2,
       "paramsHash": "9f851634c61e589946f827bac5e248894d11d85752075f37c8867a628ef6d1f3",
-      "chainId": 227
+      "chainId": 227,
+      "vhpReadings": [
+        {
+          "height": 41588112,
+          "readAt": "2026-12-03T02:08:31.276Z",
+          "values": {
+            "network": "2295240320309025"
+          },
+          "seal": "1dd133733079c052c5bb317ba32a0eba9827317d288faa53990b573ef2f72c9a"
+        }
+      ],
+      "vhpSeal": "70f97eb80d480ef621dd3676a6eb8da9718b6ad8da4b302905d992fc26d6fc8d"
     },
     {
       "id": "W006-D3-3",
@@ -220,7 +242,18 @@
       },
       "hashRule": 2,
       "paramsHash": "7ea5dfa0fcb6ce206a9c5002d49f018b428c532b048893d92035b51af17588a5",
-      "chainId": 228
+      "chainId": 228,
+      "vhpReadings": [
+        {
+          "height": 41588112,
+          "readAt": "2026-12-03T02:08:31.276Z",
+          "values": {
+            "14f34kUNZugf2DK4hPJGy4AkmBM7Y4pvVu": "118041911563472"
+          },
+          "seal": "f5a529b748b6ba774e62a0d1a529b4a4ba304b6031b8f998e083ac074ba8786b"
+        }
+      ],
+      "vhpSeal": "e7b143364b127ca59a24c47a386e3d76ac4f744b830ad85ce79dd1cfba1df3e6"
     },
     {
       "id": "W006-D3-4",
@@ -297,7 +330,18 @@
       },
       "hashRule": 2,
       "paramsHash": "1c8e7261474fcc669f6046928594383e6cce97eb348cbc9495c3d0c7dab8749f",
-      "chainId": 229
+      "chainId": 229,
+      "vhpReadings": [
+        {
+          "height": 41588112,
+          "readAt": "2026-12-03T02:08:31.276Z",
+          "values": {
+            "14MHW6TF8gw8EuMRLCJc2PQHLzZLKuwGqb": "71495388186899"
+          },
+          "seal": "765f7c9612b5abb20d8f6d082fab1e3a8fc1a1f68a3711cc6a4ed3a911c770c2"
+        }
+      ],
+      "vhpSeal": "9045c1af1448499fb89f55b1ffe9a46a70f08cfa477b3aadfe97ecce19cf6630"
     }
   ],
   "daySeal": "f1b23e68d3313fa76d35b4064392d512759b2859eec30489ddf16f868a0eb20c"
