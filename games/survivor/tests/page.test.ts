@@ -160,7 +160,8 @@ test("page source: built with textContent (no HTML strings), the rules come from
   assert.ok(!/survivor-math\.js/.test(html) && /<script type="module" src="survivor\.js"><\/script>/.test(html));
   assert.ok(!/fields\.json|S0\d\d\.json/.test(js), "no reads of the old recorder's files");
   assert.ok(/https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/games-data\//.test(html), "the CSP allows the games-data branch");
-  assert.ok(/<details class="fold" id="curious" hidden>/.test(html) && /c\.hidden = \$\("mine-box"\)\.hidden && \$\("standings-box"\)\.hidden/.test(js), "an empty For the curious row stays hidden (Repo Lens #R3-30)");
+  assert.ok(/<details class="fold kg-more" id="curious" hidden>/.test(html) && /c\.hidden = \$\("mine-box"\)\.hidden;/.test(js), "an empty For the curious row stays hidden (Repo Lens #R3-30)");
+  assert.ok(/<section class="kg-card sv-field" id="field" hidden>/.test(html) && /f\.hidden = \$\("standings-box"\)\.hidden/.test(js) && /class="kg-rows sv-field-rows"/.test(html), "F4: the field is its own card, shown once there are standings");
 });
 
 test("D-1081 clarity: one plain sentence, a top box with one button, later days folded under \"Pick ahead\"", () => {
@@ -218,4 +219,73 @@ test("RL6 #296: times players read are in ET, never UTC, in the basket and its m
   assert.ok(/timeZone: "America\/New_York"/.test(js) && /etTime\(nextReset\(\)\)/.test(basket) && /etTime\(S\.lockTime\(/.test(basket));
   const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8");
   assert.ok(html.includes("A day locks at 6:55 PM ET the evening before (7:55 PM ET in summer)") && !html.includes("locks at 23:55 UTC"), "the rules say the lock in ET (UI Hub)");
+});
+
+test("F4 last night: the last decided day, how many lost a life or went out, and what happened to me", () => {
+  const { lastNight } = page;
+  assert.equal(lastNight(null, W[0]), null);
+  assert.equal(lastNight({ decided: 0, days: [], players: [] }, W[0]), null);
+  const view = {
+    decided: 2,
+    days: [{ n: 1, day: 100, skip: false }, { n: 2, day: 200, skip: false }],
+    players: [
+      { a: W[0], outN: null, log: [{ n: 1, what: "safe" }, { n: 2, what: "safe" }] },
+      { a: W[1], outN: null, log: [{ n: 1, what: "safe" }, { n: 2, what: "life" }] },
+      { a: W[2], outN: 2, log: [{ n: 1, what: "life" }, { n: 2, what: "life" }] },
+      { a: W[3], outN: 1, log: [{ n: 1, what: "life" }] },
+    ],
+  };
+  assert.deepEqual(lastNight(view, W[0]), { n: 2, day: 200, skip: false, lost: 2, out: 1, mine: "safe" });
+  assert.equal(lastNight(view, W[1]).mine, "life");
+  assert.equal(lastNight(view, W[2]).mine, "out");
+  assert.equal(lastNight(view, W[3]).mine, null, "out before: not in that day");
+  assert.equal(lastNight(view, W[5]).mine, null);
+  const skipped = { ...view, days: [view.days[0], { n: 2, day: 200, skip: true }] };
+  assert.deepEqual(lastNight(skipped, W[0]), { n: 2, day: 200, skip: true, lost: 0, out: 0, mine: null });
+});
+
+test("F4 look (UI Hub plan): hero with three big numbers, last-night line, producers as kit cards with a meter", () => {
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(/class="kg-card sv-now sv-hero" id="now-box"/.test(html) && /id="stat-lives"/.test(html) && /id="stat-alive"/.test(html) && /id="stat-lock"/.test(html));
+  assert.ok(/id="night-line" hidden/.test(html));
+  assert.ok(/class: "kg-grid sv-grid", role: "radiogroup"/.test(js) && /type: "radio", name: `sv-pick-\$\{d\}`/.test(js) && /class: "kg-meter"/.test(js));
+  assert.ok(!/el\("select"/.test(js), "no dropdown left");
+  assert.ok(/\$\("stat-lock"\)\.textContent = d0 \? etTime\(/.test(js) && /ET, next lock/.test(js), "the next lock in ET");
+});
+
+test("Owner bot review: a newcomer sees when to join the next season (day 1 opens 7 days ahead, locks 23:55 UTC the night before)", () => {
+  const { joinWindow } = page;
+  const w = joinWindow(2);
+  assert.equal(new Date(w.day1).toISOString(), "2026-12-14T00:00:00.000Z", "Season 2 day 1 is Mon 14 Dec (UTC)");
+  assert.equal(new Date(w.opens).toISOString(), "2026-12-07T00:00:00.000Z", "picks open Sun 6 Dec 7 PM ET");
+  assert.equal(new Date(w.locks).toISOString(), "2026-12-13T23:55:00.000Z", "and close Sun 13 Dec 6:55 PM ET");
+  assert.equal(joinWindow(0), null);
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(/id="join-card" hidden/.test(html) && /id="join-btn" hidden/.test(html) && /function renderJoin\(/.test(js));
+  assert.ok(!/win|prize|paid/i.test(html.slice(html.indexOf('id="join-card"'), html.indexOf("</div>", html.indexOf('id="join-card"')))), "no prize promise in the join card");
+});
+
+test("RL6 #329: every time a player reads is in ET (no device-time helper left), one capital-S 'Season', and no 'Season is on' while picks aren't open", () => {
+  const js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(!/localTime\(/.test(js), "no device-time helper");
+  assert.ok(/`locks \$\{etWhen\(S\.lockTime\(d\)\)\} · in/.test(js) && /`locks \$\{etWhen\(t\)\} · in/.test(js), "day rows and their ticking countdown in ET");
+  assert.ok(!/Join season/.test(js), "Season with a capital S");
+  assert.ok(js.includes(`is on\${!picksContract || gameChanged ? ", but picks aren't open yet" : ""}.`));
+});
+
+// IDEAS A1 part 2 (Thu 3 Dec): "Copy my run": one plain line to paste to a friend. No wallet address, no stakes, no
+// gambling words; only once a day is decided and you're in the season.
+test("Copy my run: the line, its hidden cases, and the button in the hero card", () => {
+  const { runLine } = page;
+  assert.equal(runLine(1, 3, { lives: 2, outN: null }), "Knode Games Survivor · Season 1, day 3: still in ♥♥ · knodegames.com/survivor.html");
+  assert.equal(runLine(1, 4, { lives: 1, outN: null }), "Knode Games Survivor · Season 1, day 4: still in ♥♡ · knodegames.com/survivor.html");
+  assert.equal(runLine(2, 6, { lives: 0, outN: 5 }), "Knode Games Survivor · Season 2, day 6: out on day 5 · knodegames.com/survivor.html");
+  assert.equal(runLine(1, 3, null), null, "not in the season: no button");
+  assert.equal(runLine(1, 0, { lives: 2, outN: null }), null, "no day decided yet: no button");
+  assert.equal(runLine(undefined, 3, { lives: 2, outN: null }), null);
+  assert.doesNotMatch(runLine(1, 3, { lives: 2, outN: null }, ), /\b1[1-9A-HJ-NP-Za-km-z]{25,}\b|VHP|stake|bet|wager|odds|gambl|jackpot/i);
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.match(html, /id="night-line"[^>]*><\/p>\s*<p class="sv-copy"><button class="btn btn-ghost" type="button" id="copy-run" hidden>Copy my run<\/button><\/p>/);
+  assert.match(js, /navigator\.clipboard\.writeText\(run\)/);
+  assert.match(js, /catch \{ \$\("copy-run-text"\)\.textContent = run;/, "no clipboard: the line is shown to copy by hand");
 });

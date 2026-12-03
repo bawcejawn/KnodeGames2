@@ -226,7 +226,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -d "$IN" ]; then echo "Nothing to publish."; exit 0; fi
-          bad=$(find "$IN" -mindepth 1 \\( -type l -o \\( -type d ! -path "$IN/h" ! -path "$IN/d" \\) -o \\( -type f ! -regex "$IN/[hd]/\\(0\\|[1-9][0-9]*\\)\\.json" ! -path "$IN/remove.txt" \\) \\) -print)
+          bad=$(find "$IN" -mindepth 1 \\( -type l -o \\( -type d ! -path "$IN/h" ! -path "$IN/d" ! -path "$IN/p" \\) -o \\( -type f ! -regex "$IN/[hd]/\\(0\\|[1-9][0-9]*\\)\\.json" ! -path "$IN/remove.txt" ! -path "$IN/p/producers.json" \\) \\) -print)
           if [ -n "$bad" ]; then echo "::error::Refusing to publish unexpected files: $bad"; exit 1; fi
           remote="https://x-access-token:\${GH_TOKEN}@github.com/\${GITHUB_REPOSITORY}.git"
           git init -q work
@@ -236,7 +236,7 @@ jobs:
             parent=$(git -C work rev-parse FETCH_HEAD)
             git -C work ls-tree -r -z --name-only FETCH_HEAD > "$RUNNER_TEMP/pubfiles"
             while IFS= read -r -d '' f; do
-              if [[ "$f" =~ ^[hd]/(0|[1-9][0-9]{0,8})\\.json$ ]]; then mkdir -p "$RUNNER_TEMP/published/\${f%/*}"; git -C work show "FETCH_HEAD:$f" > "$RUNNER_TEMP/published/$f"; fi
+              if [[ "$f" =~ ^[hd]/(0|[1-9][0-9]{0,8})\\.json$ || "$f" == "p/producers.json" ]]; then mkdir -p "$RUNNER_TEMP/published/\${f%/*}"; git -C work show "FETCH_HEAD:$f" > "$RUNNER_TEMP/published/$f"; fi
             done < "$RUNNER_TEMP/pubfiles"
           fi
           /usr/bin/python3 -I -B - "$IN" "$RUNNER_TEMP/published" "$KEEP" <<'PY'
@@ -244,6 +244,7 @@ ${body}          PY
           # the checks passed: the published files, plus the new ones, minus the removals
           mkdir -p tree && cp -R "$RUNNER_TEMP/published/." tree/ 2>/dev/null || true
           for d in h d; do if [ -d "$IN/$d" ]; then mkdir -p "tree/$d"; cp "$IN/$d/"*.json "tree/$d/"; fi; done
+          if [ -f "$IN/p/producers.json" ]; then mkdir -p tree/p; cp "$IN/p/producers.json" tree/p/producers.json; fi
           if [ -f "$IN/remove.txt" ]; then while IFS= read -r f || [ -n "$f" ]; do [ -n "$f" ] && rm -f "tree/$f"; done < "$IN/remove.txt"; fi
           cd tree
           git init -q -b vhp-data

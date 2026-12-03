@@ -48,6 +48,8 @@ export type KitGameCfg = {
   vhpData?: boolean;
   /** #G-24 Info: every decided round of a ruler game uses at least one ruler card (default on with vhpData). */
   cardPerRound?: boolean;
+  /** Card mode (game.json resultNeedsPicks): resultOf gets the round's picks in ctx.picks (per-player cards). */
+  resultNeedsPicks?: boolean;
   /** FC-9: the game publishes a write-once inputs file before each week opens (manifest inputsFile). */
   inputsFile?: boolean;
   /** How long before the week opens the inputs file is made (default 2 days: Saturday 00:00 UTC). */
@@ -294,7 +296,7 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
     try { if (o.vhpLedger) L = o.vhpLedger; else { if (!o.vhpDir) throw new Error("no vhp-data folder was given"); L = V.loadLedger(o.vhpDir); } }
     catch (e) { alerts.warnings.push(`the ruler's data couldn't be loaded this run (${(e as Error).message}): rounds that need it stay pending`); }
     if (L && Number.isSafeInteger(L.to)) vhpTo = L.to;
-    const stub = (why: string) => ({ to: -1, loaded: false, ruleVersion: V.RULE_VERSION, card() { throw new V.NotYet(`not yet: ${why}`); } });
+    const stub = (why: string) => ({ to: -1, loaded: false, ruleVersion: V.RULE_VERSION, card(): any { throw new V.NotYet(`not yet: ${why}`); }, signer(): string { throw new V.NotYet(`not yet: ${why}`); }, signedCount(): number { throw new V.NotYet(`not yet: ${why}`); } });
     vhpLoaded = !!L;
     pinsOf = V.pinsOf;
     vhpIn = L ? V.vhpFor(L, usedInputCards) : stub("the ruler's data isn't loaded this run");
@@ -419,9 +421,10 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   // switched on mid-season doesn't raise the backstop or "no inputs file" every hour for weeks it never played. It can't
   // skip a week already final (firstWeek moved past a paid week): that is an error and the week is recorded as usual.
   if (cfg.firstWeek !== undefined && w < cfg.firstWeek) {
-    // Repo Lens #G-79 G79-2: any published week file at or after this week (pending too, not only finals) means firstWeek
-    // was moved past a recorded week: never dropped silently.
-    const fin = prev.weeks().filter((x) => x >= w);
+    // Repo Lens #G-79 G79-2: any published week file from this week up to (not including) firstWeek (pending too, not
+    // only finals) means firstWeek was moved past a recorded week: never dropped silently. The first week's own files
+    // (a liveWeek game's open copy, published during that week) are not such a week (Survivor, Thu 3 Dec: kit-alerts red).
+    const fin = prev.weeks().filter((x) => x >= w && x < cfg.firstWeek!);
     if (!fin.length) {
       log(`${cfg.slug}: week ${w} is before the game's first week (${cfg.firstWeek}): nothing to read or record.`);
       return { week: null, state: "before-first-week", alerts, written: out.written };
@@ -630,9 +633,11 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   // K8: rounds decided this run by the game's fallback rule, [round, at, why]; and the published copy's (fixed).
   const fallbackOf = new Map<string, [string, number, string]>();
   const pubFallbacks = new Map<string, [string, number, string]>((Array.isArray(pw?.fallbacks) ? pw.fallbacks : []).map((f: any) => [f[0], f]));
+  // Card mode: the round's picks (sorted by wallet, copies), only for a game that declares resultNeedsPicks.
+  const picksCtx = (r: Round) => (cfg.resultNeedsPicks ? { picks: (ra.picks.get(r.id) ?? []).slice().sort((x, y) => (x.wallet < y.wallet ? -1 : 1)).map((p) => ({ ...p })) } : {});
   const resultOf = async (r: Round, rd: NodeReader) => {
     if (!cfg.vhpData) {
-      try { return await m.resultOf(r, rd, inputs, cfg.rolling ? { blockAt: chainOf(rd), schedule: prev.schedule(r.id)?.body } : { blockAt: chainOf(rd), ...(decided ? { decided } : {}) }); }
+      try { return await m.resultOf(r, rd, inputs, cfg.rolling ? { blockAt: chainOf(rd), schedule: prev.schedule(r.id)?.body, ...picksCtx(r) } : { blockAt: chainOf(rd), ...(decided ? { decided } : {}), ...picksCtx(r) }); }
       catch (e) { if (isNotYet(e)) { notYet.add(r.id); if ((e as any).lagging) lagging.add(r.id); return PENDING; } throw e; }
     }
     const mine = new Map<string, any>();
@@ -648,7 +653,7 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
       const text = String(why ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_FALLBACK_WHY) || "no ruler card";
       fb = [r.id, at, text];
     };
-    try { res = await m.resultOf(r, rd, inputs, cfg.rolling ? { vhp: vhpRound!(mine), blockAt: chainOf(rd), fallback, schedule: prev.schedule(r.id)?.body } : { vhp: vhpRound!(mine), blockAt: chainOf(rd), fallback, ...(decided ? { decided } : {}) }); }
+    try { res = await m.resultOf(r, rd, inputs, cfg.rolling ? { vhp: vhpRound!(mine), blockAt: chainOf(rd), fallback, schedule: prev.schedule(r.id)?.body, ...picksCtx(r) } : { vhp: vhpRound!(mine), blockAt: chainOf(rd), fallback, ...(decided ? { decided } : {}), ...picksCtx(r) }); }
     catch (e) { if (isNotYet(e)) { notYet.add(r.id); if ((e as any).lagging) lagging.add(r.id); return PENDING; } throw e; }
     for (const [k, v] of mine) usedWeekCards.set(k, v);
     if (fb && res !== PENDING) fallbackOf.set(r.id, fb);

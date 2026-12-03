@@ -42,6 +42,9 @@ export type Vhp = {
   ruleVersion: number;
   /** The scored card for these settings, parsed (cardJson). Throws NotYet while the data doesn't cover it. */
   card(s: CardSettings): any;
+  /** Card mode: the producer of block h / the blocks a producer signed in H0..H1 (the ledger's own index). */
+  signer(h: number): string;
+  signedCount(producer: string, H0: number, H1: number): number;
 };
 
 export const RULE_VERSION: number = R.RULE_VERSION;
@@ -93,6 +96,20 @@ export function vhpFor(L: any, used: Map<string, CardRef>, pinned?: Map<string, 
     to: L.to,
     loaded: true,             // #G-78 G78-5 (#G-73 G73-1): the real data; the kit's no-data stand-in says loaded: false
     ruleVersion: RULE_VERSION,
+    // Card mode: the run's block-signer index, straight from the checked ledger (no node reads). Past L.to: NotYet; before
+    // the data's first block (pruned): a read failure, so a final week's re-read never looks changed.
+    signer(h: number) {
+      if (!Number.isSafeInteger(h)) throw new Error(`signer: block ${h} isn't a height`);
+      if (h > L.to) throw new NotYet(`not yet: the ruler's data reaches block ${L.to}, block ${h} asked`);
+      if (h < L.from) throw new ReadFailed("vhp-data", `block ${h}`, new Error(`before the data's first block ${L.from}`));
+      return L.signer(h);
+    },
+    signedCount(a: string, H0: number, H1: number) {
+      if (!Number.isSafeInteger(H0) || !Number.isSafeInteger(H1) || H1 < H0) throw new Error(`signedCount: bad range ${H0}..${H1}`);
+      if (H1 > L.to) throw new NotYet(`not yet: the ruler's data reaches block ${L.to}, the window ends at ${H1}`);
+      if (H0 < L.from) throw new ReadFailed("vhp-data", `blocks ${H0}..${H1}`, new Error(`before the data's first block ${L.from}`));
+      try { return L.signedBlocks(a, H0, H1).length; } catch { return 0; }   // an address that never signed: 0 blocks
+    },
     card(s0: CardSettings) {
       // #G-69 G69-3: a card this game already published is re-made from the settings stored with it (mode, include),
       // never from today's, so switching include or a mode on doesn't make a published week look changed.

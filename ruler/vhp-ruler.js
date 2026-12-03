@@ -859,7 +859,29 @@
   /** D-334: the producers on a game's list at block H: signed in the last 6 hours AND at least 10 blocks in 24 hours. */
   function listAt(L, H) { return L.active(H).filter((a) => L.signedIn(a, H - AVG, H - 1) >= 10).sort(); }
   /** The 'Unreliable' label: form below the 80% gate. */
+  /** The public producers file (p/producers.json; M-719, D-1094): every producer that signed in the last 28,800 blocks
+   *  of the data, as of its last block. Integers only; the publish job's Python twin (producers_file) must give the same
+   *  bytes. share, form: the inputs a card-mode line needs (λ = blocks × share × min(form, 104%)); expected*: millionths
+   *  of a block, the same sum a card's form uses; luck*: signed ÷ expected in millionths (null when expected is 0). */
+  function producersFile(L, week, weekFrom) {
+    if (!Number.isSafeInteger(week) || week < 0 || !Number.isSafeInteger(weekFrom)) throw new Error("producersFile: week and weekFrom must be whole numbers");
+    const H = L.to + 1, d0 = imax(L.validFrom, H - AVG), w0 = imax(L.validFrom, weekFrom), N = big(L.N(H));
+    const luck = (s, e) => (e > 0n ? ((BigInt(s) * M * M) / e).toString(10) : null);
+    const rows = [];
+    for (const a of L.addrs) {
+      const b24 = L.signedIn(a, d0, H - 1);
+      if (b24 === 0) continue;
+      const vhp = big(L.eff(a, H)), e24 = L.shareSum(a, d0, H - 1);
+      const bW = w0 <= H - 1 ? L.signedIn(a, w0, H - 1) : 0, eW = w0 <= H - 1 ? L.shareSum(a, w0, H - 1) : 0n;
+      const last = L.signedBlocks(a, L.from, L.to).slice(-1)[0];
+      rows.push({ a, vhp: vhp.toString(10), share: (N > 0n ? (vhp * M) / N : 0n).toString(10), form: formOf(L, a, H).form.toString(10),
+        blocks24h: b24, expected24h: e24.toString(10), luck24h: luck(b24, e24), blocksWeek: bW, expectedWeek: eW.toString(10), luckWeek: luck(bW, eW),
+        lastBlock: last, active: L.signedIn(a, H - ACTIVE, H - 1) > 0, listed: L.signedIn(a, H - ACTIVE, H - 1) > 0 && b24 >= 10 });
+    }
+    rows.sort((x, y) => { const d = big(y.vhp) - big(x.vhp); return d > 0n ? 1 : d < 0n ? -1 : x.a < y.a ? -1 : x.a > y.a ? 1 : 0; });
+    return JSON.stringify({ v: 1, asOfBlock: L.to, week, weekFromBlock: weekFrom, producers: rows });
+  }
   function isUnreliable(row) { return big(row.form) < BigInt(FORM_GATE); }
   root.KRuler = { VHP_CONTRACT, DELAY, ACTIVE, HIGH, AVG, FORM, HISTORY, SEED_AFTER, M, MIN_K, FORM_GATE, RULE_VERSION, RULE_VERSIONS, OWN_RULES, POOL_RULES, STEADY_BAND, CORE_LINE, BAND_SD, LUCK_CAP, voidBand, MODES, MODE_CAP, LIFT_SKIP, LIFT_SPAN, STRETCHES, LIFT_SD, liftForm, checkInclude, versionSchedule, versionAt, versionChange, modeSchedule, modeAt, modeChange, effectiveSchedule, cardMode, cardVersion, weekSummary, SWITCH_MAX, switchFrom, rulerMode, switchChange, GENESIS_MS, WEEK_MS, weekOfStart, FORECAST_FORM_MAX, forecastExpected, medianLineHalves, listAt, isUnreliable,
-    sha256, hex, dec, cardTime, isqrt, trim, pct, fpct, rateOf, creditOf, kOf, vhpDeltas, ledger, own, avg, total, formOf, newcomer, makeCard, scoreCard, cardJson, cardDigest, checkSettings, recompute };
+    sha256, hex, dec, cardTime, isqrt, trim, pct, fpct, rateOf, creditOf, kOf, vhpDeltas, ledger, own, avg, total, formOf, newcomer, producersFile, makeCard, scoreCard, cardJson, cardDigest, checkSettings, recompute };
 })(typeof window !== "undefined" ? window : globalThis);

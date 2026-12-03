@@ -159,6 +159,10 @@
     .rt-win button[aria-pressed="true"] { background: var(--ink); color: var(--paper, #fff); border-color: transparent; font-weight: 600; }
     .rt-board { overflow-x: auto; }
     .rt-pager button { min-height: 36px; }
+    /* Simple Race mode (IDEAS A2): one race, one rule line, big Pick buttons; the rest under "All races". */
+    .rt-mode button { min-height: 36px; }
+    body.rt-simple :is(#rt-win, #rt-view, #rt-sort) { display: none; }
+    body.rt-simple #rt-track .rt-pk { min-height: 48px; font-size: 16px; }
     .rt-win button:disabled { opacity: .45; cursor: default; }
     .rt-lane { min-width: 640px; }
     .rt-head { font-size: 12px; color: var(--muted); font-weight: 700; align-items: end; }
@@ -394,6 +398,7 @@
     <nav class="tools" aria-label="On this page"><a href="#live" class="hide-sm">Live race</a><a href="#pick-zone" class="go-pick">Pick<span class="hide-sm"> a horse</span></a><a href="#board-box">Leaderboard</a><a href="#ruler-box">Results</a><a href="#how">Rules</a><a href="node.html" class="hide-sm">Producer lookup</a></nav>
 
     <!-- D-166: race types. Hidden until the Race contract v2 is live (TYPES_FROM_WEEK in race-math.js). -->
+    <div class="rt-win rt-mode" id="rt-mode" hidden></div>
     <nav class="rt-tabs" id="race-types" aria-label="Race type" hidden></nav>
     <section class="card" id="typed" hidden>
       <div class="head"><h2 id="rt-title">–</h2><span class="tag" id="rt-tag">–</span></div>

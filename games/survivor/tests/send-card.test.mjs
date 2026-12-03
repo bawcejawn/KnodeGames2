@@ -59,7 +59,7 @@ test("D-278: a first pick goes as today, a change goes alone with noSponsor, a g
 
 test("guest: the day card has no Change button once a pick exists, and says why", () => {
   assert.match(code, /const guestChange = !!\(mineP && W && W\.kind === "guest"\);/);
-  assert.match(code, /if \(guestChange\) sel\.disabled = true;/);
+  assert.match(code, /const off = !producers\.length \|\| guestChange \|\| sending/, "a guest's change: every producer card is disabled");
   assert.doesNotMatch(code, /onclick: \(\) => sendPick/, "no per-day Send buttons: one basket Send (D-1095)");
   assert.match(code, /if \(guestChange\) notes\.push\(el\("div", \{ class: "bx-now", text: SP\.GUEST_CHANGE \}\)\);/);
 });

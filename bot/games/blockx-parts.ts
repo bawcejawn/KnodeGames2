@@ -20,20 +20,25 @@ export const weekFolder = (week: number) => `BW${String(week).padStart(3, "0")}`
 export const dayFolder = (day: string) => `BD-${day.replace(/-/g, "")}`;
 export const ALL_TIME_FOLDER = "BA";
 
-type ViewRow = { a: string; place: number; boardPlace: number; pts: number; correct: number; picks: number; days: number; lastCorrect: number; ranked: boolean };
-const toRow = (x: ViewRow) => [x.a, x.place, x.boardPlace, x.pts, x.correct, x.picks, x.days, x.lastCorrect, x.ranked ? 1 : 0];
+type ViewRow = { a: string; place: number; boardPlace: number; pts: number; pts10?: number; correct: number; picks: number; days: number; lastCorrect: number; ranked: boolean };
+/** Within 5 / within 10: a list counted in tenths carries one more column, pts10 (whole tenths, `i`), last (Golf #54 reads it). */
+export const PTS10_COL: [string, string] = ["pts10", "i"];
+const toRow = (x: ViewRow, tenths = false) => { const r: any[] = [x.a, x.place, x.boardPlace, x.pts, x.correct, x.picks, x.days, x.lastCorrect, x.ranked ? 1 : 0]; if (tenths) r.push(x.pts10); return r; };
 
 /** The 17 encoded parts of one list. Every part exists, even with no rows (a reader never has to guess). */
 export function encodeList(file: string, rows: ViewRow[]) {
   const shards: any[][] = Array.from({ length: SHARDS }, () => []);
   const seen = new Set<string>();
+  const tenths = rows.some((x) => x.pts10 !== undefined);
+  if (tenths && !rows.every((x) => Number.isSafeInteger(x.pts10) && (x.pts10 as number) >= 0)) throw new Error(`${file}: mixed or bad pts10 rows`);
+  const cols = tenths ? [...COLS, PTS10_COL] : COLS;
   for (const x of rows) {
     if (seen.has(x.a)) throw new Error(`${file}: ${x.a} is in the board twice`);
     seen.add(x.a);
-    shards[parseInt(KP.shardOf(x.a, SHARDS), 16)].push(toRow(x));
+    shards[parseInt(KP.shardOf(x.a, SHARDS), 16)].push(toRow(x, tenths));
   }
-  const parts = shards.map((r, i) => KP.encodePart({ game: GAME, file, part: `p/${i.toString(16)}`, cols: COLS, rows: r }));
-  parts.push(KP.encodePart({ game: GAME, file, part: "top", cols: COLS, rows: rows.slice(0, TOP_ROWS).map(toRow) }));
+  const parts = shards.map((r, i) => KP.encodePart({ game: GAME, file, part: `p/${i.toString(16)}`, cols, rows: r }));
+  parts.push(KP.encodePart({ game: GAME, file, part: "top", cols, rows: rows.slice(0, TOP_ROWS).map((x) => toRow(x, tenths)) }));
   return parts;
 }
 
