@@ -56,3 +56,19 @@ test("last week's results file (the one the vault pays from) missing 24 h after 
   const p = pubOf({ w6: true }); write(p, "index.json", { v: 1, weeks: [5, 6], game: 2, prizesFromWeek: 6 });
   assert.doesNotMatch(check(p, W6 + 25 * H).out, /results file/, "a week before the prize start has no results file: quiet");
 });
+
+// Thu 3 Dec 7:50 AM (Library, run 47099887321): the alert fired every hour on "vault/W5.json has never been published"
+// although blockx/vault/W5.json was on games-data since Mon 30 Nov. The step copied only the top-level Block X files
+// into $PUB/blockx, never vault/. Pin the copy (as Bracket's) so the alert reads the real published vault files.
+test("the publish step copies Block X's published vault files, so the results-file alert sees them", () => {
+  const runs = JSON.parse(execFileSync("python3", ["-c", "import yaml,json,sys; w=yaml.safe_load(open(sys.argv[1])); print(json.dumps([s.get('run','') for j in w['jobs'].values() for s in j['steps']]))", path.join(APP, ".github/workflows/games.yml")], { encoding: "utf8", maxBuffer: 64 << 20 }));
+  const sh = runs.find((r) => r.includes('"$IN/blockx" 2 "$PUB/blockx"'));
+  const head = sh.slice(0, sh.indexOf('"$IN/blockx" 2 "$PUB/blockx"'));
+  assert.match(head, /mkdir -p "\$PUB\/blockx\/vault"/);
+  assert.match(head, /git ls-tree --name-only "\$parent:blockx\/vault"/);
+  assert.match(head, /\[\[ "\$f" =~ \^W\[0-9\]\+\\\.json\$ \]\]; then git show "\$parent:blockx\/vault\/\$f" > "\$PUB\/blockx\/vault\/\$f"; fi/);
+  assert.ok(head.indexOf('"$PUB/blockx/vault"') < head.length, "copied before the check runs");
+  // and with the file there, no alert (week 6 running, week 5's vault file published)
+  const r = check(pubOf({ w6: true, vault5: true }), W6 + 83 * H);
+  assert.doesNotMatch(r.out, /has never been published/, r.out);
+});
