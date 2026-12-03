@@ -94,6 +94,16 @@
   // The owner's and Vault's exact words for the confirm screens (M-820, M-821).
   const DONATION_WORDS = "A donation becomes part of the Knode Games seed, owned by the platform. It can be used for the platform, including moving it out of the vault, and you can't take it back.";
   const SUPPORT_ONLY_YOU = "Only you can withdraw your support: any amount up to what you put in, any time.";
+  /** Who pays, before Send (IDEAS S-1, RULES 16): the page sends with the player's own Mana (noSponsor), since free Mana
+   *  doesn't cover the vault's Seed Sponsor calls yet. Shown at once; the wallet's own Mana is added when it can be read. */
+  const OWN_MANA_WORDS = "Your own Mana pays for this. Free Mana doesn't cover Seed Sponsor sends yet.";
+  function whoPaysText(plan) {
+    const line = plan && typeof plan === "object" ? String(plan.line || "") : "";
+    // Only the wallet's own-Mana answer is used; anything else (no wallet, a read that failed) keeps the plain sentence.
+    if (!plan || plan.payer !== "own" || !line.startsWith("Your own Mana pays for this")) return OWN_MANA_WORDS;
+    const have = line.match(/You have (.+)\.$/);
+    return have ? `${OWN_MANA_WORDS} You have ${have[1]} Mana.` : OWN_MANA_WORDS;
+  }
   const REWARD_WORDS = "Your VHP produces blocks for the vault. Its rewards, after a 5% fee, pay the weekly free prizes first; the rest is shared by the players who stake. You receive none of them.";
 
   /** The confirm screen: a big title naming the kind, the plain words, and the button's words. */
@@ -134,5 +144,5 @@
     return !!(kg && kg.seedSponsor && kg.seedSponsor.live === true);
   }
 
-  window.KSeedSponsor = { UNIT, DEFAULT_MIN_VHP, HIDDEN, minVhp, checkAmount, checkNickname, fmtVhp, seedTotal, listRows, fromChain, confirmText, doneText, sendErrorText, liveOn, DONATION_WORDS, SUPPORT_ONLY_YOU, REWARD_WORDS };
+  window.KSeedSponsor = { UNIT, DEFAULT_MIN_VHP, HIDDEN, minVhp, checkAmount, checkNickname, fmtVhp, seedTotal, listRows, fromChain, confirmText, doneText, sendErrorText, whoPaysText, OWN_MANA_WORDS, liveOn, DONATION_WORDS, SUPPORT_ONLY_YOU, REWARD_WORDS };
 })();
