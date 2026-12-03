@@ -135,7 +135,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 2,
+      "chainDataHash": "0x6cd8a0e94e751bcc5ecc507a8644865f452409703464ab9fd78d0e3a84d498f9"
     },
     {
       "id": "W006-D3-2",
@@ -267,7 +269,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 3,
+      "chainDataHash": "0x6cd8a0e94e751bcc5ecc507a8644865f452409703464ab9fd78d0e3a84d498f9"
     },
     {
       "id": "W006-D3-3",
@@ -385,9 +389,17 @@
             "14f34kUNZugf2DK4hPJGy4AkmBM7Y4pvVu": "117851764431870"
           },
           "seal": "c4a6b48330a47e75984fd70fd0c39556c6638073d3b2728bc8df8f664c80c332"
+        },
+        {
+          "height": 41593874,
+          "readAt": "2026-12-03T07:08:28.959Z",
+          "values": {
+            "14f34kUNZugf2DK4hPJGy4AkmBM7Y4pvVu": "117804227140020"
+          },
+          "seal": "394df653a8197684d7c6acbae8bc84fe0dda42409949ffe9a2c0a25698967c22"
         }
       ],
-      "vhpSeal": "11d4552cdd52dfdd8a481a372c1d330028664f8c7b3061943b169c591d2beed6"
+      "vhpSeal": "c36885b771cd1feb5d144fb1b3bc58355e7c8bc54ca678ea4ba64b4b817ca696"
     },
     {
       "id": "W006-D3-4",
@@ -505,9 +517,17 @@
             "14MHW6TF8gw8EuMRLCJc2PQHLzZLKuwGqb": "71409330218950"
           },
           "seal": "e22489e1747f13ee7af085a25e29c240c07cd6c71e3dc9cd186c88375f3327c5"
+        },
+        {
+          "height": 41593874,
+          "readAt": "2026-12-03T07:08:28.959Z",
+          "values": {
+            "14MHW6TF8gw8EuMRLCJc2PQHLzZLKuwGqb": "71385561572464"
+          },
+          "seal": "8f7e09df5d557f6824bc4be76849c6f69a7930479967043a6e6e550346c19d14"
         }
       ],
-      "vhpSeal": "62e57c1f4e8ef1f8cac50749014cb97d79094028f9a877032daf3649bc95781a"
+      "vhpSeal": "855172ac2bca8fa999eb507a25cf581d50b3b9677d6bcf402279687032613059"
     }
   ],
   "daySeal": "f1b23e68d3313fa76d35b4064392d512759b2859eec30489ddf16f868a0eb20c"
