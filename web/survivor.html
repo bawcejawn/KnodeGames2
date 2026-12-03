@@ -145,6 +145,9 @@
     .sv-stats b { font-family: var(--display, inherit); font-size: clamp(18px, 5.4vw, 26px); line-height: 1.15; color: var(--ink); overflow-wrap: anywhere; }
     #stat-lives { color: var(--rose, #e5484d); letter-spacing: .05em; }
     .sv-stats span { font-size: 13px; color: var(--muted); }
+    .sv-copy { margin: 0 0 8px; }
+    .sv-copy:has(> [hidden]) { display: none; }
+    .sv-copy-text { user-select: all; overflow-wrap: anywhere; }
     .sv-night { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--r-sm, 10px); background: var(--sun-soft, rgba(255,200,0,.15)); font-weight: 600; }
     .sv-night.ok { background: var(--mint-soft, rgba(0,200,120,.12)); }
     .sv-night.warn { background: var(--rose-soft, rgba(229,72,77,.12)); color: var(--rose, #e5484d); }
@@ -248,6 +251,8 @@
           <div><b id="stat-lock">–</b><span id="stat-lock-l">next lock</span></div>
         </div>
         <p class="sv-night" id="night-line" hidden></p>
+        <p class="sv-copy"><button class="btn btn-ghost" type="button" id="copy-run" hidden>Copy my run</button></p>
+        <p class="note sv-copy-text" id="copy-run-text" hidden></p>
         <p class="sv-now-season" id="now-season"></p>
         <p class="sv-now-you" id="now-you"></p>
         <button class="btn btn-primary sv-now-btn" type="button" id="now-btn" hidden></button>
