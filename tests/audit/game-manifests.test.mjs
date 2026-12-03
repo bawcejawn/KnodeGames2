@@ -37,6 +37,9 @@ test("a complete manifest passes; each broken rule is caught", () => {
   bad((m) => (m.status = "done"), /status/);
   bad((m) => (m.picks = { contract: "picks" }), /picks\.gameId/);
   bad((m) => (m.name = "{{name}}"), /placeholders/);
+  bad((m) => (m.resultNeedsPicks = "yes"), /resultNeedsPicks: true or false/);   // card mode (kit)
+  bad((m) => { m.resultNeedsPicks = true; m.kinds = ["staked", "free"]; }, /resultNeedsPicks: free play only/);   // RL1 (#322)
+  { const m = good(); m.resultNeedsPicks = true; m.kinds = ["free"]; assert.ok(!validateManifest(m).some((p) => /resultNeedsPicks/.test(p)), "free-only card mode passes"); }
 });
 
 test("every kit game (a GameModule recorder), and the kit's fixture, validates in KIT mode (Repo Lens #B-11 KC-25)", async () => {
