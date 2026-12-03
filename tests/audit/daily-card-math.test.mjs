@@ -241,3 +241,11 @@ test("PR C: the game-length chip keeps the length in view", () => {
   assert.equal(D.lengthChip({ start, end: start + 90 * 60000 }, fmt), "1.5-hour game · ends 2:00 AM ET");
   assert.equal(D.hasBannedWords(D.lengthChip({ start, end: start + 3600000 }, fmt)), false);
 });
+
+test("F1 (Hub #294): the wallet's own plain sentences pass through as they are", () => {
+  const low = Object.assign(new Error("Your own Mana is too low to send 6 picks together (about 2.9 Mana needed, you have 2.0). Nothing was sent and your picks are still here. Send fewer picks, or try again when your Mana has refilled."), { lowOwnMana: true });
+  assert.equal(D.plainError(low), low.message);
+  const ran = Object.assign(new Error("This send needed more Mana than the paying wallet had at that moment. Nothing was sent and your picks are still here. Try again in a few minutes, or send fewer picks at once."), { manaRanOut: true });
+  assert.equal(D.plainError(ran), ran.message);
+  assert.match(D.plainError(new Error("insufficient rc")), /^Not sent: not enough Mana\./, "a raw error still gets the plain line");
+});

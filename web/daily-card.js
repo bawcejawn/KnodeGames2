@@ -155,7 +155,7 @@ function start() {
       render: (r, answer) => cardNode(r, answer),
       stillOpen: (p) => lockOf(p) - Date.now() >= D.LOCK_HIDE_MS,
       send: (ps) => sendPicks(ps),
-      mana: (n) => manaText(n),
+      mana: (n) => whoPays(n),
       doneText: () => doneText(),
       progress: () => { const n = card.filter((r) => r.existing != null).length + inFlow().length; return card.length ? { at: Math.min(n, card.length), of: card.length, label: "tonight" } : null; },
       connect: () => (W && W.connect ? W.connect() : null),
@@ -275,7 +275,20 @@ function start() {
   /** One send takes up to 10 picks, sponsored or not (the sponsor's cap is 4.5 Mana a send). Who pays is said before Send. */
   const selfPayMin = () => { const v = sponsor && sponsor.selfPayMin; return typeof v === "string" && /^[0-9]{1,12}$/.test(v) ? BigInt(v) : null; };
   const payer = () => B.payerOf({ kind: W.kind, ownRc, selfPayMin: selfPayMin(), freeLeft: meter ? meter.left : null });
-  /** The who-pays line next to Send (INBOX rule 16): the estimate for the picks waiting, and who pays. */
+  /** INBOX rule 16 / Vault (#278, #302): the line next to Send comes from the wallet's own plan (KWallet.planBatch: who pays,
+   *  the estimate, the groups), so the page and the wallet never disagree. With no plan yet (no wallet, no Picks contract,
+   *  or a read failed) the page's own line stands in. Never signs or sends. */
+  async function whoPays(n) {
+    const ps = inFlow();
+    if (!W || typeof W.planBatch !== "function" || !picks || !ps.length) return manaText(n);
+    try {
+      const ops = (await Promise.all(ps.map((p) => { const r = rowOf(p.id); return r && r.choices.some((c) => String(c.value) === String(p.value)) ? r.makeOp(p.value) : null; }))).filter(Boolean);
+      if (!ops.length) return manaText(n);
+      const plan = await W.planBatch(ops);
+      return (plan && typeof plan.line === "string" && plan.line) || manaText(n);
+    } catch { return manaText(n); }
+  }
+  /** The page's own who-pays line (the stand-in): the estimate for the picks waiting, and who pays. */
   function manaText(n) {
     const left = meter ? D.wholeMana(meter.left) : null, cap = meter ? D.wholeMana(meter.cap) : null;
     const asked = D.manaForSend(sponsor, Array.from({ length: Math.max(1, n) }, () => `${picksId}:${PICK}`));

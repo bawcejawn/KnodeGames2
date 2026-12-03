@@ -211,6 +211,9 @@ export function soonestResult(times) {
  *  generic line. A line says "Nothing was sent" only when that is certain. capWhole: the live daily cap in whole Mana, or null. */
 export function plainError(msg, capWhole = null, at = "7 PM ET") {
   const m = String((msg && msg.message) || msg || "");
+  // F1 (Hub #294, web/wallet.js): the wallet's own plain sentences (own Mana too low, Mana ran out, a partial send) are true
+  // and carry no raw code: show them as they are.
+  if (msg && (msg.lowOwnMana || msg.manaRanOut || Array.isArray(msg.sentOps)) && m) return m;
   if (/reject|denied|cancel/i.test(m)) return COPY.cancelled;
   // The Picks contract's 50-a-day limit per game (USED_UP); owner's words (D-1096 item 3). The contract refused it, so
   // nothing went in.

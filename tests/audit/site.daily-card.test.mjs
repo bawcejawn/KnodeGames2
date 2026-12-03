@@ -39,7 +39,7 @@ async function firstShown() {
 
 /** Load the page with a fake wallet, fake Picks contract and fake sponsor. pickRead(round) returns the pick or throws. */
 let loads = 0;
-async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, noFiles = false, ownRc = null, meterGate = null } = {}) {
+async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, noFiles = false, ownRc = null, meterGate = null, planBatch = null } = {}) {
   let abiLeft = abiFails, timer = null;
   const chain = new Map();   // round → number: what the fake chain holds after a send (read back by the page)
   const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ""), { url: "https://knodegames.com/daily-card.html", pretendToBeVisual: true, runScripts: "outside-only" });
@@ -71,6 +71,7 @@ async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, noFiles
   w.KWallet = { address: A, kind, init() {}, connect: async () => {}, label: () => "your wallet",
     send: async (label, ops) => { sent.push(ops); for (const o of ops) { const x = JSON.parse(o.call_contract.args); chain.set(Number(x.round), x.number); } return "tx1"; },
     sendBatch: async (label, ops) => { sent.push(ops); for (const o of ops) { const x = JSON.parse(o.call_contract.args); chain.set(Number(x.round), x.number); } return { id: "tx1", sent: ops.length, dropped: 0 }; } };
+  if (planBatch) w.KWallet.planBatch = planBatch;
   w.KWeeks = { label: (x) => `Week ${x}`, of: (ms) => Math.floor((ms - 1792368000000) / 604800000) };
   for (const [k, v] of Object.entries(seed)) w.localStorage.setItem(k, v);
   for (const k of ["window", "document", "localStorage", "location", "HTMLElement"]) globalThis[k] = k === "window" ? w : w[k];
@@ -274,4 +275,13 @@ test("bot bug 6 (Hub #323): the cards paint before the chain read of the Mana me
   assert.doesNotMatch(doc.getElementById("dc-status").textContent, /free Mana left/, "the meter is still reading");
   release();
   await until(() => /28 of 40 free Mana left/.test(doc.getElementById("dc-status").textContent));
+});
+
+test("Vault #302 rule: with the wallet's planBatch on main, the line next to Send is the wallet's own plan line", async () => {
+  const asked = [];
+  const { doc } = await load({ planBatch: async (ops) => { asked.push(ops.length); return { line: `Free Mana pays for this (about 1.9 Mana).` }; } });
+  await until(() => shown(doc));
+  shown(doc).querySelector(".dc-choice").click();
+  await until(() => manaOf(doc) === "Free Mana pays for this (about 1.9 Mana).");
+  assert.deepEqual(asked.slice(-1), [1], "planBatch gets the picks waiting, as ops (never signs)");
 });
