@@ -8,12 +8,14 @@ const APP = process.env.APP || ".";
 const html = fs.readFileSync(`${APP}/web/index.html`, "utf8");
 const welcome = html.slice(html.indexOf('id="view-welcome"'), html.indexOf("<!-- ───────────── PLAY"));
 
-test("the home hero is short and calm: the tagline, the headline (no money in it), one lede, one Play free to the race, a wallet link (owner, 11 Nov)", () => {
+test("the home hero is short and calm: the tagline, the headline (no money in it), one lede, one Play now to Tonight's card (owner bot review, 2 Dec), a wallet link (owner, 11 Nov)", () => {
   assert.match(welcome, /<h1>Guess what the blockchain does next\.<\/h1>/);
   assert.doesNotMatch(welcome.match(/<h1>[\s\S]*?<\/h1>/)[0], /pool|win|VHP/i);
   assert.match(welcome, /<p class="tagline">Call the next block\.<\/p>/);
-  assert.equal(welcome.split('href="race.html#pick-zone"').length - 1, 1, "exactly one Play free button on the home page");
-  assert.match(welcome, /id="welcome-go">Play free<\/a>/);
+  assert.equal(welcome.split('id="welcome-go"').length - 1, 1, "exactly one main button on the home page");
+  assert.match(welcome, /href="daily-card\.html" id="welcome-go">Play now<\/a>/);
+  assert.match(welcome, /Tonight's card: one pick from each open game, about 2 minutes\. Or <a href="#welcome-games">pick a game<\/a>\./);
+  assert.ok(welcome.indexOf('id="welcome-games"') < welcome.indexOf('id="quick-call"'), "the games come before Quick Call");
   const hero = welcome.slice(welcome.indexOf('class="home-hero"'), welcome.indexOf('class="welcome-also'));
   assert.doesNotMatch(hero, /VHP|prize|fee|bet|odds|earn|guarantee/i, "no money wording in the first screen");
   assert.doesNotMatch(welcome, /welcome-question|href="#play">Play free/);

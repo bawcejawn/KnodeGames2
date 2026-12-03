@@ -38,10 +38,11 @@ test("games.json: every shown game has a short line (≤ 60 characters, no banne
   }
 });
 
-test("cards: fixed order with Producer Race first, preview last; each shows its icon badge and short line", async () => {
+test("cards: Tonight's card first, then Producer Race, preview last; each shows its icon badge and short line", async () => {
   const w = await run(), cards = [...w.document.querySelectorAll("#g-live .g")];
   assert.equal(cards.length, shown.length);
-  assert.equal(cards[0].dataset.game, "race");
+  assert.equal(cards[0].dataset.game, "daily-card");   // Tonight's card first (RL6 + owner, 2 Dec)
+  assert.equal(cards[1].dataset.game, "race");
   assert.equal(cards.at(-1).dataset.game, "combo");
   for (const c of cards) {
     const g = games.find((x) => x.id === c.dataset.game);
