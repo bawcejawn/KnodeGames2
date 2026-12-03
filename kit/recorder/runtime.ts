@@ -419,9 +419,10 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   // switched on mid-season doesn't raise the backstop or "no inputs file" every hour for weeks it never played. It can't
   // skip a week already final (firstWeek moved past a paid week): that is an error and the week is recorded as usual.
   if (cfg.firstWeek !== undefined && w < cfg.firstWeek) {
-    // Repo Lens #G-79 G79-2: any published week file at or after this week (pending too, not only finals) means firstWeek
-    // was moved past a recorded week: never dropped silently.
-    const fin = prev.weeks().filter((x) => x >= w);
+    // Repo Lens #G-79 G79-2: any published week file from this week up to (not including) firstWeek (pending too, not
+    // only finals) means firstWeek was moved past a recorded week: never dropped silently. The first week's own files
+    // (a liveWeek game's open copy, published during that week) are not such a week (Survivor, Thu 3 Dec: kit-alerts red).
+    const fin = prev.weeks().filter((x) => x >= w && x < cfg.firstWeek!);
     if (!fin.length) {
       log(`${cfg.slug}: week ${w} is before the game's first week (${cfg.firstWeek}): nothing to read or record.`);
       return { week: null, state: "before-first-week", alerts, written: out.written };
