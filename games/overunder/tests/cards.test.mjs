@@ -108,6 +108,16 @@ test("S-1 + S-4: late answers, skipped cards, second answers and non-card rounds
   void get;
 });
 
+test("Security note: a void (late) card doesn't unlock the next card", () => {
+  const h = 500001, r = (k) => C.roundOf(h, k);
+  const rows = C.judgeAnswers([
+    { round: r(1), number: 1, height: 200, time: C.lockTime(r(1)) },        // late -> void
+    { round: r(2), number: 2, height: 201, time: C.lockTime(r(2)) - 60000 }, // card 1 never counted -> void
+  ]);
+  assert.equal(rows.filter((x) => x.counts).length, 0);
+  assert.match(rows.find((x) => x.k === 2).why, /card 1 wasn't answered first/);
+});
+
 test("at most 10 cards an hour: card numbers above 10 can't exist (round mapping)", () => {
   const rounds = new Set(); for (let k = 1; k <= 10; k++) rounds.add(C.roundOf(500000, k));
   assert.equal(rounds.size, 10);

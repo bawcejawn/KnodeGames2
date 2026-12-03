@@ -103,16 +103,18 @@ export function judgeAnswers(answers) {
   });
   for (const list of byHour.values()) {
     list.sort((x, y) => x.k - y.k || x.height - y.height);
-    const seen = new Map();   // k -> height of the first answer for that card
+    const seen = new Set();   // cards that already had an answer (first answer counts)
+    const ok = new Map();     // k -> height of a card's first answer that counts (Security note: only these unlock k+1)
     for (const a of list) {
       let why = null;
       if (a.number !== MORE && a.number !== FEWER) why = "not More or Fewer";
       else if (seen.has(a.k)) why = "not the first answer for this card";
       else if (!Number.isSafeInteger(a.time) || a.time >= lockTime(a.round)) why = "recorded after the card locked";
       else {
-        for (let j = 1; j < a.k; j++) if (!seen.has(j) || seen.get(j) > a.height) { why = `card ${j} wasn't answered first`; break; }
+        for (let j = 1; j < a.k; j++) if (!ok.has(j) || ok.get(j) > a.height) { why = `card ${j} wasn't answered first`; break; }
       }
-      if (!seen.has(a.k)) seen.set(a.k, a.height);
+      seen.add(a.k);
+      if (why === null) ok.set(a.k, a.height);
       out.push({ i: a.i, round: a.round, h: a.h, k: a.k, counts: why === null, why: why || "counts" });
     }
   }
