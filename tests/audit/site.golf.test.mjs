@@ -199,7 +199,16 @@ test("Golf scorecard: a live hole with too few scorers reads \"Not counted yet\"
   assert.match(draw, /const counted = scoring\.length >= 2 \? scoring\.length - 1 : 0;/, "par counts only holes on the cards");
   const not = draw.indexOf("if (!counts(h))"), lost = draw.indexOf('"Didn\'t play"');
   assert.ok(not > 0 && not < lost, "the not-counted branch runs before the Didn't-play line");
-  assert.match(draw, /el\("span", \{ class: "gf-tag", text: wf\.final \? "Not counted" : "Not counted yet" \}\), el\("span", \{ class: "gf-name", text: h\.why \|\| "" \}\)/, "RL3: a final week says \"Not counted\" (it never will count)");
+  assert.match(draw, /el\("span", \{ class: "gf-tag", text: wf\.final \? "Not counted" : "Not counted yet" \}\), el\("span", \{ class: "gf-name", text: needLine\(h, wf\) \}\)/, "RL3: a final week says \"Not counted\" (it never will count); A1: the reason line comes from needLine");
   assert.match(js, /function playedBy\(wf, card, who\)/);
   assert.equal((js.match(/const played = playedBy\(wf, card, who\);/g) || []).length, 2, "next step and to-do both count a hole the wallet played but that isn't counted yet");
+});
+
+test("Golf IDEAS A1 \"This hole needs you\": a live hole with too few scorers says how many more it needs", () => {
+  const js = read("web/golf.js");
+  const fn = js.slice(js.indexOf("function needLine(h, wf)"), js.indexOf("function gameCell("));
+  assert.match(fn, /if \(wf\.final \|\| !m \|\| !Number\.isInteger\(h\.field\)\) return h\.why \|\| "";/, "a final week or an unknown count keeps the recorder's own reason");
+  assert.match(fn, /`\$\{h\.field\} of \$\{need\} players have scored: \$\{more === 1 \? "one more" : more \+ " more"\} and this hole counts\$\{mine \? " \(you've scored\)" : ""\}`/);
+  assert.match(fn, /r\[0\] === who && r\[2\] === 1/, "\"you've scored\" only for a wallet that scored, not one that only played");
+  assert.match(js, /el\("span", \{ class: "gf-name", text: needLine\(h, wf\) \}\)/);
 });

@@ -41,6 +41,14 @@
   }
   function mark(s) { return el("span", { class: `gf-mark s${s}`, title: G.NAMES[s], text: String(s) }); }
 
+  // IDEAS A1 "This hole needs you": a live hole with too few scorers says how many more it needs, and whether you're in.
+  function needLine(h, wf) {
+    const m = /fewer than (\d+) players scored/.exec(h.why || "");
+    if (wf.final || !m || !Number.isInteger(h.field)) return h.why || "";
+    const need = Number(m[1]), more = Math.max(1, need - h.field), who = me();
+    const mine = !!who && Array.isArray(h.rows) && h.rows.some((r) => Array.isArray(r) && r[0] === who && r[2] === 1);   // [a, score, scored, ranked]
+    return `${h.field} of ${need} players have scored: ${more === 1 ? "one more" : more + " more"} and this hole counts${mine ? " (you've scored)" : ""}`;
+  }
   function gameCell(id, name) {
     if (id === G.CLUBHOUSE) return el("td", { class: "gf-game" }, el("a", { href: "#clubhouse", text: name || "Clubhouse" }));
     const g = games.get(id);
@@ -100,7 +108,7 @@
         const game = gameCell(h.id, h.name);
         return el("tr", { class: "gf-off" }, el("td", { class: "gf-hole", text: String(n) }), game,
           el("td", { class: "hide-sm gf-place", text: "–" }), el("td", { class: "num", text: "–" }),
-          el("td", { class: "num" }, el("span", { class: "gf-tag", text: wf.final ? "Not counted" : "Not counted yet" }), el("span", { class: "gf-name", text: h.why || "" })));
+          el("td", { class: "num" }, el("span", { class: "gf-tag", text: wf.final ? "Not counted" : "Not counted yet" }), el("span", { class: "gf-name", text: needLine(h, wf) })));
       }
       const x = byHole.get(h.id);
       const s = x ? x[1] : G.LOST;
