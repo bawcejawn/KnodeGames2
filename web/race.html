@@ -160,6 +160,14 @@
     .rt-pager button { min-height: 36px; }
     /* Simple Race mode (IDEAS A2): one race, one rule line, big Pick buttons; the rest under "All races". */
     .rt-mode button { min-height: 36px; }
+    /* IDEAS A1: "Your picks today" strip. */
+    .rt-today { margin: 6px 0 10px; }
+    .rt-tsum { margin: 0 0 6px; font-weight: 700; font-size: 14px; }
+    .rt-tchips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .rt-tchip { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 13px; background: var(--surface); color: var(--ink); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rt-tchip.ok { border-color: var(--ink); font-weight: 700; }
+    .rt-tchip.no { opacity: .7; }
+    .rt-tchip.live { border-style: dashed; }
     body.rt-simple :is(#rt-win, #rt-view, #rt-sort) { display: none; }
     body.rt-simple #rt-track .rt-pk { min-height: 48px; font-size: 16px; }
     .rt-win button:disabled { opacity: .45; cursor: default; }
@@ -402,6 +410,7 @@
     <section class="card" id="typed" hidden>
       <div class="head"><h2 id="rt-title">–</h2><span class="tag" id="rt-tag">–</span></div>
       <p class="note" id="rt-note" style="margin-top:0"></p>
+      <div class="rt-today" id="rt-today" hidden aria-live="off"></div>
 <div class="rt-time" id="rt-time" aria-live="off"></div>
       <div class="rt-win" id="rt-win"></div>
       <div class="rt-win pr-viewbar" id="rt-view"></div>

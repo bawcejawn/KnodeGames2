@@ -1185,6 +1185,7 @@
     $("rt-note").textContent = notes.join(" ");
     const st = liveStandings(cur);
     rtBoard(cur, card, st);
+    rtToday(cur, st, who);
     // Picks: the next races of this type.
     const key = JSON.stringify([who, rtype, cur.index, [...rtPicks], sending, card && card.at]);
     if (force || key !== rtKey) {
@@ -1211,6 +1212,39 @@
       }
       $("rt-results").replaceChildren(...done);
     }
+  }
+  /** IDEAS A1 (Race IDEAS v2, D-1093): "Your picks today" strip at the top of the card: each of today's picks of this
+   *  race length (since local midnight) with its time and a mark, and one summary line. Display only: the marks come from
+   *  the same published results and Ruler places as the results list (pickOutcome), and the live race from the board. */
+  function rtToday(cur, st, who) {
+    const box = $("rt-today"); if (!box) return;
+    if (!who) { box.hidden = true; box.replaceChildren(); return; }
+    const day = new Date(Date.now()); day.setHours(0, 0, 0, 0);
+    const chips = [];
+    let wins = 0, running = 0;
+    for (let i = cur.index - 1, n = 0; n < 48; i--, n++) {
+      const r = M.typedRace(rtype, i); if (r.start < day.getTime()) break;
+      const res = (typedRec(rtype, r.id) || {}).result;
+      const p = res && Array.isArray(res.picks) ? res.picks.find((x) => x[0] === who) : null;
+      if (!p) continue;
+      let mark = "checking", cls = "";
+      if (res.final && !res.missed) {
+        const o = pickOutcome(r, rtype, res, p);
+        if (o.wait) mark = "checking";
+        else if (o.ok) { const won = /^✓ (1st|Win)\b/.test(o.mark); mark = won ? "won" : "placed"; cls = "ok"; if (won) wins++; }
+        else { mark = "missed"; cls = "no"; }
+      } else if (res.final && res.missed) mark = "not run";
+      chips.unshift(el("span", { class: `rt-tchip ${cls}`, title: `${nameOf(p[1])} · ${dayTime(r.start)}` }, el("b", { text: clock(r.start) }), ` ${nameOf(p[1])} · ${mark}`));
+    }
+    const mine = rtPicks.get(`${rtype}:${cur.index}`);
+    if (mine && cur.start >= day.getTime()) {
+      const rk = (st || []).findIndex((x) => x.a === mine) + 1;
+      running++;
+      chips.push(el("span", { class: "rt-tchip live", title: `${nameOf(mine)} · live now` }, el("b", { text: clock(cur.start) }), ` ${nameOf(mine)} · ${rk ? `running ${ord(rk)}` : "running"}`));
+    }
+    box.hidden = !chips.length;
+    if (!chips.length) { box.replaceChildren(); return; }
+    box.replaceChildren(el("p", { class: "rt-tsum", text: `Today: ${chips.length} pick${chips.length === 1 ? "" : "s"}, ${wins} win${wins === 1 ? "" : "s"}, ${running} running` }), el("div", { class: "rt-tchips" }, ...chips));
   }
   setInterval(() => { if (!document.hidden && rtype) rtRender(); }, 6000);
 
