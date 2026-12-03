@@ -175,10 +175,12 @@ test("no page redraw of the card while a send is running", () => {
   assert.match(app, /\} finally \{ CARD\.busy = false; \}/);
 });
 
-test("rule 16: before Send, the Mana estimate and who pays show next to the button", () => {
+test("rule 16: before Send, the Mana estimate and who pays show next to the button", async () => {
   const { draw, tap, $, w } = load();
   w.KWallet = { kind: "kondor" };
   draw(); tap(); tap();
+  // Since #302 the bar shows "Who pays is shown before you send." first and the page's line a moment later (RL6 8:41 PM).
+  await new Promise((r) => setTimeout(r, 0));
   assert.match($(".kg-flow-mana").textContent, /^2 sends, one per answer, up to 2\.4 Mana · free while today's free Mana lasts, then your own Mana$/);
   const src = app.slice(app.indexOf("function manaText"), app.indexOf("/** Kondor only"));
   assert.match(src, /kind === "guest" \? "free: Knode Games' Mana sponsor pays"/);
