@@ -25,3 +25,13 @@ test("no page loads more scripts or more of its own KB than its budget", () => {
   }
 });
 
+
+test("RL1 (#332): a module page's budget counts what its scripts import, not just the files it names", () => {
+  const p = "vs.html", html = fs.readFileSync(new URL(`../../web/${p}`, import.meta.url), "utf8");
+  assert.match(html, /type="module"/, `${p} is still a module page`);
+  const named = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"|<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"/g)]
+    .map((m) => (m[1] || m[2]).split("?")[0]).filter((u) => !/^([a-z]+:|\/\/)/i.test(u))
+    .map((u) => new URL(`../../web/${u}`, import.meta.url)).filter((u) => fs.existsSync(u));
+  const namedKB = Math.round(named.reduce((s, u) => s + fs.statSync(u).size, 0) / 1024);
+  assert.ok(measure(p).ownKB > namedKB, `${p}: ${measure(p).ownKB} KB counted vs ${namedKB} KB named directly`);
+});
