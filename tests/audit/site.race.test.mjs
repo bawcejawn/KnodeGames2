@@ -177,7 +177,7 @@ test("the race page sends only one thing itself: the wallet's own pick on the ra
   assert.match(js, /const tr = M\.typedRace\(type, index\)/);
   assert.match(js, /if \(Date\.now\(\) >= tr\.start\)/, "the page also refuses a started race (the chain enforces it)");
   assert.match(read("web/race.js"), /localStorage\.removeItem\("pr-guesses-v1"\)/);
-  assert.match(read("web/race.html"), /<script src="race-math\.js"><\/script>\s*<script src="board\.js"><\/script>\s*<script src="stake-panel\.js"><\/script>\s*<script src="race\.js"><\/script>/);
+  assert.match(read("web/race.html"), /<script src="race-math\.js"><\/script>\s*<script src="board\.js"><\/script>\s*<script src="stake-panel\.js"><\/script>\s*<script src="lib-check\.js"><\/script>\s*<script src="race\.js"><\/script>/);
 });
 
 test("the shared leaderboard (board.js) only draws: no network, no storage, no wallet, no HTML from data", () => {

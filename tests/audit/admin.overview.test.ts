@@ -52,7 +52,8 @@ test("every game can be staked on, stopped and have its free prize switched, fro
   // Owner 14 Nov: the Bracket is ON again, from vault week 5.
   assert.deepEqual(GAMES.filter((g) => g.freePrize === "on").map((g) => g.id), [1, 2, 7, 9]);
   // Last Node (game 13): free prize OFF (owner, 10 and 13 Nov; Vault M-46: the planned value matches prize-settings).
-  assert.deepEqual(GAMES.filter((g) => g.freePrize === "off").map((g) => g.id), [3, 4, 6, 8, 13]);
+  // More or Fewer (game 16): free prize OFF (game.json freePrizeDefault "off"; sent Mon 23 Nov for week 6).
+  assert.deepEqual(GAMES.filter((g) => g.freePrize === "off").map((g) => g.id), [3, 4, 6, 8, 13, 16]);
   const bracket = LAUNCH.find((l) => l.game === 9)!.steps.map((x) => x.text).join(" ");
   assert.match(bracket, /free prize ON \(owner, 14 Nov/); assert.match(bracket, /prizes -- on 9 --send --from 5/); assert.doesNotMatch(bracket, /free prize OFF/i);
   assert.match(bracket, /vault week 4.*Mon 16 to Sun 22 Nov/);
