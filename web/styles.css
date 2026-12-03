@@ -85,7 +85,7 @@ a { color: var(--violet); }
 .skip:focus { left: 16px; top: 12px; z-index: 50; background: var(--surface); padding: 8px 12px; }
 
 /* ───── header ───── */
-.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--paper) 86%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--paper) 86%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
 .top-row { display: flex; align-items: center; gap: 24px; min-height: 68px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
 .brand-name { font: 800 1.3rem/1 var(--display); letter-spacing: -0.03em; white-space: nowrap; }
@@ -415,7 +415,7 @@ body {
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { background-image: none; } }
 :root[data-theme="dark"] body { background-image: none; }
-.top { background: color-mix(in srgb, var(--paper) 88%, transparent); }
+header.top { background: color-mix(in srgb, var(--paper) 88%, transparent); }
 h1, h2, h3 { letter-spacing: -0.02em; }
 .btn { border-radius: 14px; }
 .btn-big { min-height: 52px; padding: 0 22px; font-size: 1.02rem; justify-content: center; }
