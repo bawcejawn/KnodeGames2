@@ -30,6 +30,12 @@ what and how to run it. Built by the VHP Ruler chat (R-RULER-1) on branch `vhp-r
 4. Actions → "VHP ruler data" → Run workflow → mode `fill` (about 10–15 minutes of reading: one day of blocks reads in about 1 minute per node; the publish job then checks every block again, up to about an hour).
 5. From then on it records every hour by itself. No key, no Mana, no secret.
 
+**A near miss waits in the run (D-921/D-922, M-899).** A block-hour is recorded once its own last block is irreversible
+on both nodes. If a run finds nothing ready but the next block-hour's last block is at most 100 blocks (about 5 minutes)
+from irreversible, it polls every 15 s for up to 6 minutes and records it then, instead of leaving it to the next start.
+Nothing else changes: the same irreversible rule, the same checks. A run that waited and still found nothing ends
+normally ("nothing to record").
+
 ## If it falls behind (a node down, the ruler switched off, a GitHub outage)
 Usually nothing to do by hand. More than 3 hours behind (`BEHIND_ALERT` = 3,600 blocks; a normal run is 1 to 2 hours
 behind), each run shows a red `::error::` "the VHP ruler is N hours behind", and the same words in plain language at the
