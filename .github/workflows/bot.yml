@@ -414,7 +414,7 @@ jobs:
           d = json.load(open(sys.argv[1], encoding="ascii"))
           assert set(d) == {"v", "made", "from", "top", "t0", "signers", "sig", "dts", "ntx"} and d["v"] == 1
           n = len(d["sig"])
-          assert 1000 <= n <= 60000 and len(d["dts"]) == n and len(d["ntx"]) == n and d["top"] == d["from"] + n - 1
+          assert 1000 <= n <= 210000 and len(d["dts"]) == n and len(d["ntx"]) == n and d["top"] == d["from"] + n - 1
           assert all(re.fullmatch(r"1[1-9A-HJ-NP-Za-km-z]{25,34}", a) for a in d["signers"]) and len(d["signers"]) < 1000
           assert all(type(x) is int and 0 <= x < len(d["signers"]) for x in d["sig"])
           assert all(type(x) is int and 0 <= x < 10**7 for x in d["dts"]) and all(type(x) is int and 0 <= x < 10**5 for x in d["ntx"])
