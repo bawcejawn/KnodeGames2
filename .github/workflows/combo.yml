@@ -188,6 +188,7 @@ jobs:
     needs: [record, verify]
     if: ${{ always() && needs.record.result != 'cancelled' && needs.record.result != 'skipped' && vars.COMBO_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
+    environment: seal           # SEC-01: RESULTS_SEAL_KEY lives in the "seal" environment, which only main may use
     timeout-minutes: 10
     permissions:
       contents: write         # push the games-data branch (never main)
@@ -838,9 +839,29 @@ jobs:
           else
             export GIT_AUTHOR_NAME=kpred-bot GIT_AUTHOR_EMAIL=kpred-bot@users.noreply.github.com GIT_COMMITTER_NAME=kpred-bot GIT_COMMITTER_EMAIL=kpred-bot@users.noreply.github.com
             commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "games: record combo")
-            # One try: if another job pushed games-data in between, this run's files go out with the next run (the
-            # checks above were made against this parent, so a retry would have to repeat them).
-            if ! git push -q "$remote" "$commit:refs/heads/games-data"; then echo "::warning::games-data moved while publishing; the next run publishes these files."; fi
+            # AB-072 part 2 (as games.yml #165 and kit-games.yml #164): Last Node, Golf, games.yml or the kit may push games-data
+            # while this job checks. Only this workflow writes combo/. The checks above read combo/ and blockx/ from games-data
+            # (and race-data), so if both are unchanged on the new tip they still hold: the checked combo/ is put on that tip
+            # and pushed again (up to 3 tries). Anything else on the branch is kept as the tip has it.
+            for try in 1 2 3; do
+              if git push -q "$remote" "$commit:refs/heads/games-data"; then break; fi
+              if [ "$try" = 3 ] || [ -z "$parent" ]; then echo "::error::Couldn't push games-data (tried $try time(s)): nothing published this run; the next run tries again."; exit 1; fi
+              sleep $((try * 5))
+              git fetch -q --depth 1 "$remote" games-data; tip=$(git rev-parse FETCH_HEAD)
+              for g in combo blockx; do
+                if [ "$(git rev-parse -q --verify "$parent:$g" || true)" != "$(git rev-parse -q --verify "$tip:$g" || true)" ]; then
+                  echo "::error::$g changed on games-data while this run checked it: nothing published this run; the next run tries again."; exit 1
+                fi
+              done
+              git read-tree "$tip"
+              for g in combo; do
+                git rm -r -q --cached --ignore-unmatch "$g" >/dev/null
+                if git rev-parse -q --verify "$tree:$g" >/dev/null; then git read-tree --prefix="$g/" "$tree:$g"; fi
+              done
+              tree=$(git write-tree); parent="$tip"
+              commit=$(git commit-tree "$tree" -p "$parent" -m "games: record combo")
+              echo "Retrying the push on the new tip $(git rev-parse --short "$tip") (try $((try + 1)))."
+            done
           fi
           if grep -qxF '!alert' "$HELD"; then echo "::error::A file was held, or a published file needs your check (see the errors above); everything else was published."; exit 1; fi
           echo "Combo files published."

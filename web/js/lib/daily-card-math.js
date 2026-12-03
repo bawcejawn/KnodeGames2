@@ -152,7 +152,7 @@ export const COPY = Object.freeze({
   restLink: "Play the rest",
   restSub: "More Block X blocks and the full game pages. Optional. Your streak is safe either way.",
   restTitle: "Play the rest",
-  restIntro: "Your streak is already safe today. These are optional first picks, still paid by the sponsor while your free picks for today last.",
+  restIntro: "Your streak is already safe today. These are optional first picks, still paid by the sponsor while today's free Mana lasts.",
   locked: "That round has locked. It wasn't included in this send.",
   cancelled: "Cancelled in your wallet. Nothing was sent.",
   unreadRow: "Couldn't check this call",
@@ -172,8 +172,8 @@ export const COPY = Object.freeze({
   ],
 });
 const s = (n, one, many) => (n === 1 ? one : many);
-export const statusStrip = (weekLabel, weekday, left, cap) =>
-  `${weekLabel} · ${weekday}` + (left === null || cap === null ? " · resets 7 PM ET" : ` · ${left} of ${cap} free Mana left · resets 7 PM ET`);
+export const statusStrip = (weekLabel, weekday, left, cap, at = "7 PM ET") =>
+  `${weekLabel} · ${weekday}` + (left === null || cap === null ? ` · resets ${at}` : ` · ${left} of ${cap} free Mana left · resets ${at}`);
 export const streakStrip = (n, shield) => (n > 0 ? `${n}-day streak · ${shield ? "1 shield" : "no shield"} left this week` : COPY.noStreak);
 export const sendLabel = (n) => (n === 1 ? "Send my pick" : `Send my ${n} picks`);
 export const confirmTitle = (n) => `Send your ${n} first ${s(n, "pick", "picks")}?`;
@@ -186,8 +186,15 @@ export const missedAsk = (n) => `You missed yesterday. Use your weekly streak sh
 export const ribbonLine = (played) => `${played} of 7 days played this week · a weekly title at 5, a gold title at 7.`;
 export const ribbonTitle = (weekLabel, t) => (t === "gold" ? `${weekLabel} gold` : t === "regular" ? `${weekLabel} regular` : null);
 /** The Mana-cap refusal: the spec's words, with the live per-player cap (the spec's example is 40). */
-export const manaCap = (cap) => `You've used today's ${cap} free first-pick Mana. New first picks open at 7 PM ET. Nothing else was sent.`;
-export const meterLine = (left, cap) => `${left} of ${cap} free Mana left · resets 7 PM ET`;
+export const manaCap = (cap, at = "7 PM ET") => `You've used today's ${cap} free first-pick Mana. New first picks open at ${at}. Nothing else was sent.`;
+export const meterLine = (left, cap, at = "7 PM ET") => `${left} of ${cap} free Mana left · resets ${at}`;
+/** The sponsor's day turns at 00:00 UTC. In New York that is 7 PM ET in winter and 8 PM ET in summer (Repo Lens 5, Low 1:
+ *  from Sun 14 Mar 2027). Worked out from the next 00:00 UTC, never a fixed hour. */
+export function resetET(nowMs) {
+  const next = (dayOf(nowMs) + 1) * DAY_MS;
+  const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/New_York" }).format(new Date(next)));
+  return `${h > 12 ? h - 12 : h || 12} ${h >= 12 ? "PM" : "AM"} ET`;
+}
 
 /** The words the card must never use (spec section 10 ground rules; DoD-4 plain words). */
 export const BANNED = /\b(bet|bets|betting|wager|wagers|odds|parlay|jackpot|gamble|gambling|pot|payout)\b/i;
@@ -202,15 +209,50 @@ export function soonestResult(times) {
 /** Plain words for a send that failed (Repo Lens 4, L-1/L-2 on #229): the same kinds as app.js friendlyError and
  *  send-queue.js plainError, in the card's words. Raw error text never reaches the player; anything unknown gets one
  *  generic line. A line says "Nothing was sent" only when that is certain. capWhole: the live daily cap in whole Mana, or null. */
-export function plainError(msg, capWhole = null) {
+export function plainError(msg, capWhole = null, at = "7 PM ET") {
   const m = String((msg && msg.message) || msg || "");
   if (/reject|denied|cancel/i.test(m)) return COPY.cancelled;
+  // The Picks contract's 50-a-day limit per game (USED_UP); owner's words (D-1096 item 3). The contract refused it, so
+  // nothing went in.
+  if (/today's picks for this game are used up/i.test(m)) return `Daily limit reached, next picks at ${at}.`;
   if (/locked|too late|round (is )?closed/i.test(m)) return "That round has locked. Nothing was sent.";
-  if (/daily sponsored mana is used up|sponsor.*(cap|limit)/i.test(m) && capWhole !== null) return manaCap(capWhole);
-  if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(m)) return "Not sent: not enough Mana. Today's free Mana may be used up, so this one needs your own. Try again after 7 PM ET, or hold a little KOIN in your wallet.";
+  if (/daily sponsored mana is used up|sponsor.*(cap|limit)/i.test(m) && capWhole !== null) return manaCap(capWhole, at);
+  // F1 fix (Hub, web/wallet.js): the wallet's own plain sentence ("Your wallet has about X Mana and this needs about Y.
+  // Nothing was sent.") is shown as it is: it is ours, has no raw code and is true.
+  if (/^Your wallet has about \d+(\.\d+)? Mana and this needs about \d+(\.\d+)?\. Nothing was sent\.$/.test(m.trim())) return m.trim();
+  if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(m)) return `Not sent: not enough Mana. Today's free Mana may be used up, so this one needs your own. Try again after ${at}, or hold a little KOIN in your wallet.`;
   if (/\bnonce\b/i.test(m)) return "Not sent: your last send was still being saved. Wait a few seconds and tap Send again.";
   // L-3 (Repo Lens 4): after a network failure or an unknown error the send may already have left, so these two lines
   // never say "Not sent" or "Nothing was sent" (the same words as app.js after #211).
   if (/failed to fetch|networkerror|network request failed|load failed|timed? ?out|ECONN|ENOTFOUND/i.test(m)) return "We couldn't reach the network just now. Check My activity before you try again.";
   return "Something went wrong on the way. Check My activity before you try again.";
 }
+
+/** D-1095 (owner): every card says how long its game is open, in plain words: when it starts, how long it runs (blocks and
+ *  hours), when picks lock and when the result comes. fmt(ms) gives a clock time ("12:30 AM ET"). Pure; times in ms. */
+export function openForLine({ start, end, blocks, locksAt, now }, fmt) {
+  const hrs = Math.round((end - start) / 3600000);
+  const span = hrs >= 1 ? `about ${hrs} ${hrs === 1 ? "hour" : "hours"}` : `about ${Math.max(1, Math.round((end - start) / 60000))} min`;
+  const run = Number.isFinite(blocks) && blocks > 0 ? `${blocks.toLocaleString("en-US")} blocks, ${span}` : span;
+  const lock = locksAt - now >= LOCK_HIDE_MS ? `picks lock ${fmt(locksAt)} (in ${lockWords(locksAt - now)})` : "picks are locked";
+  return `Runs ${fmt(start)} to ${fmt(end)} (${run}) · ${lock} · result soon after ${fmt(end)}.`;
+}
+/** "1 h 06 min" / "25 min" / "under a minute" (rounded up to the minute). */
+export function lockWords(ms) {
+  const m = Math.ceil(Math.max(0, ms) / 60000);     // rounded up, like the page's other countdowns
+  if (m < 1) return "under a minute";
+  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`;
+}
+/** The sponsor checks "is this payee a real player" on at most 4 games of a send (contract MAX_PLAYER_GAMES = 4, Repo
+ *  Lens 5 Low 3). So one card send holds rows from at most 4 games: games where the player has a stake go first (so a
+ *  staker is never counted as a guest), then the soonest lock. Returns { now: rows to send, later: rows kept for a
+ *  second send }. Nothing is dropped and nothing is filled in. staked: a Set of game ids. */
+export const MAX_SEND_GAMES = 4;
+export function capGames(rows, staked = new Set(), max = MAX_SEND_GAMES) {
+  const order = [...(rows || [])].sort((a, b) => (staked.has(b.game) - staked.has(a.game)) || (a.locksAt - b.locksAt));
+  const games = [];
+  for (const r of order) if (!games.includes(r.game)) games.push(r.game);
+  const keep = new Set(games.slice(0, max));
+  return { now: order.filter((r) => keep.has(r.game)), later: order.filter((r) => !keep.has(r.game)) };
+}
+export const laterLine = (n) => `${n} more ${n === 1 ? "call goes" : "calls go"} in a second send. ${n === 1 ? "It stays" : "They stay"} chosen on the card.`;

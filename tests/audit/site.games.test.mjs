@@ -272,6 +272,18 @@ test("node-page.js: the element helper skips empty attributes", () => {
   assert.match(read("web/node-page.js"), /for \(const \[k, v\] of Object\.entries\(attrs\)\) \{ if \(v == null\) continue; e\.setAttribute\(k, v\); \}/);
 });
 
+// R4 L-1 (#224): our own plain line is never shown as KOIN Vault's text.
+test("friendlyError (app.js, swap.js): the wallet's own too-fast line has no 'KOIN Vault says' in front", () => {
+  for (const f of ["web/app.js", "web/swap.js"]) {
+    const src = read(f), i = src.indexOf("function friendlyError(");
+    const body = src.slice(i, src.indexOf("\n  }\n", i));
+    const fe = new Function("window", body.replace("function friendlyError(", "return function friendlyError(") + "\n}")({ KWallet: { kind: "vault" } });
+    const line = "Your last action is still being added. Wait a few seconds, then try again.";
+    assert.equal(fe(line), line, f);
+    assert.equal(fe("not enough mana here"), "KOIN Vault says: not enough mana here", "KOIN Vault's own text keeps its prefix");
+  }
+});
+
 // M-957 ask 3 (Block X): Home's Block X rules say points (no multiplier sign, D-957) and the one change with the player's own Mana.
 test("Home, Block X rules: scoring in points, a pick can be changed once with own Mana", () => {
   const h = read("web/index.html"), i = h.indexOf('id="rp-blockx"');
@@ -290,4 +302,15 @@ test("games.json: Fantasy publishes its board; Survivor's line makes no payment 
   assert.equal(by.fantasy.board.data, "games-data/fantasy/board.json");
   assert.equal(by.fantasy.board.scale, 100);
   assert.doesNotMatch(by.survivor.line, /paid from Season 2/);
+});
+
+// Hub INBOX 3 (Library): Last Node's free prize is on from week 7, so games.json must not say it "pays no VHP prize for now".
+test("games.json: Last Node's Free play line names the 2 and 1 VHP prizes (on from week 7)", () => {
+  const g = JSON.parse(read("web/games.json")), by = Object.fromEntries((g.games || g).map((x) => [x.id, x]));
+  const p = by.lastnode.board.free.prize;
+  assert.match(p, /win 2 and 1 VHP/);
+  assert.match(p, /From week 7 \(Sun 6 Dec\)/);
+  assert.match(p, /3 or more days/);
+  assert.doesNotMatch(p, /pays no VHP prize/);
+  assert.equal(by.lastnode.board.free.minDays, 3);
 });
