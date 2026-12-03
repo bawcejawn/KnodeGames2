@@ -14,6 +14,7 @@
   --violet-soft: #E7EEFF;
   --sun: #F2B33D;
   --sun-soft: #FBE9C8;
+  --sun-ink: #8A5A00;   /* amber text on light backgrounds, 5.9:1 on white (RL3, #324) */
   --mint: #12704F;
   --mint-soft: #DDF1E6;
   --rose: #A63A27;
@@ -49,7 +50,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --paper: #111216; --surface: #1B1C22; --ink: #F4F5F8; --muted: #C6C9D2; --line: #2D2F38; --contour: #2D2F38;
-    --violet: #86A8FF; --violet-ink: #0F1115; --violet-soft: #1E2A4D; --sun: #F2B33D; --sun-soft: #3A2F14;
+    --violet: #86A8FF; --violet-ink: #0F1115; --violet-soft: #1E2A4D; --sun: #F2B33D; --sun-soft: #3A2F14; --sun-ink: #F2B33D;
     --mint: #5CCB9A; --mint-soft: #173528; --rose: #F08B74; --rose-soft: #3B201A;
     --navy: #0A0B0F; --navy-2: #1E2130; --skel-a: #23252E; --skel-b: #2D2F3A;
     --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 10px 30px -14px rgba(0, 0, 0, 0.7);
@@ -58,7 +59,7 @@
 }
 :root[data-theme="dark"] {
   --paper: #111216; --surface: #1B1C22; --ink: #F4F5F8; --muted: #C6C9D2; --line: #2D2F38; --contour: #2D2F38;
-  --violet: #86A8FF; --violet-ink: #0F1115; --violet-soft: #1E2A4D; --sun: #F2B33D; --sun-soft: #3A2F14;
+  --violet: #86A8FF; --violet-ink: #0F1115; --violet-soft: #1E2A4D; --sun: #F2B33D; --sun-soft: #3A2F14; --sun-ink: #F2B33D;
   --mint: #5CCB9A; --mint-soft: #173528; --rose: #F08B74; --rose-soft: #3B201A;
   --navy: #0A0B0F; --navy-2: #1E2130; --skel-a: #23252E; --skel-b: #2D2F3A;
   --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 10px 30px -14px rgba(0, 0, 0, 0.7);

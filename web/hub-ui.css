@@ -254,6 +254,11 @@ header.top::after { content: ""; display: block; height: 3px; background: linear
 }
 @media (prefers-reduced-motion: reduce) { .kg-flow-card { transition: none; } }
 
+/* One countdown for every game (owner bot review bug 2; web/countdown.js). Site variables only. */
+.kg-countdown { display: inline-block; font-size: .9rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.kg-countdown.soon { color: var(--sun-ink, var(--sun)); }   /* RL3 on PR 324: 5.9:1 light, 9.1:1 dark */
+.kg-countdown.done { color: var(--muted); font-weight: 400; }
+
 /* ── Pick status (D-742; owner on the card mock, Tue 24 Nov: no counts, no glow). Hub's data sets data-pick on each All
    games card and Home tile; these styles are shared so Home uses the same look. ── */
 :is(.g, .gtile)[data-pick="open"] { border: 2px solid var(--acc, var(--violet)); }
