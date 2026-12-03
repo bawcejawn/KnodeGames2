@@ -41,12 +41,28 @@
     if (i < 0 || typeof init.body !== "string" || /submit|send|broadcast/i.test(init.body.slice(0, 200))) return -1;
     return i;
   }
+  // RL6 audit #3 (owner 2:45 PM, Wed 2 Dec; exact change from UI Hub): a node that never answers counts as a refusal.
+  // Each try of a chain READ gets RPC_WAIT_MS; then the other node is asked once; if it also misses, the read fails with
+  // a plain error, so the page shows its own "Couldn't reach the Koinos network" note and Retry instead of "Reading the
+  // chain…" forever. Sends never come here (rpcRead), so a send is never timed out or resent.
+  var RPC_WAIT_MS = 8000;
+  var later = typeof setTimeout === "function" ? setTimeout : null, stop = typeof clearTimeout === "function" ? clearTimeout : null;
+  function slowError() { var e = new Error("Couldn't reach the Koinos network (no answer in " + RPC_WAIT_MS / 1000 + " s)."); e.code = "RPC_TIMEOUT"; return e; }
+  function timed(url, init) {
+    if (!later || (init && init.signal)) return realFetch(url, init);   // the page's own cancel wins
+    var ctl = typeof AbortController === "function" ? new AbortController() : null;
+    var opts = ctl ? Object.assign({}, init, { signal: ctl.signal }) : init;
+    return new Promise(function (ok, fail) {
+      var t = later(function () { if (ctl) ctl.abort(); fail(slowError()); }, RPC_WAIT_MS);
+      realFetch(url, opts).then(function (r) { if (stop) stop(t); ok(r); }, function (e) { if (stop) stop(t); fail(e); });
+    });
+  }
   function rpcFetch(i, input, init) {
     var other = RPCS[1 - i], now = Date.now();
     var first = now < (rpcDownUntil[RPCS[i]] || 0) && now >= (rpcDownUntil[other] || 0) ? other : RPCS[i];
     var second = first === other ? RPCS[i] : other;
-    var retry = function () { rpcDownUntil[first] = Date.now() + RPC_SKIP_MS; return realFetch(second, init); };
-    return realFetch(first === RPCS[i] ? input : first, init).then(function (r) {
+    var retry = function () { rpcDownUntil[first] = Date.now() + RPC_SKIP_MS; return timed(second, init); };
+    return timed(first === RPCS[i] ? input : first, init).then(function (r) {
       return r.status === 429 || r.status >= 500 ? retry() : r;
     }, retry);
   }

@@ -149,10 +149,14 @@ test("daily pattern: in a 24-hour window, 3-day and 7-day buttons in the card (H
   const btns = [...d.querySelectorAll("#hours .hours-pick button")];
   assert.deepEqual(btns.map((b) => b.textContent), ["Last 3 days", "Last 7 days"]);
   btns[0].click();
+  await wait(() => d.getElementById("nd-older"));   // 3 days: the newest part shows first, the older read is the "Read older days (slow)" button
+  d.getElementById("nd-older").click();
   await wait(() => d.querySelectorAll("#hours rect").length === 24);
   assert.equal(d.getElementById("win").value, "86400", "the page's window follows the button");
   assert.equal(d.querySelector("#hours-card .axis").hidden, false);
   const d3 = await open(5, {}, { win: "86400" });
+  await wait(() => d3.getElementById("nd-older")); d3.getElementById("nd-older").click();
+  await wait(() => d3.querySelectorAll("#hours rect").length === 24);
   assert.equal(d3.querySelectorAll("#hours rect").length, 24);
   assert.match(d3.getElementById("hours-sub").textContent, /Each bar is one hour of the day on your clock/);
 });

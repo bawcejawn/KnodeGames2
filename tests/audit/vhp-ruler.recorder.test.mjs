@@ -53,7 +53,45 @@ test("maxHours: a run records at most that many hours; the next run carries on",
 
 test("nothing to record before the next hour is irreversible", async () => {
   const head = at(c.n0 + 31) + 30;   // hour 31's last block is not yet 60 blocks deep
-  assert.deepEqual(await recordHours(new FakeNode(c.raw, { head }), new FakeNode(c.raw, { name: "B", head }), c.texts[30], opts), []);
+  assert.deepEqual(await recordHours(new FakeNode(c.raw, { head }), new FakeNode(c.raw, { name: "B", head }), c.texts[30], { ...opts, nearWaitMs: 0 }), []);
+  const far = at(c.n0 + 31) - 300 + 60;   // 300 blocks short: more than the near-miss limit, so no wait
+  const lines = [];
+  assert.deepEqual(await recordHours(new FakeNode(c.raw, { head: far }), new FakeNode(c.raw, { name: "B", head: far }), c.texts[30], { ...opts, log: (l) => lines.push(l) }), []);
+  assert.ok(lines.some((l) => /^nothing to record/.test(l)) && !lines.some((l) => /waiting up to/.test(l)), "no wait when far short");
+});
+
+test("D-921/D-922: a near miss (hour 31's last block 30 blocks short) waits in the run, then records it on both nodes", async () => {
+  const head = at(c.n0 + 31) + 30, lines = [];   // irreversible = end − 30; the fake heads move 10 blocks per call
+  const A = new FakeNode(c.raw, { head }), B = new FakeNode(c.raw, { name: "B", head });
+  const texts = await recordHours(A, B, c.texts[30], { ...opts, log: (l) => lines.push(l) });
+  assert.equal(texts.length, 1);
+  assert.equal(JSON.parse(texts[0]).n, c.n0 + 31);
+  assert.equal(D.checkHour(c.texts[30], texts[0]).ok, true);
+  assert.ok(lines.some((l) => /30 blocks short\): waiting up to 6 minutes/.test(l)), lines.join("\n"));
+});
+
+test("R1 (#202): no record when the slower node is 1 block short, even after the near-miss wait", async () => {
+  const end = at(c.n0 + 31);
+  const still = (n, lib) => Object.assign(n, { head: async () => ({ height: lib + 60, id: "x", lib }) });
+  const A = still(new FakeNode(c.raw, { head: end + 600 }), end + 540), B = still(new FakeNode(c.raw, { name: "B", head: end + 59 }), end - 1);
+  assert.deepEqual(await recordHours(A, B, c.texts[30], { ...opts, pollMs: 5, nearWaitMs: 50 }), []);
+});
+
+test("R1 (#202): no record when only one node is past the end (the other is far short: no wait either)", async () => {
+  const end = at(c.n0 + 31), lines = [];
+  const still = (n, lib) => Object.assign(n, { head: async () => ({ height: lib + 60, id: "x", lib }) });
+  const A = still(new FakeNode(c.raw, { head: end + 70 }), end + 10), B = still(new FakeNode(c.raw, { name: "B", head: end - 240 }), end - 300);
+  assert.deepEqual(await recordHours(A, B, c.texts[30], { ...opts, pollMs: 5, nearWaitMs: 50, log: (l) => lines.push(l) }), []);
+  assert.ok(!lines.some((l) => /waiting up to/.test(l)), "300 blocks short on the slower node: no wait");
+});
+
+test("D-921/D-922: the near-miss wait gives up after its limit and records nothing (the next start picks it up)", async () => {
+  const head = at(c.n0 + 31) - 40 + 60;   // 40 blocks short, but the heads never move
+  const still = (n) => Object.assign(n, { head: async () => ({ height: head, id: "x", lib: head - 60 }) });
+  const t0 = Date.now();
+  const r = await recordHours(still(new FakeNode(c.raw, { head })), still(new FakeNode(c.raw, { name: "B", head })), c.texts[30], { ...opts, pollMs: 5, nearWaitMs: 50 });
+  assert.deepEqual(r, []);
+  assert.ok(Date.now() - t0 < 5000);
 });
 
 test("two nodes that disagree on a block: nothing is written", async () => {

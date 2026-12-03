@@ -35,7 +35,7 @@ The single source of truth for the next builder is [../HANDOFF.md](../HANDOFF.md
 7. **The data branch has no files.** Create it once, as [DATA.md](DATA.md) says, before any bot run.
 8. **Keys are not moved.** [KEYS.md](KEYS.md) is the runbook. Nothing in this pull request sends a transaction.
 9. **GitHub Pages is not switched on.** [WORKFLOWS.md](WORKFLOWS.md) says how.
-10. **Moderate `npm audit` findings remain** in the contract test tools. Critical and high are cleared. Do not downgrade `@koinos/sdk-as` to clear the rest.
+10. **`npm audit` findings remain** in the contract build tools: per contract folder 0 critical, 4 high (one cause: `protobufjs` 6 inside the Koinos tools, needed by the ABI step), 16 moderate (SEC-04, 30 Nov). The root is clear of critical and high. Do not downgrade `@koinos/sdk-as` to clear the rest.
 
 ## Later phases (from the audit plan)
 

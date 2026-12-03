@@ -66,3 +66,4 @@ A weekly knockout of Koinos block producers, like a March Madness bracket. A pla
 - **A file refused by the publish allowlist** holds every Bracket file ("files held" in the run). The fix is matching the new name in `games.yml`'s publish patterns.
 - **A whale withdrawing mid-day** can sink the Knode Games Pool's matchup (inherent, disclosed).
 - **F-2 (accepted):** hiding VHP on seeding day lowers a producer's forfeit bar.
+- **A held next-week file turns the week void after 24 h** (week 6, 29 Nov): the hold isn't carried between runs. Alerts (#195), the rehearsal (#259) and the never-void plan cover it. **Runbook:** `ProducerBracket-RUNBOOK.md` (what to do when a week isn't published). 💬
