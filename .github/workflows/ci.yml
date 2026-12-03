@@ -23,6 +23,9 @@ jobs:
       - run: npm ci --no-audit --no-fund --ignore-scripts
       - run: npm run lint
       - run: npm test
+        env:
+          # As test-audit.yml: test publishes never fetch this commit's deployment.json (results-seal I-5).
+          SEAL_DEPLOYMENT_URL: file:///nonexistent/never-read.json
       - name: Contract builds match contracts/hashes.json (no upload)
         run: npm run test:hashes
       # The bot's vault checks (audit AB-058, AB-060, AB-065) run against the vault's TEST build: the same contract with a
