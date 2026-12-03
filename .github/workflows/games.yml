@@ -2218,6 +2218,12 @@ jobs:
             { git ls-tree --name-only "$parent:blockx" 2>/dev/null || true; } | while IFS= read -r f; do
               if [[ "$f" =~ ^(board|index|P[0-9]{3}|W[0-9]{3}|X[0-9]{3}-[0-6])\.json$ ]]; then git show "$parent:blockx/$f" > "$PUB/blockx/$f"; fi
             done
+            # Block X's published vault files (the "results file never published" alert, #218, reads vault/W<n>.json here;
+            # without this copy it saw none and fired every hour although the file was on games-data).
+            mkdir -p "$PUB/blockx/vault"
+            { git ls-tree --name-only "$parent:blockx/vault" 2>/dev/null || true; } | while IFS= read -r f; do
+              if [[ "$f" =~ ^W[0-9]+\.json$ ]]; then git show "$parent:blockx/vault/$f" > "$PUB/blockx/vault/$f"; fi
+            done
             { git ls-tree --name-only "$parent:bracket" 2>/dev/null || true; } | while IFS= read -r f; do
               if [[ "$f" =~ ^(board|index|W[0-9]{3})\.json$ ]]; then git show "$parent:bracket/$f" > "$PUB/bracket/$f"; fi
             done

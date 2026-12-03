@@ -4,7 +4,7 @@
  *   nextOpen (ms) comes with done and closed: when this state can change back to open.
  * Read only. One read per game, cached 60 s. A guest, no wallet, a game without a row, or a failed read gives null
  * (never a guessed "open"). Nothing is sent, nothing is stored. No counts, no lock times, no round lists.
- * Rows in this version: vs, overunder, race, lastnode, bracket, combo. Others answer null until their row lands. */
+ * Rows in this version: vs, overunder, race, lastnode, bracket, combo, blockx. Others answer null until their row lands. */
 (function (root) {
   "use strict";
   const MIN = 60000, HOUR = 3600000, DAY = 86400000, WEEK = 7 * DAY;
@@ -53,6 +53,12 @@
       for (let s = first; s - 2 * HOUR <= now; s += SLOT) starts.push(s);
       return { starts };
     },
+  };
+  /** Who Signs Block X (Picks game 12, from vault week 3): a target every 1,200 blocks, locks 100 blocks before it, opens
+   *  14,500 blocks ahead (always open for the soonest). Needs the head height `h`. Never closed. */
+  PLAN.blockx = function (now, h) {
+    const r = Math.floor((h + 100) / 1200) + 1, lockH = r * 1200 - 100;
+    return { reads: [{ c: "picks", game: 12, round: r }], next: now + (lockH - h) * 3000 };   // a block is about 3 s
   };
   const OU_WEEK0 = 1792368000000, OU_SLOT = 30 * MIN;
   const ouId = (s) => "r" + String(Math.round((s - OU_WEEK0) / OU_SLOT)).padStart(5, "0");
@@ -106,8 +112,13 @@
   async function compute(id, who, now) {
     const make = Object.prototype.hasOwnProperty.call(PLAN, id) ? PLAN[id] : null;
     if (!make) return null;
-    let plan = make(now);
     const S = await boot();
+    let plan;
+    if (id === "blockx") {
+      const head = await S.provider.getHeadInfo(), h = Number(head && head.head_topology && head.head_topology.height);
+      if (!Number.isSafeInteger(h) || h < 1) throw new Error("no head");
+      plan = make(now, h);
+    } else plan = make(now);
     if (plan.starts) {   // More or Fewer: the soonest round that has a schedule file; no file = cancelled for everyone
       let found = null;
       for (const s of plan.starts) {
