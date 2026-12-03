@@ -51,8 +51,8 @@ test("every page with the top menu has a 'Play free' button that goes to the Pro
     assert.equal(h.split("btn-play-free").length - 1, 1, `${p}: one Play free button`);
   }
   assert.match(read("web/race.html"), /<div id="pick-zone">/);
-  // The home page's own "Play free" goes to the race too, never to the questions.
+  // The home page's own main button is "Play now" to Tonight's card (owner bot review, 2 Dec), never to the questions.
   const idx = read("web/index.html");
-  assert.match(idx, /<a class="btn btn-primary btn-big" href="race\.html#pick-zone" id="welcome-go">Play free<\/a>/);
+  assert.match(idx, /<a class="btn btn-primary btn-big" href="daily-card\.html" id="welcome-go">Play now<\/a>/);
   assert.doesNotMatch(idx, /href="#play">Play free/);
 });

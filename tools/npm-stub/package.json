@@ -1,0 +1,7 @@
+{
+  "name": "npm",
+  "version": "0.0.0-knode-stub",
+  "description": "Empty stand-in for the npm package. somap (pulled in by @koinos/mock-vm) lists npm as a dependency but never loads it. The real npm package bundles tar 7.5.22+ (GHSA-25mm-r35j-6hgm, no npm release with a fix yet), which turned CI's Dependency audit red (D-1077). Remove this override once somap drops the dependency or npm ships a fixed tar.",
+  "license": "MIT",
+  "private": true
+}

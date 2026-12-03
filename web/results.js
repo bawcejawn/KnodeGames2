@@ -82,6 +82,12 @@
       }
       if (!this.weeks.length) { box.replaceChildren(el("div", { class: "empty", text: "No races recorded yet." })); return; }
       if (this.week == null || !this.weeks.includes(this.week)) this.week = this.weeks[0];
+      // First open: the race length the player last used on the Race page (Race's "pr-type": "0" 6-hour, "1" 1-hour,
+      // "2" 2-hour, "3" daily, "4" weekly; missing or anything else = 6-hour). Read only: this page never writes it.
+      if (!this.typeRead) {
+        this.typeRead = true;
+        try { const v = Number(localStorage.getItem("pr-type")); if ([0, 1, 2, 3, 4].includes(v)) this.type = v; } catch { /* per-viewer convenience only */ }
+      }
       await this.load(this.week);
       this.need(this.week, this.type);   // the shown length's files, if it isn't the 6-hour races; then the first draw
       this.draw();
@@ -405,6 +411,51 @@
         el("p", {}, el("a", { class: "btn btn-primary", href: "lastnode.html", text: "Open Last Node Standing" }))));
     },
   };
+  // Fantasy Producers (Fantasy chat, M-1063): the last final week from the kit recorder's board file
+  // (games-data/fantasy/board.json, v 1: lastWeek only; points in hundredths). Weeks are vault weeks, named as on
+  // fantasy.html ("Week 5"). Two boards: Staked (wallets staked in Fantasy all week) and Free play. Display only:
+  // no prize lines here (the Free play prize is off; staked rewards are on the Stake page).
+  const fxPts = (h) => fmt((Number(h) || 0) / 100, 2);
+  const fantasy = {
+    file: null,
+    async open(box) {
+      this.box = box;
+      if (!this.file) {
+        box.replaceChildren(el("p", { class: "muted", text: "Loading Fantasy Producers results…" }));
+        try {
+          const b = await fetchJson(RAW + "games-data/fantasy/board.json");
+          if (b && b.v === 1) this.file = b;
+        } catch { /* drawn below */ }
+        if (!this.file) { box.replaceChildren(el("p", { class: "muted", text: "Couldn't load Fantasy Producers results right now. Try again in a moment." })); return; }
+      }
+      this.draw();
+    },
+    draw() {
+      const lw = this.file && this.file.lastWeek, box = this.box;
+      const ok = lw && Number.isInteger(lw.week) && Array.isArray(lw.rows);
+      if (!ok) { box.replaceChildren(el("div", { class: "empty", text: "No Fantasy Producers week is final yet." })); return; }
+      const rows = lw.rows.filter((r) => r && ADDR.test(r.a) && Number.isInteger(r.place) && (r.board === "staked" || r.board === "free"));
+      const mine = me() ? rows.find((r) => r.a === me()) : null;
+      const title = `Week ${lw.week}`;
+      const score = mine ? el("p", { class: "rband-score" }, el("b", { text: fxPts(mine.pts) }), ` pts · place ${fmt(mine.place)} on the ${mine.board === "staked" ? "Staked" : "Free play"} board`)
+        : el("p", { class: "rband-score", text: `${fmt(rows.length)} team${rows.length === 1 ? "" : "s"} · ${title}` });
+      const band = el("div", { class: "rband" }, el("div", { class: "rband-top" }, el("h1", { text: "Fantasy Producers results" }), score));
+      const table = (kind, name) => {
+        const list = rows.filter((r) => r.board === kind).sort((a, b) => a.place - b.place || (a.a < b.a ? -1 : 1));
+        if (!list.length) return null;
+        const shown = list.slice(0, 200);
+        return el("article", { class: "res rr" },
+          el("div", { class: "rr-head" }, el("h3", { text: `${name} board · ${title}` }), el("span", { class: `rr-pill ${lw.final ? "final" : "wait"}`, text: lw.final ? "Final" : "Not final" })),
+          el("div", { class: "table-wrap" }, el("table", { class: "board rr-table" },
+            el("thead", {}, el("tr", {}, el("th", { class: "num", text: "Place" }), el("th", { text: "Player" }), el("th", { class: "num", text: "Points" }), el("th", { class: "num", text: "Days" }))),
+            el("tbody", {}, ...shown.map((r) => el("tr", { class: r.a === me() ? "me" : null }, el("td", { class: "num", text: fmt(r.place) }), el("td", {}, link(r.a)), el("td", { class: "num", text: fxPts(r.pts) }), el("td", { class: "num", text: fmt(r.counted) })))))),
+          list.length > shown.length ? el("p", { class: "muted", text: `Top 200 of ${fmt(list.length)}; the full list is on the leaderboard.` }) : null);
+      };
+      const staked = table("staked", "Staked"), free = table("free", "Free play");
+      box.replaceChildren(band, el("div", { class: "results rr-list" }, staked, free, !staked && !free ? el("div", { class: "empty", text: "No teams scored that week." }) : null),
+        el("p", { class: "muted res-foot" }, "A week goes final from Monday 00:00 UTC, once two checks on two nodes agree. Points first; Days (play days your team scored) shows on wider screens. ", el("a", { href: "fantasy.html", text: "Draft your five" }), " · ", el("a", { href: "index.html#leaderboard/fantasy", text: "Fantasy Producers leaderboard" })));
+    },
+  };
   // Block Golf (M-436, M-446): each week's round from the Golf recorder (games-data branch: golf/index.json + golf/W###.json),
   // display only. A week is one round: the holes (one per game on the course) and every player's card (place, strokes,
   // to par, points). Free to play from vault week 5 (D-586): one board, no prizes.
@@ -459,10 +510,10 @@
         el("thead", {}, el("tr", {}, el("th", { class: "num", text: "Place" }), el("th", { text: "Player" }), el("th", { class: "num", text: "To par" }), el("th", { class: "num", text: "Strokes" }), el("th", { class: "num", text: "Points" }))),
         el("tbody", {}, ...shown.map((c) => el("tr", { class: c.a === me() ? "me" : null }, el("td", { class: "num", text: fmt(c.place) }), el("td", {}, link(c.a)), el("td", { class: "num", text: toPar(c.toPar) }), el("td", { class: "num", text: fmt(c.strokes) }), el("td", { class: "num", text: fmt(c.pts) })))))) : null;
       box.replaceChildren(band, el("div", { class: "results rr-list" }, head, table, cards.length > shown.length ? el("p", { class: "muted", text: `Top 200 of ${fmt(cards.length)}; the full list is on the leaderboard.` }) : null),
-        el("p", { class: "muted res-foot" }, "Your place on each game's weekly board becomes your strokes on that hole; your worst hole is dropped. Lowest score wins. ", el("a", { href: "golf.html", text: "Your scorecard" }), " · ", el("a", { href: "index.html#leaderboard/golf", text: "Block Golf leaderboard" })));
+        el("p", { class: "muted res-foot" }, "Your place on each game's weekly board becomes your strokes on that hole; your worst hole is dropped. The lowest score tops the board. ", el("a", { href: "golf.html", text: "Your scorecard" }), " · ", el("a", { href: "index.html#leaderboard/golf", text: "Block Golf leaderboard" })));
     },
   };
-  const ADAPTERS = { race, blockx, bracket, lastnode, golf };
+  const ADAPTERS = { race, blockx, bracket, lastnode, golf, fantasy };
   let games = [{ id: "questions", name: "Daily Questions", href: "#play" }], current = "questions";
   const qPart = $("res-q"), gPart = $("res-g");
 

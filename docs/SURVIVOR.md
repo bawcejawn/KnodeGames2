@@ -68,10 +68,10 @@ About 1,020 bytes per player. As one file Survivor would stop at about 1,900 pla
 |---|---|---|
 | K1 | `scoreRound`'s 6th argument `{ seasonStaked, seasonStart, seasonWeek }` | In the kit (`kit/recorder/runtime.ts`) |
 | G7 | `ctx.blockAt(ms)` | On `main` (#280) |
-| K4 | `liveWeek` | In the kit |
+| K4 | `liveWeek` | In the kit. B3: the open copy doesn't read the week's stakes (they're read only after the week ends); every wallet shows as free play, and the file says `stakesUnread: true` |
 | K8 | `ctx.fallback` | In the kit |
-| K1b | `firstStaked` in the season context: the wallets with a counted stake in the season's first week; and the kit's paid set in a season's later weeks limited to them (owner 16 Nov, Repo Lens J12-1) | **Asked of Architecture** (16 Nov). Needed before Season 1's second week (week 8, Mon 14 Dec); until then a second week's run stops instead of guessing a board |
-| K9 | `ctx.decided` in `inputsFor` and `resultOf`: each of the season's published rounds by id, decided with its `"card"` or by the game's `"fallback"` | **Asked of Architecture** (14 Nov). Needed only for the no-card rule; until then a day with no card stays pending |
+| K1b | `firstStaked` in the season context: the wallets with a counted stake in the season's first week; and the kit's paid set in a season's later weeks limited to them (owner 16 Nov, Repo Lens J12-1) | In the kit (B3): the week file names them (`firstStaked`), `tally` limits staked rows and the staked board to them, and the publish check rebuilds them from the first week's file |
+| K9 | `ctx.decided` in `inputsFor` and `resultOf`: each of the season's published rounds by id, decided with its `"card"` or by the game's `"fallback"` | In the kit (B3): the season's earlier week files and this week's published copy |
 | Pin | `vaultGames.3.kit` (with `liveWeek: true`, `seasonWeeks: 2`) | In this PR; the Vault chat confirms |
 | K3, K5 | Free-prize conditions | Later; the free prize is OFF |
 | K6 | The ruler's `mode` in card settings | In the kit; Survivor stays on mode A for Season 1 (Ruler chat, 13 Nov) |
@@ -107,6 +107,6 @@ Steps with commands: `docs/SURVIVOR-RUNBOOK.md`.
 3. Free-prize switch OFF for game 3 (`npm run prizes -- off 3`, then `--send`) before week 6 (by Sun 29 Nov 7 PM ET).
 4. `SURVIVOR_ENABLED` = true, before Mon 30 Nov 00:00 UTC (Sun 29 Nov 7 PM ET). Weeks before week 6 are never recorded (`firstWeek`).
 5. `games.json`: Survivor live, menus and sitemap (Hub).
-6. **For Season 2:** vault `game-add 3 "Survivor" --staked --free --season 2`, added **Fri 4 Dec from ~7:15 PM ET** (not earlier) and applied **Mon 7 Dec ~11 AM ET**, inside vault week 7, so it earns from **week 8** (Season 2's first week; the dry run must say week 8: a wrong week silently loses the season prize). Then set `SURVIVOR_PRIZES_FROM_WEEK` = 8. Steps: `docs/SURVIVOR-RUNBOOK.md`.
+6. **For Season 2:** only once K1b and K9 are merged (owner D-750 D8: Survivor stays out of the vault until then). Vault `game-add 3 "Survivor" --staked --free --season 2`, added **Fri 4 Dec from ~7:15 PM ET** (not earlier) and applied inside vault week 7, outside the payout close (Mon 7 AM to Wed 7 PM ET; Vault sets the exact time), so it earns from **week 8** (Season 2's first week; the dry run must say week 8: a wrong week silently loses the season prize). Then set `SURVIVOR_PRIZES_FROM_WEEK` = 8. Steps: `docs/SURVIVOR-RUNBOOK.md`.
 
 **No `SURVIVOR_RULER_FROM_WEEK`.** Survivor scores on the ruler from Season 1, its first season ever. The unpaid Season 1 does the job of a shadow week.

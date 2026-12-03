@@ -165,7 +165,8 @@ test("blockx.html: strict CSP with the games-data and race-data branches, script
   assert.match(h, /<script src="board\.js"><\/script>/);
   assert.match(js, /free: \{ show: 6/);
   assert.match(js, /win the free-play prize \(2 and 1 VHP\)\./, "M-1008: no stale start date");
-  assert.match(h, /Winners claim prizes and bucket shares from the vault\./);
+  assert.doesNotMatch(js, /from Week 4, the week of Mon 16 Nov/);
+  assert.match(h, /Winners collect prizes and bucket shares from the vault\./);
   for (const src of [h, js]) assert.doesNotMatch(src, /(paid )?once the (Knode Games )?vault is live\./);
 });
 

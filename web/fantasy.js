@@ -81,10 +81,14 @@ function start() {
 
   // ── network and wallet ──
   let provider = null, W = null, picks = null, PICKS = null;
+  // RL6 audit item 7: when the game's files can't be read, the page shows only the "Couldn't load" line, never
+  // "Teams open when the Picks games are live" (that is only true when the Picks games really aren't set up).
+  let depFailed = false, filesFailed = false;
+  const failedRead = (e) => (e == null ? false : window.KDataNote && typeof window.KDataNote.failed === "function" ? !!window.KDataNote.failed(e) : true);
   const me = () => (W && W.address) || null;
   async function setupNet() {
     let dep = null, gd = null;
-    try { dep = await fetchJson(new URL("picks-data/deployment.json", ROOT)); } catch { /* not live yet */ }
+    try { dep = await fetchJson(new URL("picks-data/deployment.json", ROOT)); } catch (e) { depFailed = failedRead(e); /* else: not live yet */ }
     try { gd = await fetchJson(new URL("game-data/deployment.json", ROOT)); } catch { /* defaults */ }
     if (gd && Number(gd.genesisTime) > 0) GENESIS = Number(gd.genesisTime);
     if (gd && Number(gd.weekLength) > 0) WEEK = Number(gd.weekLength);
@@ -110,10 +114,14 @@ function start() {
   const pad = (w) => String(w).padStart(3, "0");
   async function loadFiles() {
     const wNow = weekOf(Date.now());
-    const get = async (name) => { try { return await fetchJson(DATA + name); } catch { return null; } };
+    let boardErr = null;
+    const get = async (name) => { try { return await fetchJson(DATA + name); } catch (e) { if (name === "board.json") boardErr = e; return null; } };
     const [board, alltime, live] = await Promise.all([get("board.json"), get("alltime.json"), get("live.json")]);
     files.board = board && board.v === 1 ? board : null;
     files.live = live && live.v === 1 && live.live && Array.isArray(live.live.rows) ? live : null;
+    // UI Hub: "Couldn't load" line, in the team card (the league card sits inside two closed folds, where nobody would see it)
+    filesFailed = failedRead(boardErr);
+    if (window.KDataNote) window.KDataNote.set($("sheet"), !window.KDataNote.failed(boardErr), () => loadFiles().then(refreshMine));
     files.alltime = alltime && alltime.v === 1 ? alltime : null;
     await Promise.all([wNow - 1, wNow, wNow + 1].filter((w) => w >= 0).map(async (w) => {
       // Day parts (from the parts PR): the week is the folder W<NNN>/; a week written before parts is one file.
@@ -276,7 +284,9 @@ function start() {
     if (!l || !me()) { r.hidden = true; return; }
     r.hidden = false;
     if (mine.monday || !mine.inForce) { r.replaceChildren(el("b", { text: mine.monday ? "New week: free changes." : "First team: free changes." }), " Pick any five that fit the budget. After this, it's one change a day."); return; }
-    const n = draft.length === F.TEAM ? F.changes(mine.inForce, draft) : Math.min(2, F.TEAM - draft.filter((a) => mine.inForce.includes(a)).length);
+    // Bot review bug 4: an empty or part-filled team is not "2 changes". Until all five are in, count only the
+    // producers brought in that weren't in yesterday's team (empty slots may still be filled with the same ones).
+    const n = draft.length === F.TEAM ? F.changes(mine.inForce, draft) : Math.min(2, draft.filter((a) => !mine.inForce.includes(a)).length);
     if (n > 1) r.classList.add("bad");
     r.replaceChildren(el("span", { class: "fx-pips", "aria-hidden": "true" }, el("i", { class: n >= 1 ? "on" : "" })),
       el("b", { text: n === 0 ? "1 change left" : n === 1 ? "Change used" : `${n} changes: 1 too many` }), " for this day. A change is swapping one producer, or moving the C (a producer you bring in may take the C as part of its swap).");
@@ -358,6 +368,15 @@ function start() {
     const q = ($("fx-q") && $("fx-q").value.trim().toLowerCase()) || "";
     const shown = q ? rows.filter((r) => r.a.toLowerCase().includes(q) || nameOf(r.a).toLowerCase().includes(q)) : rows;
     const full = draft.length >= F.TEAM, price = priceMap(l), spent = draft.reduce((t, a) => t + (price.get(a) || 0), 0);
+    // Price movers (IDEAS #5): each price against the same producer's price on last week's list, when the page has it.
+    const prevList = listOf(weekOf(l.start) - 1), before = prevList ? priceMap(prevList) : null;
+    const move = (r) => {
+      if (!before) return null;
+      if (!before.has(r.a)) return el("span", { class: "fx-move new", title: "Not on last week's list", text: "new" });
+      const d = r.price - before.get(r.a);
+      if (!d) return null;
+      return el("span", { class: `fx-move ${d > 0 ? "up" : "down"}`, title: `${Math.abs(d)} ${d > 0 ? "more" : "less"} than last week (${before.get(r.a)})`, text: `${d > 0 ? "▲" : "▼"}${Math.abs(d)}` });
+    };
     const meter = (h) => { const v = pts(h), m = el("span", { class: "fx-meter" + (v == null ? "" : v >= 103 ? " hi" : v < 90 ? " lo" : "") }, el("i"), el("b", { text: v == null ? "–" : fmt(v, 0) })); m.firstChild.style.setProperty("--p", `${v == null ? 0 : Math.max(4, Math.min(100, (v / 150) * 100))}%`); return m; };
     tbody.replaceChildren(...shown.map((r) => {
       const on = draft.includes(r.a), fits = spent + r.price <= l.budget;
@@ -367,17 +386,33 @@ function start() {
       const little = r.days < F.FORM_DAYS;
       return el("tr", { class: on ? "on" : null },
         el("td", {}, el("span", { class: "fx-prod" }, nameCell(r.a), little ? el("span", { class: "fx-steady s0", title: "Its form is from fewer than 7 days, so its price is less certain" }, el("i"), `Little history · ${r.days} of 7 days`) : null)),
-        el("td", { class: "num" }, el("span", { class: "fx-price", text: String(r.price) })), el("td", { class: "fx-td-form" }, meter(r.form)),
+        el("td", { class: "num" }, el("span", { class: "fx-price", text: String(r.price) }), move(r)), el("td", { class: "fx-td-form" }, meter(r.form)),
         el("td", { class: "num hide-sm", text: `${r.days} / ${F.FORM_DAYS}` }), el("td", { class: "num" }, btn));
     }));
     if (!shown.length) tbody.replaceChildren(el("tr", {}, el("td", { colspan: "5", class: "fx-none", text: `No producer matches "${q}".` })));
     $("pool-sub").textContent = `${l.pool.length} producers to choose from. ${full ? "Your team is full: remove one to add another." : `You have ${Math.max(0, l.budget - spent)} left to spend.`}`;
     const w = weekOf(l.start);
-    $("pool-note").textContent = `Prices are fixed for ${WL(w)}: published once before it started and never changed. Form is from ${dayLabel(dayNo(F.formDays(l.start)[0] ))} to ${dayLabel(dayNo(F.formDays(l.start)[F.FORM_DAYS - 1]))}; the pool is every producer past the VHP Ruler's form gate.${w !== mine.tw ? ` ${WL(mine.tw)}'s list comes out ${when(sheetTime(mine.tw))}.` : ""}`;
+    $("pool-note").textContent = `Prices are fixed for ${WL(w)}: published once before it started and never changed.${before ? ` ▲ and ▼ show the change from ${WL(w - 1)}'s price.` : ""} Form is from ${dayLabel(dayNo(F.formDays(l.start)[0] ))} to ${dayLabel(dayNo(F.formDays(l.start)[F.FORM_DAYS - 1]))}; the pool is every producer past the VHP Ruler's form gate.${w !== mine.tw ? ` ${WL(mine.tw)}'s list comes out ${when(sheetTime(mine.tw))}.` : ""}`;
   }
 
   // ── your week ──
+  // Season view (IDEAS #7): every final week added up (alltime.json, already loaded). My total, weeks played and best
+  // place, and the season's top player. Display only; nothing here is paid from.
+  function renderSeason() {
+    const box = $("fx-season"), at = files.alltime;
+    if (!box) return;
+    const rows = at && Array.isArray(at.rows) ? at.rows.filter((r) => r && typeof r.a === "string" && Number.isFinite(r.pts)) : [];
+    if (!rows.length) { box.hidden = true; return; }
+    const ws = (at.weeks || []).filter(Number.isInteger), span = ws.length ? (ws.length === 1 ? WL(ws[0]) : `${WL(ws[0])} to ${WL(ws[ws.length - 1])}`) : "";
+    const top = [...rows].sort((a, b) => b.pts - a.pts || (a.a < b.a ? -1 : 1))[0], me_ = me() ? rows.find((r) => r.a === me()) : null;
+    const parts = [el("b", { text: "Season so far" }), span ? ` (${span}): ` : ": "];
+    if (me_) parts.push(`you have ${fmt(pts(me_.pts), 2)} points from ${me_.weeks} week${me_.weeks === 1 ? "" : "s"}${Number.isInteger(me_.best) ? `, best place #${me_.best}` : ""}. `);
+    parts.push(top.a === me() ? "You lead the season." : `Top of the season: ${nameOf(top.a)} with ${fmt(pts(top.pts), 2)} points.`);
+    box.replaceChildren(...parts);
+    box.hidden = false;
+  }
   function renderWeek() {
+    renderSeason();
     const now = Date.now(), wNow = weekOf(now), today = dayNo(now), who = me(), wf = files.weeks.get(wNow);
     const scores = daysOf(wf, who), days = F.weekDays(weekStart(wNow)).map(dayNo);
     $("week-sub").textContent = `${WL(wNow)}: ${dayLabel(dayNo(weekStart(wNow)))} to ${dayLabel(dayNo(weekStart(wNow)) + 6)} (UTC days; Sunday is the fun round)`;
@@ -588,6 +623,8 @@ function start() {
     $("fx-kick-s").textContent = `at ${hm(lock)}. The day starts ${hm(dayStart(mine.td))}.`;
     $("fx-weekline").textContent = `Fantasy Producers · ${WL(weekOf(now))}`;
     let step, act = null;
+    if (!picks && (depFailed || filesFailed)) { $("fx-next").replaceChildren(); $("fx-next").hidden = true; return; }   // only the failure line shows
+    $("fx-next").hidden = false;
     if (!picks) step = "Teams open when the Picks games are live. You can look around meanwhile.";
     else if (!me()) step = "Connect a wallet to pick your team.";
     else if (!l) step = sheetWait();
@@ -612,7 +649,7 @@ function start() {
   }
 
   (async () => {
-    try { await setupNet(); } catch { say("Couldn't load the game settings."); }
+    try { await setupNet(); } catch { depFailed = true; say("Couldn't load the game settings."); }
     $("fx-save").addEventListener("click", saveTeam);
     $("fx-reset").addEventListener("click", () => { draft = [...(mine.saved || mine.inForce || [])]; render(); });
     $("fx-share").addEventListener("click", shareTeam);
@@ -624,7 +661,7 @@ function start() {
     if (W && W.subscribe) W.subscribe(() => { draftFor = null; refreshMine(); });
     await loadFiles();
     mine.td = targetDay(); mine.sd = mine.td; mine.tw = weekOf(dayStart(mine.td)); mine.rw = rivalWeek();
-    say(!PICKS ? "Teams open when the Knode Games Picks games are live. Until then you can watch the price list and the league." : "");
+    if (!depFailed && !filesFailed) say(!PICKS ? "Teams open when the Knode Games Picks games are live. Until then you can watch the price list and the league." : "");
     await refreshMine();
     setInterval(() => { if (!document.hidden) renderSheet(); }, 15000);
     setInterval(() => { if (!document.hidden && mine.td != null) $("fx-kick").textContent = clock(lockOfDay(mine.td) - Date.now()); }, 1000);

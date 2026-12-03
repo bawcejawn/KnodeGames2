@@ -84,6 +84,14 @@ test("game:new copies the template and game:check reports what is left, in a tem
   fs.writeFileSync(path.join(tmp, "docs/standards/WEEK_CYCLE.md"), "| Test Game (42) | ... |\n");
   const dest = newGame("testgame", 42, "Test Game", tmp);
   assert.ok(fs.existsSync(path.join(dest, "game.json")));
+  // KIT-MIGRATION-PLAN §9: the intake checklist and the five build prompts come with every new game, names filled in.
+  for (const f of ["INTAKE.md", "PROMPTS.md"]) {
+    const t = fs.readFileSync(path.join(dest, f), "utf8");
+    assert.ok(!/\{\{(slug|name|id|Title)\}\}/.test(t), `${f}: the game's names are filled in`);
+    assert.match(t, /testgame/);
+  }
+  assert.equal((fs.readFileSync(path.join(dest, "PROMPTS.md"), "utf8").match(/^## Prompt [1-5]:/gm) || []).length, 5, "five prompts");
+  assert.match(fs.readFileSync(path.join(dest, "INTAKE.md"), "utf8"), /"Not yet" is `NotYet`/);
   assert.throws(() => newGame("testgame", 42, "Test Game", tmp), /already exists/);
   assert.throws(() => newGame("other", 7, "Other", tmp), /belongs to "race"/);
   // Unfilled: the check fails on placeholders (the template's raw values aren't valid JSON numbers either).

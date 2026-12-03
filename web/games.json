@@ -26,7 +26,7 @@
       "board": { "data": "games-data/fantasy/board.json", "scale": 100, "hide": ["today"],
         "columns": [{ "key": "pts", "label": "Points" }] } },
     { "id": "golf", "name": "Block Golf", "icon": "⛳", "accent": "hot", "short": "Your places in every game set your score.", "kinds": ["free"], "status": "live", "results": true, "href": "golf.html",
-      "line": "Every Knode Games game is a hole: your place on each game's weekly board sets your strokes. Nothing to pick; lowest score wins.",
+      "line": "Every Knode Games game is a hole: your place on each game's weekly board sets your strokes. Nothing to pick; the lowest score tops the board.",
       "board": { "data": "games-data/golf/board.json", "unranked": "Block Golf is free to play: everyone is on one board.",
         "free": { "show": 6, "byPlace": true, "prize": "Block Golf pays no prizes." },
         "columns": [{ "key": "pts", "label": "Points" }, { "key": "topar", "label": "To par" }, { "key": "holes", "label": "Holes played", "wide": true }, { "key": "lost", "label": "Lost balls", "wide": true }] } },
@@ -40,7 +40,7 @@
       "line": "Pick a node. Every hour the unluckiest node is knocked out; jump once if yours goes. Ride the last node standing.",
       "board": { "data": "games-data/lastnode/board.json",
         "unranked": "The Staked board is for wallets with at least 1 VHP staked in Last Node Standing that week.",
-        "free": { "show": 6, "minDays": 3, "prize": "The Free play board pays no VHP prize for now. Players staked in Last Node Standing share its weekly bucket." },
+        "free": { "show": 6, "minDays": 3, "prize": "From week 7 (Sun 6 Dec), 1st and 2nd at the end of the week win 2 and 1 VHP (picks on 3 or more days). Players staked in Last Node Standing share its weekly bucket." },
         "columns": [{ "key": "pts", "label": "Points" }, { "key": "rides", "label": "Rides" },
                     { "key": "jumps", "label": "Jumps", "wide": true }, { "key": "events", "label": "Events", "wide": true }] } },
     { "id": "vs", "name": "Knode Games VS", "icon": "🆚", "accent": "mint", "short": "Pick which producers beat our node.", "kinds": ["free"], "status": "live", "href": "vs.html",
@@ -54,6 +54,7 @@
         "free": { "show": 6, "prize": "More or Fewer is free play and pays no prizes yet." },
         "columns": [{ "key": "pts", "label": "Points" }] } },
     { "id": "combo", "name": "Combo Card", "icon": "🎟️", "accent": "hot", "short": "Put 2 to 10 picks on one card.", "kinds": ["free", "staked"], "status": "live", "href": "combo.html",
-      "line": "Build a card of 2 to 10 picks from the races and Block X. Get every pick right to score points. Free to play; staking is optional, and a stake counts from the next week." }
+      "line": "Build a card of 2 to 10 picks from the races and Block X. Get every pick right to score points. Free to play; staking is optional, and a stake counts from the next week." },
+    { "id": "daily-card", "name": "Tonight's card", "icon": "🌙", "accent": "sun", "short": "Tonight's picks, on one screen.", "kinds": ["free"], "status": "preview", "href": "daily-card.html", "line": "One screen with tonight's first pick from each open game, sent together in one go. Free to play; each game scores its own pick." }
   ]
 }

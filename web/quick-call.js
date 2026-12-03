@@ -62,6 +62,7 @@
       list.forEach(function (b) { count.set(b.signer, (count.get(b.signer) || 0) + 1); });
       var top = Array.from(count.entries()).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3);
       picksEl.replaceChildren();
+      box.hidden = false;
       top.forEach(function (e) {
         var b = el("button", "qc-pick");
         b.type = "button";
@@ -112,6 +113,7 @@
     }
   }
 
-  box.hidden = false;
+  // Owner bot review bug 7 (2 Dec): the box stays hidden until its three picks arrive, so a slow chain never leaves a
+  // big empty card on Home. Once shown, it stays (a later retry shows its own "Couldn't reach" line).
   loadChoices();
 })();
