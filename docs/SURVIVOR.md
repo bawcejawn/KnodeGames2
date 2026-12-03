@@ -68,10 +68,10 @@ About 1,020 bytes per player. As one file Survivor would stop at about 1,900 pla
 |---|---|---|
 | K1 | `scoreRound`'s 6th argument `{ seasonStaked, seasonStart, seasonWeek }` | In the kit (`kit/recorder/runtime.ts`) |
 | G7 | `ctx.blockAt(ms)` | On `main` (#280) |
-| K4 | `liveWeek` | In the kit |
+| K4 | `liveWeek` | In the kit. B3: the open copy doesn't read the week's stakes (they're read only after the week ends); every wallet shows as free play, and the file says `stakesUnread: true` |
 | K8 | `ctx.fallback` | In the kit |
-| K1b | `firstStaked` in the season context: the wallets with a counted stake in the season's first week; and the kit's paid set in a season's later weeks limited to them (owner 16 Nov, Repo Lens J12-1) | **Asked of Architecture** (16 Nov). Needed before Season 1's second week (week 8, Mon 14 Dec); until then a second week's run stops instead of guessing a board |
-| K9 | `ctx.decided` in `inputsFor` and `resultOf`: each of the season's published rounds by id, decided with its `"card"` or by the game's `"fallback"` | **Asked of Architecture** (14 Nov). Needed only for the no-card rule; until then a day with no card stays pending |
+| K1b | `firstStaked` in the season context: the wallets with a counted stake in the season's first week; and the kit's paid set in a season's later weeks limited to them (owner 16 Nov, Repo Lens J12-1) | In the kit (B3): the week file names them (`firstStaked`), `tally` limits staked rows and the staked board to them, and the publish check rebuilds them from the first week's file |
+| K9 | `ctx.decided` in `inputsFor` and `resultOf`: each of the season's published rounds by id, decided with its `"card"` or by the game's `"fallback"` | In the kit (B3): the season's earlier week files and this week's published copy |
 | Pin | `vaultGames.3.kit` (with `liveWeek: true`, `seasonWeeks: 2`) | In this PR; the Vault chat confirms |
 | K3, K5 | Free-prize conditions | Later; the free prize is OFF |
 | K6 | The ruler's `mode` in card settings | In the kit; Survivor stays on mode A for Season 1 (Ruler chat, 13 Nov) |
