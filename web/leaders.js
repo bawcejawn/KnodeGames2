@@ -123,7 +123,7 @@
     if (!first) return;
     const q = g.id === "questions";
     nav.setAttribute("aria-label", g.name);
-    first.textContent = q ? "Questions" : "Play";
+    first.textContent = "Play";   // the same top for every game, Questions included (D-1103 item 1)
     first.setAttribute("href", q || !/^[a-z0-9-]+\.html(#[a-z0-9-]+)?$/.test(g.href || "") ? "#play" : g.href);
   }
 
