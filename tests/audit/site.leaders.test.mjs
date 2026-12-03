@@ -106,3 +106,28 @@ test("Block X board: the medal rule picks the right players (run in a sandbox)",
   assert.equal(d.week.rows[0].pts, 1.79);
   assert.equal(d.week.rows[0].correct, 2, "count columns aren't scaled");
 });
+
+// Survivor on the Leaderboards page (IDEAS A1, Thu 3 Dec): its pts is one standing number (math.js standingOf), so
+// the page splits it into "Days in" and "Lives" exactly as decodeStanding does; no medals until the game pays (earns).
+test("Survivor board: days-lives decode matches math.js, no raw standing shown, no medals, a soon line in ET", async () => {
+  const g = JSON.parse(read("web/games.json")).games.find((x) => x.id === "survivor");
+  assert.equal(g.board.data, "games-data/survivor/board.json");
+  assert.equal(g.board.decode, "days-lives");
+  assert.equal(g.board.earns, true, "medals only from the recorder's earns marks (none while the season is practice)");
+  assert.deepEqual(g.board.columns.map((c) => c.key), ["days", "lives"]);
+  assert.deepEqual(g.board.hide, ["today", "all"], "a season standing has no Today and can't be added across weeks");
+  assert.match(g.board.soon, /Sun 6 Dec after 7 PM ET/);
+  assert.ok(g.board.soon.length <= 100 && g.board.unranked.length <= 160 && g.board.free.prize.length <= 160);
+  assert.doesNotMatch(JSON.stringify(g.board), /\bbet\b|wager|gambl|jackpot|odds/i);
+  const js = read("web/leaders.js");
+  assert.match(js, /decode: b\.decode === "days-lives" \? "days-lives" : ""/, "games.json can only ask for the one known decode");
+  const src = js.match(/const SURVIVOR_SCALE = 16384;\s*function daysLives\(pts\) \{[\s\S]*?\n  \}/)[0];
+  const daysLives = new Function(`${src}; return daysLives;`)();
+  const S = await import(new URL(`../../games/survivor/math.js`, import.meta.url));
+  for (const x of [{ days: 0, lives: 2, total: 0 }, { days: 3, lives: 2, total: 1500 }, { days: 6, lives: 1, total: 16383 }, { days: 12, lives: 0, total: 999 }]) {
+    const v = S.standingOf(x), d = S.decodeStanding(v);
+    assert.deepEqual(daysLives(v), { days: d.days, lives: d.lives });
+    assert.deepEqual(daysLives(v), { days: x.days, lives: x.lives });
+  }
+  assert.deepEqual(daysLives(undefined), { days: 0, lives: 0 });
+});
