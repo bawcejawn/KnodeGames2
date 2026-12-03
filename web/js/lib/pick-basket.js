@@ -101,3 +101,20 @@ export function manaLine(askedUnits, leftWhole, capWhole, payer = "sponsor", own
   const l = leftWhole === null || capWhole === null ? "" : `${leftWhole} of ${capWhole} free Mana left`;
   return [a, "Knode's Mana sponsor pays", l].filter(Boolean).join(" · ");
 }
+
+/** PR C: card-flow (web/card-flow.js, UI Hub #278) keeps one basket per wallet under `kg-basket:<game>:<wallet>`
+ *  as [{ id, card, value, label, at }]. The Daily Card's old basket (`kg-pick-basket:v1:<wallet>`) is moved there
+ *  once, so no waiting pick is lost (UI Hub's note on #288). Pure: returns the card-flow list (old picks first, no
+ *  duplicate ids, at most MAX), keeping only the fields the Daily Card needs to send again. */
+export const FLOW_GAME = "daily-card";
+export const flowKey = (addr) => `kg-basket:${FLOW_GAME}:${String(addr || "")}`;
+export function toFlow(oldPicks, existing = []) {
+  const out = [], seen = new Set();
+  const add = (p) => { if (!p || typeof p.id !== "string" || seen.has(p.id) || out.length >= MAX) return; seen.add(p.id); out.push(p); };
+  for (const p of parse({ v: 1, picks: oldPicks })) {
+    add({ id: p.key, value: p.choice, label: `${p.label}: ${p.shown}`, at: 0,
+      card: { id: p.key, game: p.game, round: p.round, locksAt: p.locksAt, label: p.label, shown: p.shown } });
+  }
+  for (const p of Array.isArray(existing) ? existing : []) add(p);
+  return out;
+}

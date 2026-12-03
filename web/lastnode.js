@@ -90,6 +90,8 @@ import * as SP from "./js/lib/send-picks.js";
   const nameOf = (a) => (!isAddr(a) ? "–" : (window.KNames && typeof window.KNames.name === "function" && window.KNames.name(a)) || NAMES[a] || shortAddr(a));
   const fmt = (n, d = 0) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const ET = "America/New_York";
+  const etClock = (t) => `${new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: ET })} ET`;
   const dayTime = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
   const dur = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : m >= 1 ? `${m} min` : `${s} s`; };
   const steps = (x) => fmt(x / L.H_SCALE, 0);
@@ -258,8 +260,28 @@ import * as SP from "./js/lib/send-picks.js";
     track.append(el("button", { class: "ln-more", type: "button", "aria-expanded": String(lanesAll), onclick: () => { lanesAll = !lanesAll; render(); } },
       lanesAll ? "Show fewer nodes" : `Show all ${SL.total} nodes (${SL.hidden} more)`));
   }
+  /** IDEAS A2: the latest finished race (the shown one if it's over, else the one before), cut by cut. */
+  function renderStory(ev) {
+    const box = $("story-box");
+    if (!box) return;
+    for (const e of [ev, L.eventOf(ev.start - L.PERIOD)]) {
+      const d = days.get(e.day);
+      if (!d || !d.field || d.void) continue;
+      const r = result(d);
+      if (!r.done) continue;
+      const lines = L.raceStory(r.cuts, r.winner, nameOf, (at) => etClock(d.start + at * H));
+      if (!lines.length) continue;
+      // RL6 (#357): player times in ET, never the device's time zone.
+      $("story-sub").textContent = `${new Date(d.start).toLocaleDateString("en-US", { weekday: "long", timeZone: ET })} ${etClock(d.start)} race`;
+      $("story").replaceChildren(...lines.map((t) => el("li", { text: t })));
+      box.hidden = false;
+      return;
+    }
+    box.hidden = true;
+  }
   function render() {
     const now = nowT(), { ev, df } = shownEvent(now);
+    renderStory(ev);
     $("ev-title").textContent = `${new Date(ev.start).toLocaleDateString(undefined, { weekday: "long" })} ${clock(ev.start)} event`;
     const track = $("track");
     const tag = (text, cls) => { $("ev-tag").textContent = text; $("ev-tag").className = `ln-tag ${cls}`; };
@@ -503,6 +525,26 @@ import * as SP from "./js/lib/send-picks.js";
   }
   const drafts = new Map();        // round → the node chosen on a card but not sent yet (kept across redraws)
   /** Node cards to choose from, and one button that sends the choice. */
+  /** IDEAS A3: the last 7 finished races (published day files), read once, only when the pick list is first shown.
+   *  null until read; shown only with 3 or more finished races. Same three counts for every node; the list keeps its order. */
+  let history = null, historyAsked = false;
+  async function loadHistory(before) {
+    if (historyAsked) return;
+    historyAsked = true;
+    const evs = [];
+    // 8 back, so a race still running before the next one doesn't leave only 6 finished ones.
+    for (let k = 1, e = L.eventOf(before - L.PERIOD); k <= 8; k++, e = L.eventOf(e.start - L.PERIOD)) evs.push(e);
+    await Promise.all(evs.filter((e) => !days.has(e.day)).map((e) => loadDay(e.day)));
+    const races = [];
+    for (const e of evs) {
+      const d = days.get(e.day);
+      if (!d || !d.field || d.void) continue;
+      const r = result(d);
+      if (r.done && races.length < 7) races.push({ nodes: d.field.nodes.map((x) => x.a), cuts: r.cuts, winner: r.winner });
+    }
+    history = races.length >= 3 ? races : null;
+    if (history) render();
+  }
   function picker(label, options, current, onPick, cls = "", round = null, df = null, withButton = true) {
     const rel = reliability(df);
     const want = round != null && drafts.has(round) ? drafts.get(round) : current;
@@ -510,9 +552,10 @@ import * as SP from "./js/lib/send-picks.js";
       const info = nodeInfo(a, df), r0 = rel.get(a), r = Number.isFinite(r0) && info && info.r ? r0 / info.r : r0;
       const b = el("button", { type: "button", class: "ln-card", style: `--node:${colorOf(a)}`, "aria-pressed": String(a === want),
         onclick: () => { if (round != null) drafts.set(round, a); render(); } },
-        badge(a, "sm"), el("b", { text: NAMES[a] || `${a.slice(0, 4)}…${a.slice(-3)}` }),
+        badge(a, "sm"), el("b", { text: nameOf(a) }),
         el("small", {}, el("span", { text: info ? (RULER ? `${fmt(Number(BigInt(info.own) / 100000000n), 0)} VHP` : `${fmt(info.h, 2)} steps a block`) : "" }), el("span", { text: Number.isFinite(r) ? `${fmt(r * 100, 0)}% on par` : "" })),
-        el("span", { class: "ln-rel", "aria-hidden": "true" }, el("i", { style: `width:${Number.isFinite(r) ? Math.min(100, Math.round(r * 100)) : 0}%` })));
+        el("span", { class: "ln-rel", "aria-hidden": "true" }, el("i", { style: `width:${Number.isFinite(r) ? Math.min(100, Math.round(r * 100)) : 0}%` })),
+        history ? el("small", { class: "ln-hist", text: L.recordLine(L.nodeRecord(history, a)) }) : null);
       if (sending) b.disabled = true;
       return b;
     }));
@@ -544,6 +587,13 @@ import * as SP from "./js/lib/send-picks.js";
     } }, "Copy my race");
     return el("div", { class: "ln-share-row" }, btn, note, pre);
   }
+  /** "2026-12-02" → "Wed 2 Dec" (the recorder's day string; read as a calendar date, no time zone shift). */
+  function dayLabel(day) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+    if (!m) return day;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12));
+    return `${d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} ${+m[3]} ${d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}`;
+  }
   function renderMe(ev, df, res, st) {
     const box = $("me"), now = nowT(), who = me(), parts = [];
     $("me-who").textContent = !picksContract ? "" : who ? `as ${nameOf(who)}${W.kind === "guest" ? " (playing free as a guest)" : ""}` : "";
@@ -557,6 +607,12 @@ import * as SP from "./js/lib/send-picks.js";
         ...(pl ? [el("p", { class: "note", style: "margin:0", text: pl })] : []),
         el("button", { class: "ln-go ln-go-big", type: "button", onclick: () => (TESTNET || !W || typeof W.connect !== "function" ? walletButton() : W.connect()) }, "Play free: pick a node"));
       return;
+    }
+    // IDEAS 3: the last finished race (board.json's `today`), once the page has moved on to another day's race.
+    const bt = board && board.today;
+    if (!TESTNET && bt && typeof bt.day === "string" && bt.day !== ev.day) {
+      const recap = L.recapLine(board, who, dayLabel(bt.day));
+      if (recap) parts.push(el("p", { class: "ln-recap", text: recap }));
     }
     // Fix-check LNF-25: between the lock and the start, your locked pick for the race about to start.
     const locked = df && df.field && now < ev.start && now >= lockAt(ev.round) ? picksFor(ev) : null;
@@ -581,6 +637,7 @@ import * as SP from "./js/lib/send-picks.js";
     else if (!nx.open) parts.push(el("p", { class: "note", style: "margin:0", text: `Picks for the ${dayTime(nx.start)} event open at ${clock(nx.opens)} (in ${dur(nx.opens - now)}).` }));
     else {
       const nodes = nf.field.nodes.map((x) => x.a), kS = `s:${nx.round}`, kB = `b:${nx.round}`;
+      if (!historyAsked) loadHistory(nx.start).catch(() => { /* history is optional */ });
       const start = drafts.has(kS) ? drafts.get(kS) : mineNext && mineNext.start;
       const backup0 = drafts.has(kB) ? drafts.get(kB) : mineNext && mineNext.backup;
       const backup = backup0 && backup0 !== start ? backup0 : null;
@@ -596,6 +653,7 @@ import * as SP from "./js/lib/send-picks.js";
         el("h3", { class: "ln-pick-h", text: "Backup (optional)" }),
         el("p", { class: "note", style: "margin:0 0 8px", text: "The first time your node is cut, your backup takes over automatically if it's still standing. One jump per event; riding the last node after a jump scores +3 instead of +5." }),
         picker("Backup", nodes.filter((a) => a !== start), backup, null, "ghost", kB, nf, false),
+        history ? el("p", { class: "note ln-hist-note", text: L.HISTORY_NOTE }) : null,
         backup ? el("button", { class: "btn ghost", type: "button", onclick: () => { drafts.set(kB, null); render(); } }, "No backup") : null,
         go));
     }

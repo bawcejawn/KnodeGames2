@@ -213,7 +213,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -d "$IN" ]; then echo "Nothing to publish."; exit 0; fi
-          bad=$(find "$IN" -mindepth 1 \( -type l -o \( -type d ! -path "$IN/h" ! -path "$IN/d" \) -o \( -type f ! -regex "$IN/[hd]/\(0\|[1-9][0-9]*\)\.json" ! -path "$IN/remove.txt" \) \) -print)
+          bad=$(find "$IN" -mindepth 1 \( -type l -o \( -type d ! -path "$IN/h" ! -path "$IN/d" ! -path "$IN/p" ! -path "$IN/p/h" \) -o \( -type f ! -regex "$IN/[hd]/\(0\|[1-9][0-9]*\)\.json" ! -regex "$IN/p/h/\(0\|[1-9][0-9]*\)\.json" ! -path "$IN/remove.txt" ! -path "$IN/p/producers.json" \) \) -print)
           if [ -n "$bad" ]; then echo "::error::Refusing to publish unexpected files: $bad"; exit 1; fi
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git init -q work
@@ -223,7 +223,7 @@ jobs:
             parent=$(git -C work rev-parse FETCH_HEAD)
             git -C work ls-tree -r -z --name-only FETCH_HEAD > "$RUNNER_TEMP/pubfiles"
             while IFS= read -r -d '' f; do
-              if [[ "$f" =~ ^[hd]/(0|[1-9][0-9]{0,8})\.json$ ]]; then mkdir -p "$RUNNER_TEMP/published/${f%/*}"; git -C work show "FETCH_HEAD:$f" > "$RUNNER_TEMP/published/$f"; fi
+              if [[ "$f" =~ ^[hd]/(0|[1-9][0-9]{0,8})\.json$ || "$f" =~ ^p/h/(0|[1-9][0-9]{0,8})\.json$ || "$f" == "p/producers.json" ]]; then mkdir -p "$RUNNER_TEMP/published/${f%/*}"; git -C work show "FETCH_HEAD:$f" > "$RUNNER_TEMP/published/$f"; fi
             done < "$RUNNER_TEMP/pubfiles"
           fi
           /usr/bin/python3 -I -B - "$IN" "$RUNNER_TEMP/published" "$KEEP" <<'PY'
@@ -352,6 +352,30 @@ jobs:
               mid0, mid1 = 2 * below + qn, 2 * below + 2 * qn + qn1
               r = (mid0 * (M - f) + mid1 * f) * M // (2 * total * M)
               return M - 1 if lam > 0 and r >= M else r
+
+
+          def p_more_of(lam, line_halves):
+              """Card mode (D-1094): P(Poisson(λ) > line_halves ÷ 2) in millionths, as pMoreOf in vhp-ruler.js."""
+              lam, line_halves = _int(lam), _int(line_halves)
+              if lam < 0:
+                  raise ValueError("pMoreOf needs λ ≥ 0")
+              if line_halves < 1 or line_halves % 2 != 1:
+                  raise ValueError("pMoreOf needs an odd number of half blocks (a line at x.5)")
+              k = (line_halves + 1) // 2
+              if lam == 0:
+                  return 0
+              q, i, total, below = PCT_SCALE, 0, 0, 0
+              while True:
+                  if i < k:
+                      below += q
+                  total += q
+                  nx = q * lam // (M * (i + 1))
+                  i += 1
+                  if nx == 0 and i * M > lam and i > k:
+                      break
+                  q = nx
+              r = (total - below) * M // total
+              return 1 if r < 1 else M - 1 if r > M - 1 else r
 
 
           def fpct(n, a, b, x):
@@ -691,6 +715,33 @@ jobs:
           def _not_yet(L, h0, h1):
               r = sorted((x for x in L.pending if x["h0"] <= h1 and x["h1"] >= h0), key=lambda x: x["h0"])[0]
               return "not yet: unverified chained hours in the card's windows (from block %d); it is made once the next live hour checks them" % r["h0"]
+
+
+          def producers_file(L, week, week_from):
+              """The public producers file (p/producers.json), byte for byte the same as the JS producersFile."""
+              if not isinstance(week, int) or isinstance(week, bool) or week < 0 or not isinstance(week_from, int) or isinstance(week_from, bool):
+                  raise ValueError("producersFile: week and weekFrom must be whole numbers")
+              H = L.to + 1
+              d0, w0, N = max(L.valid_from, H - AVG), max(L.valid_from, week_from), L.N(H)
+
+              def luck(s, e):
+                  return str(s * M * M // e) if e > 0 else None
+
+              rows = []
+              for a in L.addrs:
+                  b24 = L.signed_in(a, d0, H - 1)
+                  if b24 == 0:
+                      continue
+                  vhp, e24 = L.eff(a, H), L.share_sum(a, d0, H - 1)
+                  bW = L.signed_in(a, w0, H - 1) if w0 <= H - 1 else 0
+                  eW = L.share_sum(a, w0, H - 1) if w0 <= H - 1 else 0
+                  act = L.signed_in(a, H - ACTIVE, H - 1) > 0
+                  rows.append({"a": a, "vhp": str(vhp), "share": str(vhp * M // N if N > 0 else 0), "form": str(form_of(L, a, H)["form"]),
+                               "blocks24h": b24, "expected24h": str(e24), "luck24h": luck(b24, e24),
+                               "blocksWeek": bW, "expectedWeek": str(eW), "luckWeek": luck(bW, eW),
+                               "lastBlock": L.signed_blocks(a, L.frm, L.to)[-1], "active": act, "listed": act and b24 >= 10})
+              rows.sort(key=lambda r: (-int(r["vhp"]), r["a"]))
+              return json.dumps({"v": 1, "asOfBlock": L.to, "week": week, "weekFromBlock": week_from, "producers": rows}, separators=(",", ":"))
 
 
           def newcomer(L, a, T):
@@ -1893,6 +1944,44 @@ jobs:
               return errs
 
 
+          PRODUCERS_FILE = "p/producers.json"
+          _PRODUCERS_HOUR = re.compile(r"p/h/(0|[1-9][0-9]{0,8})\.json")
+
+
+          def producers_check(tree, text, prev_text):
+              """The recorder's p/producers.json against the data it will be published with (tree: the h/ and d/ files after
+              this run). Every number is rebuilt here; only the week and its first block are taken from the file, and those are
+              checked against the last published file. Returns a list of errors (empty = OK)."""
+              try:
+                  f = json.loads(text)
+              except Exception:
+                  return ["p/producers.json isn't JSON"]
+              if not isinstance(f, dict) or list(f.keys()) != ["v", "asOfBlock", "week", "weekFromBlock", "producers"] or f["v"] != 1:
+                  return ["p/producers.json isn't a version-1 producers file"]
+              week, wfb = f["week"], f["weekFromBlock"]
+              if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in (week, wfb)):
+                  return ["p/producers.json: week and weekFromBlock must be whole numbers"]
+              try:
+                  L, _ = ledger_of_tree(tree)
+              except Exception as e:
+                  return ["p/producers.json: the data doesn't load (%s)" % str(e)[:200]]
+              if f["asOfBlock"] != L.to:
+                  return ["p/producers.json is as of block %s, the data ends at %d" % (f["asOfBlock"], L.to)]
+              if wfb > L.to:
+                  return ["p/producers.json: the week starts after the data ends"]
+              if prev_text:
+                  try:
+                      pv = json.loads(prev_text)
+                      pw, pb = int(pv["week"]), int(pv["weekFromBlock"])
+                  except Exception:
+                      pw = pb = None
+                  if pw is not None and (week < pw or (week == pw and wfb != pb) or (week > pw and wfb <= pb)):
+                      return ["p/producers.json: week %d from block %d doesn't follow the published week %d from block %d" % (week, wfb, pw, pb)]
+              if producers_file(L, week, wfb) != text:
+                  return ["p/producers.json: the numbers aren't the ruler's (rebuilt here from the data)"]
+              return []
+
+
           def publish_main(argv):
               """argv: incoming dir, published dir, keep days. Env RPC_VERIFY (a third node, optional) or RPC_CHECK: every new
               block is read again there by this job. Exit 0 = publish, 1 = refuse."""
@@ -1906,8 +1995,49 @@ jobs:
                   with open(rf, encoding="utf-8") as fh:
                       removals = [x for x in fh.read().split("\n") if x]
               errs, warns = publish_check(incoming, published, removals, keep)
+              prod = None
+              if PRODUCERS_FILE in other and not os.path.islink(os.path.join(inc_dir, "p", "producers.json")):
+                  other = [p for p in other if p != PRODUCERS_FILE]
+                  with open(os.path.join(inc_dir, "p", "producers.json"), "rb") as fh:
+                      prod = fh.read().decode("utf-8", "replace")
+              # the same file kept by block-hour (p/h/<n>.json), so a card can pin the one it was built from: one per run, only
+              # with p/producers.json, named by its asOfBlock's block-hour, byte for byte the same
+              hourly = [p for p in other if _PRODUCERS_HOUR.fullmatch(p) and not os.path.islink(os.path.join(inc_dir, p))]
+              if prod is not None and len(hourly) == 1:
+                  other = [p for p in other if p != hourly[0]]
               for p in other:
                   errs.append("unexpected file %s" % p)
+              if prod is not None and not errs:
+                  tree = {p: t for p, t in published.items() if p not in removals}
+                  tree.update({p: t for p, t in incoming.items() if p not in removals})
+                  prev = None
+                  pf = os.path.join(pub_dir, "p", "producers.json")
+                  if os.path.isfile(pf) and not os.path.islink(pf):
+                      with open(pf, "rb") as fh:
+                          prev = fh.read().decode("utf-8", "replace")
+                  perrs = producers_check(tree, prod, prev)
+                  if perrs:
+                      # the hours were checked on their own: they still go; only the producers file is held back (removed here,
+                      # so the push step never copies it), with a red line for a look
+                      os.remove(os.path.join(inc_dir, "p", "producers.json"))
+                      for e in perrs:
+                          print("::error::" + e + " (the producers file is not published this run; the hours are)")
+                  if len(hourly) == 1:
+                      hp = os.path.join(inc_dir, hourly[0])
+                      herr = None
+                      if perrs:
+                          herr = "held back with p/producers.json"
+                      else:
+                          with open(hp, "rb") as fh:
+                              htext = fh.read().decode("utf-8", "replace")
+                          n = int(_PRODUCERS_HOUR.fullmatch(hourly[0]).group(1))
+                          if htext != prod:
+                              herr = "isn't the same bytes as p/producers.json"
+                          elif json.loads(prod)["asOfBlock"] // HOUR != n:
+                              herr = "is named for another block-hour than the file's asOfBlock"
+                      if herr:
+                          os.remove(hp)
+                          print("::error::%s %s (not published this run)" % (hourly[0], herr))
               new_hours = [t for p, t in sorted(incoming.items()) if p.startswith("h/") and p not in published]
               if not errs and new_hours:
                   # #D-10 M-1: the record job runs repository code and npm packages; this job runs neither, and reads every new
@@ -1934,6 +2064,11 @@ jobs:
               """A Ledger over the published vhp-data (h/ and d/ files), every hour checked in order. For a game's publish job:
               recompute its cards from the ruler's data (§7). Returns (Ledger, checks)."""
               tree, _ = _read_tree(data_dir)
+              return ledger_of_tree(tree)
+
+
+          def ledger_of_tree(tree):
+              """load_ledger over {path: text} (h/ and d/ files) instead of a folder."""
               texts = {}
               for p, t in tree.items():
                   m = _DAY_FILE.fullmatch(p)
@@ -2005,6 +2140,13 @@ jobs:
           # the checks passed: the published files, plus the new ones, minus the removals
           mkdir -p tree && cp -R "$RUNNER_TEMP/published/." tree/ 2>/dev/null || true
           for d in h d; do if [ -d "$IN/$d" ]; then mkdir -p "tree/$d"; cp "$IN/$d/"*.json "tree/$d/"; fi; done
+          if [ -f "$IN/p/producers.json" ]; then mkdir -p tree/p; cp "$IN/p/producers.json" tree/p/producers.json; fi
+          for f in "$IN"/p/h/*.json; do if [ -f "$f" ]; then mkdir -p tree/p/h; cp "$f" tree/p/h/; fi; done
+          # keep the producers file of the last 360 block-hours (15 days: the kit re-reads this week and all of last week)
+          if [ -d tree/p/h ]; then
+            newest=$(ls tree/p/h | sed -n 's/^\([0-9][0-9]*\)\.json$/\1/p' | sort -n | tail -1)
+            for f in tree/p/h/*.json; do [ -f "$f" ] || continue; n=$(basename "$f" .json); if [ -n "$newest" ] && [ "$n" -lt $((newest - 360)) ]; then rm -f "$f"; fi; done
+          fi
           if [ -f "$IN/remove.txt" ]; then while IFS= read -r f || [ -n "$f" ]; do [ -n "$f" ] && rm -f "tree/$f"; done < "$IN/remove.txt"; fi
           cd tree
           git init -q -b vhp-data

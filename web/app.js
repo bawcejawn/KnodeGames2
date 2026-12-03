@@ -1222,7 +1222,9 @@
     return el("div", { class: "race" }, head, bar, ...body);
   }
 
-  function questionCard(q, mode) {
+  /** opt.pick(option, label): card mode (D-1094); the tap goes into the card flow's basket instead of sending.
+   *  opt.readOnly: the "All open questions" fold; shown, not answered there (one way to answer). */
+  function questionCard(q, mode, opt = {}) {
     const mine = myAnswer(q);
     const oc = outcomeOf(q);
     const left = q.lockTime - nowMs();
@@ -1244,9 +1246,9 @@
       else if (oc && oc !== 1000 && mine === o.index) cls += " wrong";
       const canAnswer = mode === "open" && mine === null && q.hashOk !== false && (S.demo || q.hashOk === true) && (S.demo || wordingHashed(q)) && !sendingNow(q.chainId);
       return el("button", {
-        class: cls, type: "button", disabled: !canAnswer,
+        class: cls, type: "button", disabled: !canAnswer || !!opt.readOnly,
         "aria-label": yn ? optionWords(q, o) : `Option ${optName(q, o.index)}: ${optionWords(q, o)}`,
-        onclick: () => answer(q, o.index),
+        ...(opt.pick ? { onclick: () => opt.pick(o.index, `${qTag(q)} ${optName(q, o.index)}`) } : { onclick: () => answer(q, o.index) }),
       }, yn ? null : el("span", { class: "letter" }, optName(q, o.index)), el("span", { class: "opt-text" }, ...optLabel(optionWords(q, o))));
     }));
     const act = oc && oc !== 1000 && (S.demo || q.result?.option + 1 === oc) ? actualText(q) : null;   // only once decided on chain
@@ -1460,6 +1462,115 @@
     for (const id of ["#remind-body", "#welcome-remind"]) { const b = $(id); if (b && b.replaceChildren) b.replaceChildren(remindersCard()); }
   }
 
+  // ═══════════════ card mode (D-1094): one question at a time ═══════════════
+  // UI Hub's KCardFlow (card-flow.js) shows one open question at a time; each answer goes into a basket on this device
+  // and "Send my picks" sends them, one answer per transaction (the sponsor batch has no Vault answer row). After the
+  // last one: "All done. Next questions in X". Without card-flow.js, or with no open questions, the page works as before.
+  const CARD = { root: null, flow: null, fold: null, sig: "", busy: false };
+  const CARD_MAX = 4;   // one round
+  const qById = (id) => S.questions.find((q) => String(q.chainId) === String(id));
+  /** Can this question be answered from this page now (the same test as the answer buttons). */
+  const answerable = (q, now) => !!q && now < q.lockTime && myAnswer(q) === null && q.hashOk !== false
+    && (S.demo || q.hashOk === true) && (S.demo || wordingHashed(q)) && !sendingNow(q.chainId);
+  /** The first open question not answered, not in the basket and not on its way. */
+  function nextCard(open, inBasket, now) {
+    return open.find((q) => !inBasket[String(q.chainId)] && answerable(q, now)) || null;
+  }
+  /** "Next questions in 3 h 12 min (Wed 7:00 PM your time)" for the All done screen. */
+  function nextQuestionsText(nextRound, now) {
+    return nextRound ? `Next questions in ${duration(nextRound.releaseAt - now)} (${dayTime(nextRound.releaseAt)} your time).` : "New questions come out Monday to Saturday.";
+  }
+  /** Rule 16 (INBOX): before Send, the Mana estimate and who pays. Each answer is its own send, up to 1.2 Mana each
+   *  (games/questions/game.json sponsor manaLimit); who pays follows the wallet kind, as on the other game pages. */
+  const ANSWER_MANA = 1.2;
+  function manaText(n, kind, ownMana) {
+    const est = `${n === 1 ? "1 send" : `${n} sends, one per answer`}, up to ${(ANSWER_MANA * n).toFixed(1)} Mana`;
+    const who = kind === "guest" ? "free: Knode Games' Mana sponsor pays"
+      : kind === "vault" ? "KOIN Vault decides who pays"
+      : ownMana ? "your wallet has its own Mana, so it pays"
+      : "free while today's free Mana lasts, then your own Mana";
+    return `${est} · ${who}`;
+  }
+  /** Kondor only: a wallet holding at least the sponsor's selfPayMin (25 Mana) pays for itself first (sponsor v4), so the
+   *  line under Send must not say "free". Read once per wallet in the background; until it answers, the usual line shows.
+   *  Replaced by KWallet.planBatch(...).line once #294 is on main. */
+  const OWN = { who: "", has: false };
+  function checkOwnMana() {
+    const W = typeof window !== "undefined" ? window.KWallet : null;
+    const who = S.account || "";
+    if (who === OWN.who) return;
+    OWN.who = who; OWN.has = false;
+    const min = W && W.sponsor && W.sponsor.selfPayMin;
+    if (!who || !W || W.kind !== "kondor" || !W.provider || typeof min !== "string" || !/^[0-9]{1,12}$/.test(min) || BigInt(min) <= 0n) return;
+    Promise.resolve().then(() => W.provider.getAccountRc(who)).then((rc) => {
+      if (OWN.who !== who) return;   // the wallet changed while we read
+      OWN.has = BigInt(rc) >= BigInt(min);
+      if (OWN.has && CARD.flow && !CARD.busy) { CARD.sig = ""; CARD.flow.refresh(); }
+    }).catch(() => {});   // a bad answer (BigInt throws) keeps the usual line, with no console error (RL7 nit)
+  }
+  /** Send the basket in turn, one answer per transaction; report which went in. */
+  async function sendPicks(picks) {
+    const sent = [], failed = [];
+    CARD.busy = true;
+    try {
+      for (const p of picks) {
+        const q = qById(p.id);
+        if (q && myAnswer(q) !== null) { sent.push(p.id); continue; }   // already in on chain (another tab or device): nothing to send
+        // A saved pick comes from this browser's storage, which can be edited: send it only if it is a choice the card offers.
+        const ok = q && (q.options || []).some((o) => o.index === p.value) ? await answer(q, p.value) : false;
+        (ok ? sent : failed).push(p.id);
+        if (!ok && !S.account) break;   // no wallet (closed the connect box): stop asking
+      }
+    } finally { CARD.busy = false; }
+    return { sent, failed };
+  }
+  /** Card mode in #open-questions. Returns false when the page should show its usual list instead. */
+  function renderCards(oq, open, now, nextRound) {
+    if (typeof window === "undefined" || !window.KCardFlow) return false;
+    const inBasket = {};
+    (CARD.flow ? CARD.flow.basket() : []).forEach((p) => { inBasket[p.id] = true; });
+    if (!open.length && !Object.keys(inBasket).length) { CARD.sig = ""; return false; }   // "on their way" / "next ones" text
+    checkOwnMana();
+    if (!CARD.root) CARD.root = el("div", { class: "q-cards" });
+    const fold = el("details", { class: "kg-more q-all-open", open: !!(CARD.fold && CARD.fold.open) }, el("summary", {}, `All open questions (${open.length})`),
+      ...open.map((q) => questionCard(q, "open", { readOnly: true })));
+    CARD.fold = fold;   // stays open across page ticks if the player opened it
+    oq.replaceChildren(CARD.root, fold);
+    if (!CARD.flow) {
+      CARD.flow = window.KCardFlow.mount(CARD.root, {
+        game: "questions",
+        wallet: () => S.account || "",
+        max: CARD_MAX,
+        // A card is just { id } (the chain id): the basket saved on this device never holds the question itself.
+        next: (basket) => { const q = nextCard(S.questions.filter((x) => nowMs() < x.lockTime).sort((a, b) => a.chainId - b.chainId), basket, nowMs()); return q ? { id: String(q.chainId) } : null; },
+        render: (c, pick) => questionCard(qById(c.id), "open", { pick }),
+        // Locked = past its close time. Before any question has loaded a saved pick is kept; after, an unknown id is dropped.
+        stillOpen: (p) => { const q = qById(p.id); return q ? nowMs() < q.lockTime : S.questions.length === 0; },
+        send: sendPicks,
+        mana: (n) => manaText(n, window.KWallet && window.KWallet.kind, OWN.has),
+        doneText: () => nextQuestionsText(roundsAt(nowMs()).next, nowMs()),
+        progress: () => {
+          const b = CARD.flow ? CARD.flow.basket().length : 0;
+          const all = S.questions.filter((q) => nowMs() < q.lockTime);
+          return { at: all.filter((q) => myAnswer(q) !== null || sendingNow(q.chainId)).length + b, of: all.length, label: "this round" };
+        },
+        connect: () => connect(),
+      });
+      CARD.sig = cardSig(open, inBasket, now, nextRound);
+      return true;
+    }
+    // Redraw only when what the player sees changes (a new card, a send, a wallet switch, the minute on All done),
+    // so the card doesn't slide out and back in on every page tick.
+    const sig = cardSig(open, inBasket, now, nextRound);
+    if (sig !== CARD.sig && !CARD.busy) { CARD.sig = sig; CARD.flow.refresh(); }   // never mid-send: the flow redraws itself after
+    return true;
+  }
+  function cardSig(open, inBasket, now, nextRound) {
+    const first = nextCard(open, inBasket, now);
+    return [S.account || "", first ? first.chainId : "done:" + nextQuestionsText(nextRound, now), Object.keys(inBasket).length,
+      open.map((q) => `${q.chainId}:${myAnswer(q)}:${S.sending[q.chainId] || ""}`).join(",")].join("|");
+  }
+
   function renderPlay() {
     const st = S.st || {};
     const t = st.totals || {};
@@ -1499,7 +1610,8 @@
         ? `New questions are on their way. They're posted on the Koinos chain at ${localTime(round.releaseAt)} your time and show up here within a few minutes. This page checks every minute, so there's no need to refresh.`
         : `No open questions right now. ${nextRound ? `The next ones come out ${dayTime(nextRound.releaseAt)}.` : `New questions arrive Monday to Saturday at ${localHour(12)} your time.`}`;
     const hint = el("p", { class: "q-cta q-tap" }, S.account ? "Tap an answer to send it." : "Tap an answer to play: free, and a guest wallet works");
-    oq.replaceChildren(...(open.length ? [hint, ...open.map((q) => questionCard(q, "open"))] : [el("div", { class: "empty" }, emptyText)]));
+    if (!renderCards(oq, open, now, nextRound))
+      oq.replaceChildren(...(open.length ? [hint, ...open.map((q) => questionCard(q, "open"))] : [el("div", { class: "empty" }, emptyText)]));
     renderWelcomeToday();
     const sk = $("#skipped-rounds");
     if (sk) {
@@ -1908,7 +2020,7 @@
       S.provider = gentle(new lib.Provider(dep.rpc && dep.rpc !== RPC ? [dep.rpc] : RPCS));
       initWallet();
       S.game = new lib.Contract({ id: dep.contract, abi: S.abi, provider: S.provider });
-      try { await loadLive(); } catch (e) { toast(`Couldn't reach the Koinos network: ${e.message}`, 8000); }
+      try { await loadLive(); } catch { toast("Couldn't reach the Koinos network just now. Nothing was lost.", 8000); }
       // Capacity (owner, 11 Nov): a hidden tab asks the public node nothing; it catches up once when it is shown again.
       let liveAt = Date.now();
       // M-891: a failed state read no longer holds back new questions: they are loaded on their own.

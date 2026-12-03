@@ -18,7 +18,7 @@ export const pad3 = (w) => String(w).padStart(3, "0");
 
 // D-743: `race` = { wallet, kind, mana, picks: { [race number]: { horse, changes } }, sent: [] } mocks the Race contract and a connected
 // Kondor wallet: get_pick / get_usage read `picks`, and W.send records each send (label, opts) and stores the pick.
-export async function boot({ app, now, files = {}, vhp = {}, blocks = null, type = null, wallet = null, view = null, race = null, extra = [] }) {
+export async function boot({ app, now, files = {}, vhp = {}, blocks = null, type = null, wallet = null, view = null, race = null, extra = [], simple = false }) {
   const html = fs.readFileSync(`${app}web/race.html`, "utf8").replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
   const errors = [], vc = new VirtualConsole();
   vc.on("jsdomError", (e) => errors.push(String(e && (e.detail && e.detail.stack || e.stack || e.message) || e)));
@@ -54,6 +54,8 @@ export async function boot({ app, now, files = {}, vhp = {}, blocks = null, type
   const B = blocks || { ts: [T - 1000], sig: [0], signers: [A], from: 1, top: 1 };
   win.KBlocks = { ensure: async () => ({ B: typeof B === "function" ? B(T) : B }), isAddr: race ? (a) => typeof a === "string" && /^1[1-9A-Za-z]{33}$/.test(a) : () => false };
   if (type != null) win.localStorage.setItem("pr-type", String(type));   // open on that race length's tab
+  // Simple Race mode (IDEAS A2): tests open in Full unless they ask; simple: "unset" is a brand-new player (no choice stored).
+  if (simple !== "unset") win.localStorage.setItem("pr-simple", simple ? "1" : "0");
   if (view != null) win.localStorage.setItem("pr-view", view);   // M-448: Whole race is the default; "pack" opens in Pack view
   // M-375: a connected guest wallet (read-only: it sends nothing), for the page's "counted N of 24" line.
   if (wallet) win.KWallet = { address: wallet, kind: "guest", init() {}, connect() {}, label: () => "guest", batchReady: () => false };

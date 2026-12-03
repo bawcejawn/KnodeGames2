@@ -17,7 +17,8 @@ const read = (p) => fs.readFileSync(`${APP}/${p.startsWith("web/") ? p : `web/${
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), "nav-site-"));
 execFileSync(process.execPath, [`${APP}/tools/ci/assemble-site.mjs`, OUT], { stdio: "pipe" });
 process.on("exit", () => fs.rmSync(OUT, { recursive: true, force: true }));
-const pub = (p) => fs.readFileSync(path.join(OUT, p.replace(/^web\//, "")), "utf8");
+// The build also adds ?v=<commit> to same-site file links (tools/ci/cache-version.mjs, own test); take it out here.
+const pub = (p) => fs.readFileSync(path.join(OUT, p.replace(/^web\//, "")), "utf8").replace(/\?v=[0-9a-f]{7}"/g, '"');
 
 test("every page with a tab bar has Games · Stake · Leaders · More and a More sheet with the rest", () => {
   let n = 0;

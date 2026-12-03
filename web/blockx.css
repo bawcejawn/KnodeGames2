@@ -152,3 +152,11 @@
 .bx-t-in { animation: bx-t-in 220ms ease-out; }
 @keyframes bx-t-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bx-t-in { animation: none; } }
+/* D-1099: the kind of pick (Exact · Within 5 · Within 10). */
+.bx-kinds { margin: 0 0 10px; }
+.bx-kinds[hidden] { display: none; }
+.bx-kind-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.bx-kind { min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 700; }
+.bx-kind.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.bx-kind-how, .bx-kind-shadow { margin: 6px 0 0; }
+.bx-kind-shadow { font-weight: 600; }

@@ -169,6 +169,41 @@ export function batchMana(sponsor, picksContractId, n) {
   return f === null || m === null || p === null ? null : f + n * p + m;
 }
 
+/** F4: the "last night" line. The last decided play day of the season view: how many players lost a life or went out
+ *  that day, and what happened to `who` (life / safe / null when not in it). null before any day is decided. */
+export function lastNight(view, who) {
+  if (!view || !view.decided) return null;
+  const n = view.decided, day = view.days.find((x) => x.n === n);
+  if (!day || day.skip) return day ? { n, day: day.day, skip: true, lost: 0, out: 0, mine: null } : null;
+  let lost = 0, out = 0, mine = null;
+  for (const x of view.players) {
+    const e = x.log.find((l) => l.n === n);
+    if (!e) continue;
+    if (e.what === "life") { lost++; if (x.outN === n) out++; }
+    if (x.a === who) mine = e.what === "life" ? (x.outN === n ? "out" : "life") : e.what === "safe" ? "safe" : null;
+  }
+  return { n, day: day.day, skip: false, lost, out, mine };
+}
+
+/** Owner bot review (2 Dec): when can a newcomer join a season? Day 1's picks open 7 days ahead and lock 5 minutes
+ *  before day 1 (23:55 UTC the night before). { day1, opens, locks } in ms, or null for no such season. */
+export function joinWindow(season) {
+  const d = S.seasonDays(season);
+  if (!d.length) return null;
+  const day1 = d[0].day;
+  return { day1, opens: day1 - S.AHEAD_MS, locks: S.lockTime(day1) };
+}
+
+/** IDEAS A1 part 2: the "Copy my run" line a player can paste to a friend, e.g.
+ *  "Knode Games Survivor · Season 1, day 3: still in ♥♥ · knodegames.com/survivor.html". null when `mine` isn't in
+ *  the season or no day is decided yet. Plain text only: no wallet address, nothing about stakes. */
+export function runLine(season, decided, mine) {
+  if (!mine || !Number.isInteger(season) || !Number.isInteger(decided) || decided < 1) return null;
+  const lives = Math.max(0, Math.min(S.LIVES, mine.lives | 0));
+  const where = mine.outN === null ? `still in ${"♥".repeat(lives)}${"♡".repeat(S.LIVES - lives)}` : `out on day ${mine.outN}`;
+  return `Knode Games Survivor · Season ${season}, day ${decided}: ${where} · knodegames.com/survivor.html`;
+}
+
 /** One board's places (math.js rank: lasted longest, then lives, then total; equal on all three share a place). */
 export const placesOf = (players, board) => S.rank(players.filter((x) => x.board === board));
 
@@ -197,9 +232,10 @@ function start() {
   const fmt = (n, d = 0) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   const dayName = (day) => new Date(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   const addrLink = (a) => el("a", { href: EXPLORER + a, target: "_blank", rel: "noopener noreferrer", text: nameOf(a) });
-  const localTime = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
   /** Owner standard: times players read are in ET (RL6, #296). 23:55 UTC is 6:55 PM ET in winter, 7:55 PM in summer. */
   const etTime = (t) => `${new Date(t).toLocaleString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`;
+  /** A day and time in ET for player text (RL6, #329): "Wed 6:55 PM ET". */
+  const etWhen = (t) => `${new Date(t).toLocaleDateString("en-US", { weekday: "short", timeZone: "America/New_York" })} ${etTime(t)}`;
   const nextReset = () => (S.dayNo(now()) + 1) * S.DAY;   // the contract's day counter resets at 00:00 UTC
   const dur = (ms) => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 1440 ? `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h` : m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
   const hearts = (n) => "♥".repeat(Math.max(0, n)) + "♡".repeat(Math.max(0, S.LIVES - n));
@@ -400,7 +436,7 @@ function start() {
   let daysKey = "";
   function renderDays(force = false) {
     const list = $("days");
-    if (!force && list.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
+    if (!force && (list.contains(document.activeElement) || $("days-ahead").contains(document.activeElement)) && document.activeElement.tagName === "INPUT") return;
     const who = me(), t = now(), days = openDays();
     const key = JSON.stringify([who, W && W.kind, days[0], sending, mineOk, !!picksContract, gameChanged, producers.length, usage && usage.picks_today, [...myPicks.entries()].map(([d, p]) => [d, p.producers && p.producers[0]]), view && view.decided, [...drafts.entries()]]);
     if (!force && key === daysKey && list.childElementCount) { updateTimes(); return; }
@@ -409,7 +445,7 @@ function start() {
     const first = S.weekStart(S.FIRST_WEEK);
     $("season-line").textContent = t < first ? `Season 1 starts ${dayName(first)} (practice: nothing is paid). Picks for its day 1 open ${dayName(first - S.AHEAD_MS)}.`
       : !s ? "" : mine ? (mine.outN === null ? `Season ${s.season}: you're in, ${hearts(mine.lives)} (${mine.lives} ${mine.lives === 1 ? "life" : "lives"} left).` : `Season ${s.season}: you went out on day ${mine.outN}. Season ${s.season + 1} starts ${dayName(S.weekStart(s.startWeek + S.SEASON_WEEKS))}.`)
-      : `Season ${s.season}. Join season ${s.season + 1} by picking for its day 1, ${dayName(S.weekStart(s.startWeek + S.SEASON_WEEKS))}.`;
+      : `Season ${s.season}. Join Season ${s.season + 1} by picking for its day 1, ${dayName(S.weekStart(s.startWeek + S.SEASON_WEEKS))}.`;
     const max = usage ? Number(usage.max_picks_per_day) || PICKS_PER_DAY : PICKS_PER_DAY, used = usage ? Number(usage.picks_today) || 0 : 0;
     $("picks-left").textContent = usage && max - used <= 5 ? `${Math.max(0, max - used)} of ${max} picks left today` : "";
     const dbl = doubles();
@@ -421,27 +457,32 @@ function start() {
       const when = el("div", { class: "bx-when" },
         el("b", { text: dayName(d) }),
         el("span", { class: "bx-eta", text: `Season ${sd.season} · day ${sd.n} of ${S.SEASON_DAYS}` }),
-        el("span", { class: "bx-eta", "data-lock": String(S.lockTime(d)), text: `locks ${localTime(S.lockTime(d))} · in ${dur(S.lockTime(d) - t)}` }));
+        el("span", { class: "bx-eta", "data-lock": String(S.lockTime(d)), text: `locks ${etWhen(S.lockTime(d))} · in ${dur(S.lockTime(d) - t)}` }));
       let cell;
       if (!picksContract || gameChanged) cell = el("div", { class: "bx-now", text: "Picks open soon" });
       else if (who && !mineOk) cell = el("div", { class: "bx-now", text: "Couldn't read your picks from the chain yet; retrying every minute." });
       else if (!canPickDay(d)) cell = el("div", { class: "bx-now", text: `You're not in season ${sd.season} (or you're out). Join the next one by picking for its day 1.` });
       else if (!who) cell = el("div", { class: "bx-now", text: mineP ? `Your pick: ${nameOf(mineP)}` : "–" });
       else {
-        const sel = el("select", { "aria-label": `Producer for ${dayName(d)}` },
-          el("option", { value: "", text: !producers.length ? "Reading the producers…" : mineP ? "Change to…" : "Choose a producer" }),
+        // F4 (UI Hub plan): the producers as a grid of cards, one tap = into your basket. The meter is the producer's
+        // blocks in the last day against the busiest producer's (steady signers fill it). A used producer is greyed.
+        const guestChange = !!(mineP && W && W.kind === "guest");   // D-278: a change uses your own Mana; a guest wallet has none
+        const off = !producers.length || guestChange || sending || !mineOk || (pick && Number(pick.changes) >= MAX_CHANGES);
+        const top = producers.reduce((m, p) => Math.max(m, p.blocks), 0) || 1, chosen = drafts.get(d) || mineP;
+        const grid = el("div", { class: "kg-grid sv-grid", role: "radiogroup", "aria-label": `Producer for ${dayName(d)}` },
           ...producers.map((p) => {
             const why = p.a !== mineP ? blocked.get(p.a) : null;
-            const o = el("option", { value: p.a, text: `${nameOf(p.a)} · ${fmt(p.blocks)} blocks in the last day${why ? ` · ${why}` : ""}` });
-            if (why) o.disabled = true;
-            if (p.a === (drafts.get(d) || mineP)) o.selected = true;
-            return o;
+            const input = el("input", { type: "radio", name: `sv-pick-${d}`, value: p.a });
+            if (p.a === chosen) input.checked = true;
+            if (why || off) input.disabled = true;
+            input.addEventListener("change", () => { if (input.value !== mineP) drafts.set(d, input.value); else drafts.delete(d); saveBasket(); renderDays(true); });
+            const meter = el("span", { class: "kg-meter", "aria-hidden": "true" }, el("i", {}));
+            meter.style.setProperty("--v", String(Math.round((100 * p.blocks) / top)));
+            return el("label", { class: `sv-prod${why ? " used" : ""}${p.a === mineP ? " mine" : ""}`, title: `${nameOf(p.a)}: ${fmt(p.blocks)} blocks in the last day${why ? ` (${why})` : ""}` },
+              input, el("span", { class: "sv-prod-body" }, el("span", { class: "kg-who", text: nameOf(p.a) }),
+                el("span", { class: "sv-prod-sub" }, meter, el("span", { text: why ? why : `${fmt(p.blocks)} blocks` }))));
           }));
-        if (!producers.length) sel.disabled = true;
-        sel.addEventListener("change", () => { if (sel.value && sel.value !== mineP) drafts.set(d, sel.value); else drafts.delete(d); saveBasket(); renderDays(true); });
-        const guestChange = !!(mineP && W && W.kind === "guest");   // D-278: a change uses your own Mana; a guest wallet has none
-        if (guestChange) sel.disabled = true;
-        if (sending || !mineOk || (pick && Number(pick.changes) >= MAX_CHANGES)) sel.disabled = true;
+        if (!producers.length) grid.replaceChildren(el("div", { class: "bx-now", text: "Reading the producers…" }));
         const notes = [], drafted = drafts.get(d);
         if (drafted && drafted !== mineP) notes.push(el("div", { class: "bx-now sv-in-basket", text: `In your basket: ${nameOf(drafted)}${mineP ? ` (a change from ${nameOf(mineP)})` : ""}. Send it with "Send my picks".` }));
         if (guestChange) notes.push(el("div", { class: "bx-now", text: SP.GUEST_CHANGE }));
@@ -451,11 +492,11 @@ function start() {
         else if (sd.n > 1 && d === days[0]) notes.push(el("div", { class: "bx-now warn", text: "No pick yet: a day without a pick costs a life." }));
         if (W && W.kind === "guest" && !mineP) notes.push(el("div", { class: "bx-now", text: "Guest picks use the shared free Mana pool, which can run out late in the day: pick early." }));
         if (d === days[0]) notes.push(el("div", { class: "bx-now", text: "Tip: pick a producer that signs blocks steadily. One with too few blocks that day costs a life." }));
-        cell = el("div", { class: "bx-pick" }, sel, ...notes);
+        cell = el("div", { class: "bx-pick" }, grid, ...notes);
       }
-      rows.push(el("div", { class: `bx-row${mineP ? " mine" : ""}${drafts.has(d) ? " drafted" : ""}` }, when, cell));
+      rows.push(el("div", { class: `bx-row${mineP ? " mine" : ""}${drafts.has(d) ? " drafted" : ""}`, "data-day": String(d) }, when, cell));
     }
-    if (!rows.length) rows.push(el("div", { class: "bx-now", text: t < first ? `No play day is open yet. The first opens ${localTime(first - S.AHEAD_MS)}.` : "No play day is open right now (Sundays rest, and a new season opens 7 days ahead)." }));
+    if (!rows.length) rows.push(el("div", { class: "bx-now", text: t < first ? `No play day is open yet. The first opens ${etWhen(first - S.AHEAD_MS)}.` : "No play day is open right now (Sundays rest, and a new season opens 7 days ahead)." }));
     // D-1081: the next day stays open; the days after it fold under "Pick ahead".
     list.replaceChildren(rows[0]);
     const ahead = rows.slice(1);
@@ -474,12 +515,11 @@ function start() {
     const alive = ps.filter((x) => x.outN === null).length;
     $("now-season").textContent = t < first ? `Season 1 starts ${dayName(first)}. It's practice: free, nothing is paid.`
       : !s ? "Between seasons."
-      : ps.length ? `Season ${s.season}: ${alive} of ${ps.length} player${ps.length === 1 ? "" : "s"} still in.`
-      : `Season ${s.season} is on.`;
+      : `Season ${s.season} is on${!picksContract || gameChanged ? ", but picks aren't open yet" : ""}.`;
     const btn = $("now-btn");
     const show = (text, onclick) => { btn.textContent = text; btn.onclick = onclick; btn.hidden = false; };
     btn.hidden = true;
-    const focusDay = () => { const sel = $("days").querySelector("select"); const row = $("days").firstElementChild; if (row) row.scrollIntoView({ block: "center" }); if (sel && !sel.disabled) sel.focus(); };
+    const focusDay = () => { const r = $("days").querySelector("input:not(:disabled)"); const row = $("days").firstElementChild; if (row) row.scrollIntoView({ block: "start" }); if (r) r.focus(); };
     const pickD0 = d0 ? myPicks.get(d0) : null, mineP0 = pickD0 && pickD0.producers && pickD0.producers[0];
     let you;
     if (!picksContract || gameChanged) you = "Picks open soon.";
@@ -487,14 +527,55 @@ function start() {
     else if (mine && mine.outN !== null) you = s ? `You're out of season ${s.season} (day ${mine.outN}). Season ${s.season + 1} starts ${dayName(S.weekStart(s.startWeek + S.SEASON_WEEKS))}: pick for its day 1 to join.` : "You're out this season.";
     else if (!d0) you = "No pick is open right now. Sundays rest.";
     else if (!canPickDay(d0)) you = `You're not in this season. Join the next one by picking for its day 1.`;
-    else if (mineP0) { you = `${mine ? `${hearts(mine.lives)} ` : ""}Your pick for ${dayName(d0)}: ${nameOf(mineP0)}. You can change it until ${localTime(S.lockTime(d0))}.`; if (days.length > 1) show("Pick ahead", () => { $("ahead").open = true; $("ahead").scrollIntoView({ block: "start" }); }); }
-    else { you = `${mine ? `${hearts(mine.lives)} ` : ""}Next: pick a producer for ${dayName(d0)} before ${localTime(S.lockTime(d0))}.`; show(`Pick for ${dayName(d0)}`, focusDay); }
+    else if (mineP0) { you = `${mine ? `${hearts(mine.lives)} ` : ""}Your pick for ${dayName(d0)}: ${nameOf(mineP0)}. You can change it until ${etWhen(S.lockTime(d0))}.`; if (days.length > 1) show("Pick ahead", () => { $("ahead").open = true; $("ahead").scrollIntoView({ block: "start" }); }); }
+    else { you = `${mine ? `${hearts(mine.lives)} ` : ""}Next: pick a producer for ${dayName(d0)} before ${etWhen(S.lockTime(d0))}.`; show(`Pick for ${dayName(d0)}`, focusDay); }
+    // F4 hero: three numbers, big (UI Hub plan): your lives, players still in, the next lock (ET).
+    $("stat-lives").textContent = mine ? (mine.outN === null ? hearts(mine.lives) : "Out") : "♥♥";
+    $("stat-lives-l").textContent = mine ? (mine.outN === null ? `${mine.lives} ${mine.lives === 1 ? "life" : "lives"} left` : `out on day ${mine.outN}`) : "2 lives to start";
+    $("stat-alive").textContent = ps.length ? `${alive} of ${ps.length}` : "–";
+    $("stat-lock").textContent = d0 ? etTime(S.lockTime(d0)).replace(/ ET$/, "") : "–";
+    $("stat-lock-l").textContent = d0 ? `ET, next lock (${dayName(d0)})` : "next lock";
+    const ln = lastNight(view, who), night = $("night-line");
+    night.hidden = !ln;
+    if (ln) night.textContent = ln.skip ? `Day ${ln.n} (${dayName(ln.day)}) didn't count: no ruler card, nobody lost a life.`
+      : `Day ${ln.n} (${dayName(ln.day)}): ${ln.lost ? `${ln.lost} player${ln.lost === 1 ? "" : "s"} lost a life${ln.out ? `, ${ln.out} went out` : ""}` : "nobody lost a life"}.${ln.mine === "safe" ? " You're safe ✓" : ln.mine === "life" ? " You lost a life." : ln.mine === "out" ? " You're out." : ""}`;
+    night.className = `sv-night${ln && (ln.mine === "life" || ln.mine === "out") ? " warn" : ln && ln.mine === "safe" ? " ok" : ""}`;
+    // IDEAS A1 part 2: "Copy my run" (a line to paste to a friend), once a day of the season has been decided for you.
+    const run = s && view ? runLine(s.season, view.decided, mine) : null, copy = $("copy-run");
+    copy.hidden = !run;
+    copy.textContent = "Copy my run";
+    copy.onclick = run ? async () => {
+      try { await navigator.clipboard.writeText(run); copy.textContent = "Copied ✓"; }
+      catch { $("copy-run-text").textContent = run; $("copy-run-text").hidden = false; copy.textContent = "Copy the line below"; }
+    } : null;
+    if (!run) $("copy-run-text").hidden = true;
     const bp = who && picksContract && !gameChanged ? basketPlan(drafts, myPicks, days).items : [];
     if (bp.length) show(`Send my picks (${Math.min(bp.length, BASKET_MAX)})`, () => sendBasket());
     $("now-you").textContent = you;
+    renderJoin(t, who, s, mine);
+  }
+
+  /** Owner bot review (2 Dec): a visitor who isn't in the running season gets a clear "join the next season" card:
+   *  the date, when picks for its day 1 open and close (ET), and what to get ready. Nothing to do yet is said plainly. */
+  function renderJoin(t, who, s, mine) {
+    const box = $("join-card");
+    const inNow = !!(mine && mine.outN === null) || (s && myPicks.has(S.seasonDays(s.season)[0].day) && !mine);
+    const next = s ? s.season + 1 : t < S.weekStart(S.FIRST_WEEK) ? 1 : null;
+    const w = next ? joinWindow(next) : null;
+    if (!w || inNow || t >= w.locks) { box.hidden = true; return; }
+    box.hidden = false;
+    const when = (x) => `${new Date(x).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/New_York" })}, ${etTime(x)}`;
+    $("join-title").textContent = `Join Season ${next}: it starts ${dayName(w.day1)}`;
+    $("join-when").textContent = t < w.opens
+      ? `Picks for its day 1 open ${when(w.opens)} and close ${when(w.locks)}. Pick for day 1 and you're in.`
+      : `Picks for its day 1 are open now, until ${when(w.locks)}. Pick for day 1 and you're in.`;
+    const btn = $("join-btn");
+    btn.hidden = true;
+    if (t >= w.opens && who && picksContract && !gameChanged) { btn.textContent = `Pick for Season ${next}, day 1`; btn.onclick = () => { const row = [...document.querySelectorAll("#days .bx-row, #days-ahead .bx-row")].find((r) => r.dataset.day === String(w.day1)); if (row) { $("ahead").open = true; row.scrollIntoView({ block: "start" }); } }; btn.hidden = false; }
+    else if (!who && W) { btn.textContent = "Get a wallet ready"; btn.onclick = () => W.connect(); btn.hidden = false; }
   }
   function updateTimes() {
-    document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${localTime(t)} · in ${dur(t - now())}`; });
+    document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${etWhen(t)} · in ${dur(t - now())}`; });
   }
 
   // ── the pick pop-up: wallet → sent → confirmed on the chain ──
@@ -528,6 +609,7 @@ function start() {
   const cannotChange = (lines) => new Promise((done) => { pickModal("info", "Change your pick for that day?", lines, [okBtn("OK")]); asking = done; });
 
   const READ_FAILED = "couldn't check your current pick";
+  const LOW_MANA = "low own mana: ";   // F1: planBatch said the wallet's own Mana is too low; the rest of the message is its plain line
   /** The pick on chain for that day, read right before the card (R4-2). Any failed read throws: never "no pick". */
   async function readPick(round, who) {
     let x;
@@ -628,7 +710,13 @@ function start() {
       if (p.refused.length) throw new Error(p.refused[0].why === "no changes left" ? "changed again" : "locked");
       if (p.same.length) throw new Error("already your pick");
       if (!(await SP.confirm(p, askChange, nameOf, { guest: W.kind === "guest", cannot: cannotChange }))) return;
-      pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [...what, p.fresh.length > 1 ? `One signature for ${p.fresh.length} new picks.` : "", manaLine(W.kind, p.changes.length > 0)].filter(Boolean));
+      // F1 / RL4 L-1 (D-1095): who pays and about how much, from the wallet's own plan (W.planBatch, #294), before signing.
+      // A wallet with 25+ Mana hears its own Mana pays; too little own Mana stops here with nothing signed (picks stay).
+      let payPlan = null;
+      if (p.fresh.length && W && typeof W.planBatch === "function") { try { payPlan = await W.planBatch(p.fresh.map((x) => x.op)); } catch { payPlan = null; } }
+      if (payPlan && payPlan.enough === false) throw new Error(`${LOW_MANA}${payPlan.line}`);
+      const payWords = payPlan && payPlan.line ? `${payPlan.line}${p.changes.length ? " Changes go separately, each with your own Mana." : ""}` : manaLine(W.kind, p.changes.length > 0);
+      pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [...what, p.fresh.length > 1 ? `One signature for ${p.fresh.length} new picks.` : "", payWords].filter(Boolean));
       const r = await SP.send(W, p, { label, stillOpen });
       if (!r.sent && !r.changed) throw new Error("locked");
       pickModal("busy", "Sent. Checking the chain…", what);
@@ -661,6 +749,7 @@ function start() {
         : /changed again/i.test(m) ? `That pick has been changed ${MAX_CHANGES} times already.`
         : /already your pick/i.test(m) ? "Those are already your picks."
         : m === SP.GUEST_CHANGE ? SP.GUEST_CHANGE
+        : m.startsWith(LOW_MANA) ? m.slice(LOW_MANA.length)
         : m === READ_FAILED ? "The page couldn't check your current picks on the chain, so nothing was sent. Try again in a moment."
         : /insufficient rc|\brc\b/i.test(m) ? "Not sent: the wallet paying for this send didn't have enough Mana at that moment. Nothing was saved; your picks are still in your basket. Try fewer picks, or wait a while for Mana to refill."
         : /reject|denied|cancel/i.test(m) ? "Cancelled in your wallet. Nothing was sent."
@@ -671,7 +760,7 @@ function start() {
   }
 
   // "For the curious" shows only while one of its two boxes has something (Repo Lens #R3-30).
-  function syncCurious() { const c = $("curious"); if (c) c.hidden = $("mine-box").hidden && $("standings-box").hidden; }
+  function syncCurious() { const c = $("curious"); if (c) c.hidden = $("mine-box").hidden; const f = $("field"); if (f) f.hidden = $("standings-box").hidden; }
 
   // ── my season, day by day ──
   function renderMine() {
@@ -695,7 +784,7 @@ function start() {
     $("standings-box").hidden = false; syncCurious();
     const who = me(), rows = placesOf(view.players, board);
     const inNow = view.players.filter((x) => x.outN === null).length;
-    $("standings-title").textContent = `Season ${viewSeason} standings`;
+    $("standings-title").textContent = `The field · Season ${viewSeason}`;
     $("standings-sub").textContent = `after day ${view.decided} of ${S.SEASON_DAYS} · ${inNow} of ${view.players.length} still in · the boards are set by the season's first week and are final when that week ends`;
     $("board-note").textContent = board === "staked"
       ? `${rows.length} staked player${rows.length === 1 ? "" : "s"}. ${viewSeason === 1 ? "Season 1 is practice: nothing is paid. " : ""}Each paid week the vault pays the top 30% of that week's staked players from Survivor's bucket.`

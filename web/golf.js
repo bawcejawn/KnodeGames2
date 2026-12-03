@@ -31,6 +31,7 @@
   let weeks = { this: null, last: null };
   let showing = "this";
   let club = null;
+  let history = [];   // "Your record" (owner 5:07 PM, bots' "my record across all games"): every published Golf week, oldest first
   let readFailed = false;   // the last read of the week files failed (not a 404): the card says nothing about the course
   const me = () => (window.KWallet && isAddr(window.KWallet.address) ? window.KWallet.address : "");
 
@@ -41,6 +42,14 @@
   }
   function mark(s) { return el("span", { class: `gf-mark s${s}`, title: G.NAMES[s], text: String(s) }); }
 
+  // IDEAS A1 "This hole needs you": a live hole with too few scorers says how many more it needs, and whether you're in.
+  function needLine(h, wf) {
+    const m = /fewer than (\d+) players scored/.exec(h.why || "");
+    if (wf.final || !m || !Number.isInteger(h.field)) return h.why || "";
+    const need = Number(m[1]), more = Math.max(1, need - h.field), who = me();
+    const mine = !!who && Array.isArray(h.rows) && h.rows.some((r) => Array.isArray(r) && r[0] === who && r[2] === 1);   // [a, score, scored, ranked]
+    return `${h.field} of ${need} players have scored: ${more === 1 ? "one more" : more + " more"} and this hole counts${mine ? " (you've scored)" : ""}`;
+  }
   function gameCell(id, name) {
     if (id === G.CLUBHOUSE) return el("td", { class: "gf-game" }, el("a", { href: "#clubhouse", text: name || "Clubhouse" }));
     const g = games.get(id);
@@ -100,7 +109,7 @@
         const game = gameCell(h.id, h.name);
         return el("tr", { class: "gf-off" }, el("td", { class: "gf-hole", text: String(n) }), game,
           el("td", { class: "hide-sm gf-place", text: "–" }), el("td", { class: "num", text: "–" }),
-          el("td", { class: "num" }, el("span", { class: "gf-tag", text: wf.final ? "Not counted" : "Not counted yet" }), el("span", { class: "gf-name", text: h.why || "" })));
+          el("td", { class: "num" }, el("span", { class: "gf-tag", text: wf.final ? "Not counted" : "Not counted yet" }), el("span", { class: "gf-name", text: needLine(h, wf) })));
       }
       const x = byHole.get(h.id);
       const s = x ? x[1] : G.LOST;
@@ -202,13 +211,72 @@
     $("club-sub").textContent = !who ? "Connect a wallet to see your Clubhouse. Each feature you use is earned once and kept for good."
       : `${n} feature${n === 1 ? "" : "s"} earned: ${G.NAMES[G.clubStrokes(n)]} on the Clubhouse hole. Each one is kept for good; doing it again adds nothing.`;
     $("club-list").replaceChildren(...all.map((f) => el("span", { class: mine[f] !== undefined ? "gf-club-on" : "gf-club-off", text: `${mine[f] !== undefined ? "✓" : "○"} ${nameOfF(f)}` })));
+    // IDEAS A2: the easiest free feature this wallet hasn't earned yet, with where to do it. Nothing that moves
+    // money (stake, swap, burn) or can't just be done (a reward to claim); nothing on a final week.
+    const nx = who && !wf.final ? clubNext(mine, course) : null, line = $("club-next");
+    line.hidden = !nx;
+    if (nx) line.replaceChildren("Next easy feature: ", el("a", { href: nx.href, text: nx.text }), nx.note ? ` (${nx.note})` : "");
   }
+  // Easiest first, free things only (RL3 on #370: never nudge a player to move money for a better golf score; once
+  // these are earned, no line). play-<game>: this week's course games, free, about a minute each.
+  const CLUB_EASY = [
+    ["name", "names.html", "Get an @name", "about a minute"],
+    ["blockx-3-days", "blockx.html", "Make Block X picks on 3 days this week", "free"],
+    ["all-games", "games.html", "Play every game on the course this week", "free"],
+  ];
+  function clubNext(mine, course) {
+    for (const f of course) {
+      const g = games.get(f.slice(5));
+      if (mine[f] !== undefined || !g || typeof g.href !== "string" || !/^[a-z0-9-]+\.html(#[a-z0-9/-]*)?$/.test(g.href)) continue;
+      return { href: g.href, text: `Play ${g.name}`, note: "free, about a minute" };
+    }
+    for (const [f, href, text, note] of CLUB_EASY) if (mine[f] === undefined) return { href, text, note };
+    return null;
+  }
+  // Your record: per game, the weeks this wallet played it, its best counted place and where it stands this week; plus
+  // its best Golf finish. From Golf's own week files (a few KB each), loaded after the first screen is drawn.
+  function drawRecord() {
+    const box = $("record"), who = me();
+    const all = history.length ? history : [weeks.last, weeks.this].filter(Boolean);
+    box.hidden = !who || !all.length;
+    if (box.hidden) return;
+    const per = new Map();   // id -> { name, played, best, bestWeek }
+    let rounds = 0, bestFinish = null;
+    for (const wf of all) {
+      const card = wf.cards.find((c) => c.a === who);
+      if (card) { rounds++; if (!bestFinish || card.place < bestFinish.place) bestFinish = { place: card.place, of: wf.cards.length, week: wf.week }; }
+      for (const h of wf.holes) {
+        if (h.id === G.CLUBHOUSE) continue;
+        const r = per.get(h.id) || { name: games.get(h.id)?.name || h.name, played: 0, best: null, bestWeek: null };
+        if (Array.isArray(h.rows) && h.rows.some((x) => Array.isArray(x) && x[0] === who)) r.played++;
+        const x = card && card.holes.find((y) => y[0] === h.id);
+        if (x && x[2] && (r.best === null || x[2] < r.best)) { r.best = x[2]; r.bestWeek = wf.week; }
+        per.set(h.id, r);
+      }
+    }
+    const now = weeks.this, mine = now && now.cards.find((c) => c.a === who);
+    const thisWeek = (id) => {
+      const h = now && now.holes.find((y) => y.id === id);
+      if (!h || h.status === "skipped") return "–";
+      const x = mine && mine.holes.find((y) => y[0] === id);
+      if (x && x[2]) return `${ord(x[2])} of ${x[3]}`;
+      return Array.isArray(h.rows) && h.rows.some((y) => Array.isArray(y) && y[0] === who) ? "Played, not counted yet" : "Not played yet";
+    };
+    $("record-sub").textContent = rounds
+      ? `${rounds} Block Golf week${rounds === 1 ? "" : "s"} on the scorecard · best finish ${ord(bestFinish.place)} of ${bestFinish.of} (${weekLabel(bestFinish.week)}).`
+      : "No Block Golf scorecard yet. Play any game this week to start one.";
+    const rows = [...per.entries()].filter(([, r]) => r.played || r.best).sort((a, b) => b[1].played - a[1].played || a[1].name.localeCompare(b[1].name));
+    $("record-rows").replaceChildren(...(rows.length ? rows.map(([id, r]) => el("tr", {}, gameCell(id, r.name), el("td", { class: "num", text: String(r.played) }),
+      el("td", { class: "num", text: r.best ? `${ord(r.best)} (${weekLabel(r.bestWeek)})` : "–" }), el("td", { text: thisWeek(id) })))
+      : [el("tr", {}, el("td", { colspan: "4", text: "No games played in Block Golf weeks yet." }))]));
+  }
+
   // GAME-PAGE-STANDARD (M-607): the board lives on the Leaderboards page (index.html#leaderboard/golf), not here.
   function drawAll() {
-    drawCard(); drawNext(); drawTodo(); drawClub();
+    drawCard(); drawNext(); drawTodo(); drawClub(); drawRecord();
     // Repo Lens #R3-29: the "For the curious" row shows only when something inside it does (not for a guest, a final
     // week, or before the Clubhouse is on the course).
-    $("curious").hidden = $("todo-box").hidden && $("clubhouse").hidden;
+    $("curious").hidden = $("todo-box").hidden && $("clubhouse").hidden && $("record").hidden;
   }
 
   $("wk-this").addEventListener("click", () => { showing = "this"; drawCard(); });
@@ -237,6 +305,12 @@
       const ok = files.filter((f) => f && f.v === 1 && Array.isArray(f.holes) && Array.isArray(f.cards));
       weeks.this = ok[ok.length - 1] || null;
       weeks.last = ok.length > 1 ? ok[ok.length - 2] : null;
+      // Your record: the older weeks load after the first screen (small files; at most 12 weeks).
+      const older = list.slice(-12, -2);
+      Promise.all(older.map((w) => fetchJson(DATA + wName(w)).catch(() => null))).then((more) => {
+        history = [...more, ...ok].filter((f) => f && f.v === 1 && Array.isArray(f.holes) && Array.isArray(f.cards));
+        drawRecord(); $("curious").hidden = $("todo-box").hidden && $("clubhouse").hidden && $("record").hidden;
+      });
       club = await fetchJson(DATA + "clubhouse.json").catch(() => null);
       say(weeks.this ? "" : "No Block Golf week yet.");
       readFailed = false;

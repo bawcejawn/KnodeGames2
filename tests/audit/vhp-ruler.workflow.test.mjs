@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync, spawn } from "node:child_process";
 import http from "node:http";
-import { APP, D, makeChain } from "./vhp-ruler.fixture.mjs";
+import { APP, D, R, makeChain } from "./vhp-ruler.fixture.mjs";
 
 const YML = path.join(APP, ".github/workflows/vhp-ruler.yml");
 const jobs = JSON.parse(execFileSync("python3", ["-c", "import yaml,json,sys; w=yaml.safe_load(open(sys.argv[1])); print(json.dumps(w['jobs']))", YML], { encoding: "utf8" }));
@@ -190,4 +190,89 @@ test("#D-10 M-6: a day file may only roll up hours that exist, byte for byte; a 
   r = await publish({ "d/1396.json": D.makeDay(1396, g.texts.slice(24, 48)) }, Array.from({ length: 24 }, (_, i) => `h/${33504 + i}.json`), {}, { newline: false });
   assert.equal(r.ok, true, r.out);
   assert.ok(!branch().includes("h/33527.json"), "the last line of remove.txt was applied too");
+});
+
+// The public producers file (M-719, D-1094): published next to the hours when the publish job's own rebuild gives the
+// same bytes; a wrong one is held back (the hours still go); only p/producers.json is allowed under p/.
+const show = (f) => execFileSync("git", ["-C", bare, "show", `vhp-data:${f}`], { encoding: "utf8", maxBuffer: 1 << 30 });
+function ledgerWith(extra) {
+  const texts = new Map();
+  for (const f of branch()) {
+    if (/^d\/\d+\.json$/.test(f)) { const d = JSON.parse(show(f)); d.hours.forEach((h, i) => texts.set(d.n * 24 + i, D.canon(h))); }
+    else if (/^h\/\d+\.json$/.test(f)) texts.set(Number(f.slice(2, -5)), show(f));
+  }
+  for (const [f, t] of Object.entries(extra)) texts.set(Number(f.slice(2, -5)), t);
+  const ns = [...texts.keys()].sort((a, b) => a - b), hours = [], checks = [];
+  let prev = "";
+  for (const n of ns) { const t = texts.get(n), c = prev === "" ? D.checkKept(t) : D.checkHour(prev, t); assert.ok(c.ok, c.why); checks.push(c); hours.push(JSON.parse(t)); prev = t; }
+  return R.ledger(D.timelineFrom(hours, checks));
+}
+const newestHour = () => Math.max(...branch().map((f) => (f.startsWith("d/") ? Number(f.slice(2, -5)) * 24 + 23 : f.startsWith("h/") ? Number(f.slice(2, -5)) : -1)));
+
+test("publish: p/producers.json goes out when it is the ruler's; a wrong one is held back while the hours go", async () => {
+  let i = newestHour() + 1 - 33480;
+  assert.ok(i + 3 < g.texts.length, "the fixture has hours left");
+  // 1. a right file
+  let L = ledgerWith(hf(i)); const wfb = L.from + 30000;
+  const good = R.producersFile(L, 7, wfb);
+  let r = await publish({ ...hf(i), "p/producers.json": good }); assert.equal(r.ok, true, r.out);
+  assert.ok(branch().includes("p/producers.json")); assert.equal(show("p/producers.json"), good);
+  // 2. one number changed: the hour goes, the file stays the last good one, with a red line
+  i++; L = ledgerWith(hf(i));
+  const real = JSON.parse(R.producersFile(L, 7, wfb)); real.producers[0].blocks24h += 1;
+  r = await publish({ ...hf(i), "p/producers.json": JSON.stringify(real) }); assert.equal(r.ok, true, r.out);
+  assert.match(r.out, /numbers aren't the ruler's/); assert.ok(branch().includes(`h/${33480 + i}.json`), "the hour is published");
+  assert.equal(show("p/producers.json"), good, "the last good file stays");
+  // 3. the week can't go back, or start somewhere else within the same week
+  i++; L = ledgerWith(hf(i));
+  for (const [wk, from] of [[6, wfb], [7, wfb + 1]]) {
+    const dir = await publish({ ...hf(i), "p/producers.json": R.producersFile(L, wk, from) });
+    assert.match(dir.out, /doesn't follow the published week/);
+  }
+  // ... and the same file with the right week goes (the hour went in the run above)
+  i++; L = ledgerWith(hf(i));
+  const next = R.producersFile(L, 8, wfb + 1200);
+  r = await publish({ ...hf(i), "p/producers.json": next }); assert.equal(r.ok, true, r.out); assert.equal(show("p/producers.json"), next);
+  // 4. anything else under p/ is refused outright
+  const before = head();
+  r = await publish({ "p/other.json": "{}" }); assert.equal(r.ok, false); assert.match(r.out, /unexpected files/); assert.equal(head(), before);
+});
+
+// p/h/<n>.json (#314): the producers file kept by block-hour, so a card can pin the file it was built from.
+function inject(files) {   // put files straight onto vhp-data (a published state from earlier runs)
+  const w = path.join(sandbox, `inject${++runNo}`);
+  execFileSync("git", ["clone", "-q", "-b", "vhp-data", bare, w]);
+  for (const [p, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(w, p)), { recursive: true }); fs.writeFileSync(path.join(w, p), t); }
+  execFileSync("git", ["-C", w, "add", "-A"]);
+  execFileSync("git", ["-C", w, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "seed"]);
+  execFileSync("git", ["-C", w, "push", "-q", "origin", "vhp-data"]);
+}
+
+test("publish: p/h/<n>.json goes with p/producers.json (same bytes, named by its block-hour); 360 block-hours kept (15 days)", async () => {
+  let i = newestHour() + 1 - 33480;
+  assert.ok(i + 3 < g.texts.length, "the fixture has hours left");
+  const prev = JSON.parse(show("p/producers.json"));
+  let L = ledgerWith(hf(i));
+  const n = Math.floor(L.to / 1200);
+  inject({ [`p/h/${n - 361}.json`]: "old", [`p/h/${n - 360}.json`]: "edge", [`p/h/${n - 200}.json`]: "last week", [`p/h/${n - 10}.json`]: "recent" });
+  // 1. right: published, and only block-hours older than n - 360 are dropped
+  const text = R.producersFile(L, prev.week, prev.weekFromBlock);
+  let r = await publish({ ...hf(i), "p/producers.json": text, [`p/h/${n}.json`]: text }); assert.equal(r.ok, true, r.out);
+  assert.equal(show(`p/h/${n}.json`), text); assert.equal(show("p/producers.json"), text);
+  const kept = branch().filter((f) => f.startsWith("p/h/")).sort();
+  assert.deepEqual(kept, [`p/h/${n - 10}.json`, `p/h/${n - 200}.json`, `p/h/${n - 360}.json`, `p/h/${n}.json`].sort());
+  // 2. named for another block-hour: the hour file is held back, the rest goes
+  i++; L = ledgerWith(hf(i));
+  const t2 = R.producersFile(L, prev.week, prev.weekFromBlock), n2 = Math.floor(L.to / 1200);
+  r = await publish({ ...hf(i), "p/producers.json": t2, [`p/h/${n2 + 1}.json`]: t2 }); assert.equal(r.ok, true, r.out);
+  assert.match(r.out, /named for another block-hour/); assert.equal(branch().includes(`p/h/${n2 + 1}.json`), false); assert.equal(show("p/producers.json"), t2);
+  // 3. different bytes: held back
+  i++; L = ledgerWith(hf(i));
+  const t3 = R.producersFile(L, prev.week, prev.weekFromBlock), n3 = Math.floor(L.to / 1200);
+  r = await publish({ ...hf(i), "p/producers.json": t3, [`p/h/${n3}.json`]: t3 + " " }); assert.equal(r.ok, true, r.out);
+  assert.match(r.out, /isn't the same bytes/); assert.equal(branch().includes(`p/h/${n3}.json`), false);
+  // 4. an hour file without p/producers.json, or a stray name under p/h, is refused outright
+  const before = head();
+  r = await publish({ [`p/h/${n3}.json`]: t3 }); assert.equal(r.ok, false); assert.match(r.out, /unexpected file/); assert.equal(head(), before);
+  r = await publish({ "p/h/x.json": "{}" }); assert.equal(r.ok, false); assert.match(r.out, /unexpected files/); assert.equal(head(), before);
 });
