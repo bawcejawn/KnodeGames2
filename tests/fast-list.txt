@@ -68,6 +68,7 @@ tests/audit/names.all-boards-m756.test.mjs
 tests/audit/site.game-icons.test.mjs
 tests/audit/site.seed-sponsor.test.mjs
 tests/audit/site.games-cards.test.mjs
+tests/audit/site.node-older-reads.hub.test.mjs
 tests/audit/site.game-page-css.test.mjs
 tests/audit/site.learn.test.mjs
 tests/audit/ci-guards-ab081-ab084.test.mjs

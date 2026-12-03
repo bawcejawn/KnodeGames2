@@ -8,12 +8,21 @@
   const EXPLORER = "https://koinosscan.com/address/";
   const POB = "159myq5YUhhoVWu3wsHKHiJYKPKGUrGiyv"; // Koinos Proof-of-Burn system contract (mainnet)
   const RAW = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/";   // data-source.js sends these to the mirror
-  const UNIT = 1e8, MAX_BLOCKS = 201600, WORKERS = 6, REORG = 60, STORE = "nd-blocks-v2";
+  const UNIT = 1e8, MAX_BLOCKS = 201600, WORKERS = 6, REORG = 60, STORE = "nd-blocks-v2", READ_MS = 8000;
   const NAMES = { "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "Knode Games pool" };
   const QUICK = [["Knode Games pool", "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr"]];
   try { localStorage.removeItem("nd-blocks-v1"); } catch {}
 
   const provider = new lib.Provider([RPC]);
+  // Older-block reads: each request gets 8 seconds, then the same range is asked of the other public node (bot review 2 Dec).
+  const backup = new lib.Provider(["https://api.koinos.io"]);
+  let cancelRead = false;
+  let useBackup = false;
+  const readBlocks = (params) => {
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => { useBackup = !useBackup; no(new Error("this node took longer than 8 seconds")); }, READ_MS); });
+    return Promise.race([(useBackup ? backup : provider).call("block_store.get_blocks_by_height", params), late]).finally(() => clearTimeout(timer));
+  };
   const types = { nested: { t: { nested: {
     balance_of_arguments: { fields: { owner: { type: "bytes", id: 1, options: { "(koinos.btype)": "ADDRESS" } } } },
     balance_of_result: { fields: { value: { type: "uint64", id: 1, options: { jstype: "JS_STRING" } } } },
@@ -81,7 +90,8 @@
         const [s, e] = queue.shift();
         let res = null;
         for (let tries = 0; ; tries++) {
-          try { res = await provider.call("block_store.get_blocks_by_height", { head_block_id: headId, ancestor_start_height: String(s), num_blocks: e - s + 1, return_block: true, return_receipt: false }); break; }
+          if (cancelRead) throw new Error("cancelled");
+          try { res = await readBlocks({ head_block_id: headId, ancestor_start_height: String(s), num_blocks: e - s + 1, return_block: true, return_receipt: false }); break; }
           catch (err) {
             if (e - s >= 50) { const m = Math.floor((s + e) / 2); queue.push([s, m], [m + 1, e]); break; }
             if (tries >= 4) throw err;
@@ -129,7 +139,9 @@
     } catch { return null; }
   }
 
+  let olderSkipped = false;
   async function ensureBlocks(needFrom, head) {
+    olderSkipped = false;
     const top = Number(head.head_topology.height), headId = head.head_topology.id;
     needFrom = Math.max(needFrom, top - MAX_BLOCKS + 1);
     if (!B) B = loadStore();
@@ -148,8 +160,18 @@
       B.top = top;
     }
     if (needFrom < B.from) {
-      const r = await readRange(needFrom, B.from - 1, headId, "Reading older blocks:");
-      B.sig = r.signers.map(signerIndex).concat(B.sig); B.ts = r.ts.concat(B.ts); B.ntx = r.ntx.concat(B.ntx); B.from = needFrom;
+      // Only here, when the player picked 3 days, 7 days or the week: a Cancel button, and what was read stays usable.
+      cancelRead = false;
+      const stop = el("button", { type: "button", class: "link", id: "nd-cancel" }, "Cancel");
+      stop.onclick = () => { cancelRead = true; stop.disabled = true; say("Cancelling…"); };
+      $("status").after(stop);
+      try {
+        const r = await readRange(needFrom, B.from - 1, headId, "Reading older blocks:");
+        B.sig = r.signers.map(signerIndex).concat(B.sig); B.ts = r.ts.concat(B.ts); B.ntx = r.ntx.concat(B.ntx); B.from = needFrom;
+      } catch (err) {
+        if (!cancelRead) throw err;   // only a cancel is quietly accepted: the shorter window is shown
+        olderSkipped = true;
+      } finally { stop.remove(); }
     }
     const cut = B.sig.length - MAX_BLOCKS;
     if (cut > 0) { B.sig.splice(0, cut); B.ts.splice(0, cut); B.ntx.splice(0, cut); B.from += cut; }
@@ -335,7 +357,7 @@
       const monday = lastMondayUtc();
       const n = mode === "week" ? Math.min(MAX_BLOCKS, Math.ceil((now - monday) / 3000 * 1.05) + 200) : Number(mode);
       await ensureBlocks(top - n + 1, head);
-      if (!quiet) say("Reading VHP balances…");
+      if (!quiet) say(olderSkipped ? "Cancelled. Showing the blocks already read; reading VHP balances…" : "Reading VHP balances…");
 
       let i0 = Math.max(0, (top - n + 1) - B.from);
       if (mode === "week") while (i0 < B.ts.length && B.ts[i0] < monday) i0++;
