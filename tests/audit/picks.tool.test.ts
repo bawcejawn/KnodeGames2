@@ -81,7 +81,8 @@ test("the Block X game config: game 2 on mainnet is exactly the plan's settings;
   assert.deepEqual(buildGameConfig(mainnet.games[0]), c);
   assert.deepEqual(buildGameConfig(mainnet.games[1]), { id: 12, name: "Who Signs Block X (hourly)", kind: 1, list_size: 1, number_min: "0", number_max: "0", lock_mode: 1,
     round_size: "1200", round_offset: "0", lead: "100", ahead: "14500", max_picks_per_day: 48, max_changes: 1, enabled: true }, "R-BX-25: every 1,200 blocks, 48 picks a day; owner 14 Nov: 12 hours ahead (on chain by tighten 12 --ahead 14500)");
-  assert.equal(mainnet.owner, "1635QUrBNDp7WqmFkRvrkGwjJXTtFvH717");
+  // Picks owner handover done Thu 3 Dec 2026 12:14 PM ET (block 41605745): the cold owner, from the deployment file.
+  assert.equal(mainnet.owner, "1LMV8EcRFLFGRMFSC7rKw3eQ3PSzLRRFmd");
 });
 
 test("testnet settings: the Foundation testnet, never the mainnet chain id", () => {
@@ -298,7 +299,7 @@ test("R-BX-3: the owner comes from picks-data/deployment.json once it has one; f
   assert.equal(mainnetOwner({}), MAINNET_OWNER, "no \"owner\" yet: the built-in owner, as today");
   assert.equal(mainnetOwner({ owner: NEW }), NEW);
   assert.equal(mainnetOwner({ owner: "junk" }), MAINNET_OWNER);
-  assert.equal(mainnetOwner(), MAINNET_OWNER, "the committed file has no owner yet");
+  assert.equal(mainnetOwner(), "1LMV8EcRFLFGRMFSC7rKw3eQ3PSzLRRFmd", "the committed file holds the accepted owner (Thu 3 Dec 2026)");
   assert.throws(() => agreeOwnerViews([view(), view({ pending: NEW })], MAINNET_OWNER), /two nodes disagree/);
   assert.throws(() => agreeOwnerViews([view(), view()], NEW), /owner on chain is .* but the settings/);
   assert.deepEqual(agreeOwnerViews([view(), view()], MAINNET_OWNER), view());
@@ -331,13 +332,15 @@ test("Repo Lens #D-12 F-1: owner-propose proposes only the pinned \"nextOwner\" 
   assert.throws(() => planPropose(view(), MAINNET_OWNER, OTHER, NOW, {}, NEW), /is not the planned new owner/);
   assert.match(planPropose(view(), MAINNET_OWNER, NEW, NOW, {}, NEW).join("\n"), new RegExp(groups4(NEW).replace(/ /g, " ")));
   assert.equal(groups4("1LMV8EcRFLFGRMFSC7rKw3eQ3PSzLRRFmd"), "1LMV 8EcR FLFG RMFS C7rK w3eQ 3PSz LRRF md");
-  // Owner D-268 / D-417: the Picks handover comes LAST, after the v2 upload and every Picks apply. v2 is live (Sun 22 Nov,
-  // 92d555d0), so "nextOwner" is pinned again, to the cold owner 1LMV8E…, by this reviewed PR just before the propose.
-  // While it is pinned, upgrade-schedule refuses (no Picks upgrade is planned before the handover).
+  // Owner D-268 / D-417: the Picks handover came LAST. It was accepted Thu 3 Dec 2026 (12:14 PM ET, block 41605745), so the
+  // pin is gone (saveOwner deletes it): the next handover needs a new reviewed "nextOwner" PR, and no upgrade is blocked.
   const dep = JSON.parse(fs.readFileSync("picks-data/deployment.json", "utf8"));
-  assert.equal(dep.nextOwner, "1LMV8EcRFLFGRMFSC7rKw3eQ3PSzLRRFmd", "the planned Picks owner (the cold wallet), pinned for owner-propose");
-  assert.equal(network(false).nextOwner, "1LMV8EcRFLFGRMFSC7rKw3eQ3PSzLRRFmd");
-  assert.notEqual(handoverBlocksUpgrade({ owner: MAINNET_OWNER }, network(false).nextOwner), null, "a planned handover blocks a new Picks upgrade");
+  assert.equal(dep.nextOwner, undefined, "no handover pinned after the accept");
+  assert.equal(dep.owner, "1LMV8EcRFLFGRMFSC7rKw3eQ3PSzLRRFmd", "the accepted owner (the cold wallet)");
+  assert.equal(network(false).nextOwner, null);
+  assert.throws(() => planPropose(view(), MAINNET_OWNER, NEW, NOW, {}, network(false).nextOwner), /No planned new owner is set/, "a new propose needs a new pin");
+  assert.notEqual(handoverBlocksUpgrade({ owner: MAINNET_OWNER }, NEW), null, "a planned handover blocks a new Picks upgrade");
+  assert.equal(handoverBlocksUpgrade({ owner: "1LMV8EcRFLFGRMFSC7rKw3eQ3PSzLRRFmd" }, network(false).nextOwner), null, "none planned now: nothing blocked");
 });
 
 test("Repo Lens #D-12 F-2: the read-back waits for a node one block behind; never catching up still saves the primary's owner as unchecked", async () => {
