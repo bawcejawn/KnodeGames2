@@ -37,11 +37,12 @@ test("TC-2 genesis: a template with other system objects is refused (a changed k
   assert.throws(() => buildGenesis({ entries: template.entries.slice(1) }, new Signer({ privateKey: "11".repeat(32) }).getAddress()), /not the 6 expected/);
 });
 
-test("TC-3 the real pinned template has exactly these 6 system objects (when the koinos setup is next to the repo)", (t) => {
-  const p = process.env.KOINOS_GENESIS_TEMPLATE;
-  if (!p || !fs.existsSync(p)) return t.skip("set KOINOS_GENESIS_TEMPLATE to koinos/koinos@b05b8337 config-example/genesis_data.json");
-  const g = buildGenesis(JSON.parse(fs.readFileSync(p, "utf8")), new Signer({ privateKey: "22".repeat(32) }).getAddress());
+test("TC-3 the real pinned template (koinos/koinos@b05b8337, fixture): exactly these 6 system objects; claim entries dropped", () => {
+  const fx = JSON.parse(fs.readFileSync("tests/fixtures/koinos-genesis-b05b8337.json", "utf8"));
+  assert.ok(fx.source.includes("b05b8337d0a8d09748f9c2d1faef810ee2f5de28"));
+  const g = buildGenesis(fx, new Signer({ privateKey: "22".repeat(32) }).getAddress());
   assert.equal(g.entries.length, 6);
+  assert.ok(fx.entries.length > 6, "the fixture keeps some claim entries, so dropping them is tested");
 });
 
 test("TC-4 config: no peers, no gossip wait, federated producer, never a seed address", () => {
