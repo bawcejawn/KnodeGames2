@@ -468,7 +468,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 1,
+      "chainDataHash": "0x1d1ffb80123e2430ac52cd7f57f099f4173318fc795da4f9a800e6d44da33b9b"
     },
     {
       "id": "W006-D2-00-2",
