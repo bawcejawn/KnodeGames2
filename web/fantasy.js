@@ -37,7 +37,8 @@ function start() {
   const fmt = (n, d = 0) => (n == null || !Number.isFinite(Number(n)) ? "–" : Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }));
   const pts = (h) => (h == null ? null : h / 100);                       // hundredths → points
   const when = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
-  const hm = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  /** Clock time in ET, as every lock line on the site (RL6, #325): "6:55 PM ET". */
+  const hm = (t) => { try { return new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET"; } catch { return new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); } };
   const dur = (ms) => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
   /** Time to a lock in the site's one countdown wording and clock (owner bot review bug 2: one countdown for every game):
    *  "28 min", "1 h 5 min", "under a minute", "Wed 7:00 PM ET". Falls back to this page's own wording if countdown.js is missing. */
@@ -295,7 +296,7 @@ function start() {
     const l = listOf(mine.tw), now = Date.now(), lock = lockOfDay(mine.sd);
     renderPlan();
     $("fx-for").replaceChildren(`Team for ${when(dayStart(mine.sd))}`, el("span", { class: "fx-for-s", text: `${WL(mine.tw)}${mine.sd !== mine.td ? " · planning ahead" : ""}` }));
-    $("fx-lock").replaceChildren(el("span", { text: lock - now > 864e5 ? "Locks" : "Locks in" }), el("b", { text: left(lock) }), el("span", { text: `at ${hm(lock)}, plays from ${hm(dayStart(mine.sd))}` }));
+    $("fx-lock").replaceChildren(el("span", { text: lock - now > 864e5 ? "Locks" : "Locks in" }), el("b", { text: left(lock) }), el("span", { text: lock - now > 864e5 ? `plays from ${hm(dayStart(mine.sd))}` : `at ${hm(lock)}, plays from ${hm(dayStart(mine.sd))}` }));
     renderRule();
     const price = priceMap(l);
     $("fx-slots").replaceChildren(...Array.from({ length: F.TEAM }, (_, i) => {

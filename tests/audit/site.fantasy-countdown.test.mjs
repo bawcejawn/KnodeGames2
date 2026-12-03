@@ -33,3 +33,11 @@ test("Fantasy's words are the shared words without 'in'/'on'", () => {
   assert.equal(left(now - 1, now), "Locked");
   assert.match(left(now + 3 * 864e5, now), /^Sat .*PM ET$/);
 });
+
+// RL6 CHANGE (7:15 PM): lock times in ET only, and no second time when the lock is more than a day away.
+test("Fantasy's clock times are ET, and the sheet drops 'at <time>' past a day out", () => {
+  assert.match(js, /const hm = \(t\) => \{ try \{ return new Date\(t\)\.toLocaleTimeString\("en-US", \{ hour: "numeric", minute: "2-digit", timeZone: "America\/New_York" \}\) \+ " ET";/);
+  assert.match(js, /lock - now > 864e5 \? `plays from \$\{hm\(dayStart\(mine\.sd\)\)\}` : `at \$\{hm\(lock\)\}, plays from \$\{hm\(dayStart\(mine\.sd\)\)\}`/);
+  const hm = (t) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET";
+  assert.equal(hm(Date.UTC(2026, 11, 2, 23, 55)), "6:55 PM ET");
+});
