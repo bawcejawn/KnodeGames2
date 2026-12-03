@@ -90,6 +90,8 @@ import * as SP from "./js/lib/send-picks.js";
   const nameOf = (a) => (!isAddr(a) ? "–" : (window.KNames && typeof window.KNames.name === "function" && window.KNames.name(a)) || NAMES[a] || shortAddr(a));
   const fmt = (n, d = 0) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const ET = "America/New_York";
+  const etClock = (t) => `${new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: ET })} ET`;
   const dayTime = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
   const dur = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : m >= 1 ? `${m} min` : `${s} s`; };
   const steps = (x) => fmt(x / L.H_SCALE, 0);
@@ -258,8 +260,28 @@ import * as SP from "./js/lib/send-picks.js";
     track.append(el("button", { class: "ln-more", type: "button", "aria-expanded": String(lanesAll), onclick: () => { lanesAll = !lanesAll; render(); } },
       lanesAll ? "Show fewer nodes" : `Show all ${SL.total} nodes (${SL.hidden} more)`));
   }
+  /** IDEAS A2: the latest finished race (the shown one if it's over, else the one before), cut by cut. */
+  function renderStory(ev) {
+    const box = $("story-box");
+    if (!box) return;
+    for (const e of [ev, L.eventOf(ev.start - L.PERIOD)]) {
+      const d = days.get(e.day);
+      if (!d || !d.field || d.void) continue;
+      const r = result(d);
+      if (!r.done) continue;
+      const lines = L.raceStory(r.cuts, r.winner, nameOf, (at) => etClock(d.start + at * H));
+      if (!lines.length) continue;
+      // RL6 (#357): player times in ET, never the device's time zone.
+      $("story-sub").textContent = `${new Date(d.start).toLocaleDateString("en-US", { weekday: "long", timeZone: ET })} ${etClock(d.start)} race`;
+      $("story").replaceChildren(...lines.map((t) => el("li", { text: t })));
+      box.hidden = false;
+      return;
+    }
+    box.hidden = true;
+  }
   function render() {
     const now = nowT(), { ev, df } = shownEvent(now);
+    renderStory(ev);
     $("ev-title").textContent = `${new Date(ev.start).toLocaleDateString(undefined, { weekday: "long" })} ${clock(ev.start)} event`;
     const track = $("track");
     const tag = (text, cls) => { $("ev-tag").textContent = text; $("ev-tag").className = `ln-tag ${cls}`; };
