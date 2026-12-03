@@ -213,7 +213,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -d "$IN" ]; then echo "Nothing to publish."; exit 0; fi
-          bad=$(find "$IN" -mindepth 1 \( -type l -o \( -type d ! -path "$IN/h" ! -path "$IN/d" ! -path "$IN/p" \) -o \( -type f ! -regex "$IN/[hd]/\(0\|[1-9][0-9]*\)\.json" ! -path "$IN/remove.txt" ! -path "$IN/p/producers.json" \) \) -print)
+          bad=$(find "$IN" -mindepth 1 \( -type l -o \( -type d ! -path "$IN/h" ! -path "$IN/d" ! -path "$IN/p" ! -path "$IN/p/h" \) -o \( -type f ! -regex "$IN/[hd]/\(0\|[1-9][0-9]*\)\.json" ! -regex "$IN/p/h/\(0\|[1-9][0-9]*\)\.json" ! -path "$IN/remove.txt" ! -path "$IN/p/producers.json" \) \) -print)
           if [ -n "$bad" ]; then echo "::error::Refusing to publish unexpected files: $bad"; exit 1; fi
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git init -q work
@@ -223,7 +223,7 @@ jobs:
             parent=$(git -C work rev-parse FETCH_HEAD)
             git -C work ls-tree -r -z --name-only FETCH_HEAD > "$RUNNER_TEMP/pubfiles"
             while IFS= read -r -d '' f; do
-              if [[ "$f" =~ ^[hd]/(0|[1-9][0-9]{0,8})\.json$ || "$f" == "p/producers.json" ]]; then mkdir -p "$RUNNER_TEMP/published/${f%/*}"; git -C work show "FETCH_HEAD:$f" > "$RUNNER_TEMP/published/$f"; fi
+              if [[ "$f" =~ ^[hd]/(0|[1-9][0-9]{0,8})\.json$ || "$f" =~ ^p/h/(0|[1-9][0-9]{0,8})\.json$ || "$f" == "p/producers.json" ]]; then mkdir -p "$RUNNER_TEMP/published/${f%/*}"; git -C work show "FETCH_HEAD:$f" > "$RUNNER_TEMP/published/$f"; fi
             done < "$RUNNER_TEMP/pubfiles"
           fi
           /usr/bin/python3 -I -B - "$IN" "$RUNNER_TEMP/published" "$KEEP" <<'PY'
@@ -1921,6 +1921,7 @@ jobs:
 
 
           PRODUCERS_FILE = "p/producers.json"
+          _PRODUCERS_HOUR = re.compile(r"p/h/(0|[1-9][0-9]{0,8})\.json")
 
 
           def producers_check(tree, text, prev_text):
@@ -1975,6 +1976,11 @@ jobs:
                   other = [p for p in other if p != PRODUCERS_FILE]
                   with open(os.path.join(inc_dir, "p", "producers.json"), "rb") as fh:
                       prod = fh.read().decode("utf-8", "replace")
+              # the same file kept by block-hour (p/h/<n>.json), so a card can pin the one it was built from: one per run, only
+              # with p/producers.json, named by its asOfBlock's block-hour, byte for byte the same
+              hourly = [p for p in other if _PRODUCERS_HOUR.fullmatch(p) and not os.path.islink(os.path.join(inc_dir, p))]
+              if prod is not None and len(hourly) == 1:
+                  other = [p for p in other if p != hourly[0]]
               for p in other:
                   errs.append("unexpected file %s" % p)
               if prod is not None and not errs:
@@ -1992,6 +1998,22 @@ jobs:
                       os.remove(os.path.join(inc_dir, "p", "producers.json"))
                       for e in perrs:
                           print("::error::" + e + " (the producers file is not published this run; the hours are)")
+                  if len(hourly) == 1:
+                      hp = os.path.join(inc_dir, hourly[0])
+                      herr = None
+                      if perrs:
+                          herr = "held back with p/producers.json"
+                      else:
+                          with open(hp, "rb") as fh:
+                              htext = fh.read().decode("utf-8", "replace")
+                          n = int(_PRODUCERS_HOUR.fullmatch(hourly[0]).group(1))
+                          if htext != prod:
+                              herr = "isn't the same bytes as p/producers.json"
+                          elif json.loads(prod)["asOfBlock"] // HOUR != n:
+                              herr = "is named for another block-hour than the file's asOfBlock"
+                      if herr:
+                          os.remove(hp)
+                          print("::error::%s %s (not published this run)" % (hourly[0], herr))
               new_hours = [t for p, t in sorted(incoming.items()) if p.startswith("h/") and p not in published]
               if not errs and new_hours:
                   # #D-10 M-1: the record job runs repository code and npm packages; this job runs neither, and reads every new
@@ -2095,6 +2117,12 @@ jobs:
           mkdir -p tree && cp -R "$RUNNER_TEMP/published/." tree/ 2>/dev/null || true
           for d in h d; do if [ -d "$IN/$d" ]; then mkdir -p "tree/$d"; cp "$IN/$d/"*.json "tree/$d/"; fi; done
           if [ -f "$IN/p/producers.json" ]; then mkdir -p tree/p; cp "$IN/p/producers.json" tree/p/producers.json; fi
+          for f in "$IN"/p/h/*.json; do if [ -f "$f" ]; then mkdir -p tree/p/h; cp "$f" tree/p/h/; fi; done
+          # keep the producers file of the last 360 block-hours (15 days: the kit re-reads this week and all of last week)
+          if [ -d tree/p/h ]; then
+            newest=$(ls tree/p/h | sed -n 's/^\([0-9][0-9]*\)\.json$/\1/p' | sort -n | tail -1)
+            for f in tree/p/h/*.json; do [ -f "$f" ] || continue; n=$(basename "$f" .json); if [ -n "$newest" ] && [ "$n" -lt $((newest - 360)) ]; then rm -f "$f"; fi; done
+          fi
           if [ -f "$IN/remove.txt" ]; then while IFS= read -r f || [ -n "$f" ]; do [ -n "$f" ] && rm -f "tree/$f"; done < "$IN/remove.txt"; fi
           cd tree
           git init -q -b vhp-data
