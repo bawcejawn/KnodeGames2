@@ -49,9 +49,9 @@ test("the Picks contract area: status, announce, apply, upgrade-clear and the ha
 });
 
 test("Over Under (16) and VS (17) are on the page with their status; the old Race 'Week 1' wording is gone", () => {
-  assert.deepEqual(OTHER_GAMES.map((g) => g.id), [16, 17]);
-  assert.equal(OTHER_GAMES[0].players, "More or Fewer");
-  assert.match(OTHER_GAMES[1].vault, /Not a vault game/);
+  // Vault (M-994): game 16 joined GAMES with vaultGames.16; VS (17) stays a Picks-only game.
+  assert.deepEqual(OTHER_GAMES.map((g) => g.id), [17]);
+  assert.match(OTHER_GAMES[0].vault, /Not a vault game/);
   const ou = AREAS.find((a) => a.id === "overunder")!, vs = AREAS.find((a) => a.id === "vs")!;
   assert.match(ou.what, /More or Fewer/); assert.match(vs.what, /Not a vault game/); assert.match(vs.what, /prizes tool \(game 17\)/);
   for (const id of ["combo", "lastnode", "survivor"]) assert.notEqual(AREAS.find((a) => a.id === id)!.status, "planned", `${id}: its current status`);

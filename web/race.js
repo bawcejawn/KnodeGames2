@@ -539,6 +539,7 @@
     const max = usage ? Number(usage.max_picks_per_day ?? 0) : 0, used = usage ? Number(usage.picks_today) || 0 : 0;
     if (max > 0 && used + list.length > max) return pickModal("info", "Not enough picks left today", [`You have ${Math.max(0, max - used)} left today and ${list.length} waiting. Choose fewer, then send.`], [okBtn("OK")]);
     sending = true; renderPicks(true); if (rtype) rtRender(true);
+    const opDraft = new Map();   // each built operation → its draft (F1: which picks went in)
     const wallet = W.kind === "guest" ? "your guest wallet" : W.label ? W.label() : "your wallet";
     pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [`${list.length} pick${list.length === 1 ? "" : "s"} in one go.`, "Free when the Knode Games Mana sponsor can pay; if it can't, your wallet asks to use your own Mana."]);
     try {
@@ -546,14 +547,28 @@
       for (const d of [...list]) { const r0 = await raceContract.functions.get_pick({ player: who, race: M.contractRace(d.type, d.index) }); if (r0.result && r0.result.pick && KBlocks.isAddr(r0.result.pick.horse)) list.splice(list.indexOf(d), 1); }
       if (!list.length) throw new Error("those races already have your pick; a change is sent one at a time");
       const ops = [];
-      for (const d of list) { const { operation } = await raceContract.functions.pick({ player: who, race: M.contractRace(d.type, d.index), horse: d.horse }, { onlyOperation: true }); ops.push(Object.defineProperty(operation, "__start", { value: d.start, enumerable: false })); }
+      for (const d of list) { const { operation } = await raceContract.functions.pick({ player: who, race: M.contractRace(d.type, d.index), horse: d.horse }, { onlyOperation: true }); ops.push(Object.defineProperty(operation, "__start", { value: d.start, enumerable: false })); opDraft.set(operation, d); }
+      const stillOpen = (o) => o.__start - Date.now() > LOCK_MARGIN;
+      // F1 (owner, 2 Dec; D-1095): say who pays and about how much BEFORE signing, when the wallet can tell (W.planBatch, Hub #294).
+      // Too little own Mana: nothing is signed, the picks stay chosen.
+      if (W && typeof W.planBatch === "function") {
+        let plan = null; try { plan = await W.planBatch(ops, { stillOpen }); } catch { plan = null; }
+        if (plan && plan.enough === false) throw Object.assign(new Error(plan.line), { lowOwnMana: true, sentOps: [] });
+        if (plan && plan.line) pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [`${list.length} pick${list.length === 1 ? "" : "s"} in one go.`, plan.line]);
+      }
       // Dropped right before signing: any race that started while the box was open.
-      const res = await W.sendBatch(`${list.length} race picks`, ops, { stillOpen: (o) => o.__start - Date.now() > LOCK_MARGIN });
+      const res = await W.sendBatch(`${list.length} race picks`, ops, { stillOpen });
       for (const d of list) { if (d.type) rtDrafts.delete(`${d.type}:${d.index}`); else drafts.delete(d.index); }
       pickModal("ok", "Picks sent", [`${res.sent} pick${res.sent === 1 ? "" : "s"} sent${res.dropped ? `; ${res.dropped} started while you were choosing, so they were left out` : ""}. This list updates by itself.`], [okBtn()]);
     } catch (e) {
       const m = String((e && e.message) || e);
-      const msg = /RACE: this race has started|locked/i.test(m) ? "Nothing was saved; a race had started. Try again."
+      // F1: picks that already went in (a batch the wallet sent in more than one go, whose later send failed) leave the basket; the rest stay chosen.
+      if (e && Array.isArray(e.sentOps)) for (const o of e.sentOps) { const d = opDraft.get(o); if (d) { if (d.type) rtDrafts.delete(`${d.type}:${d.index}`); else drafts.delete(d.index); } }
+      // F1: the wallet's own plain sentence (Mana ran out, own Mana too low, or "the first N went in") is shown as it is.
+      const plain = !!(e && (e.manaRanOut || e.lowOwnMana || (Array.isArray(e.sentOps) && e.sentOps.length)));
+      const msg = plain ? m
+        : /insufficient[ _]?rc|rc_limit|resource credit/i.test(m) ? `This send needed more Mana than the paying wallet had. Nothing was sent and your ${list.length} pick${list.length === 1 ? " is" : "s are"} still chosen. Try again in a few minutes, or send fewer picks at once.`
+        : /RACE: this race has started|locked/i.test(m) ? "Nothing was saved; a race had started. Try again."
         : /RACE: today's picks are used up/i.test(m) ? "Today's picks are used up (changes count). More tomorrow, 00:00 UTC."
         : /RACE: picks are closed/i.test(m) ? "Race picks are switched off right now."
         : /reject|denied|cancel/i.test(m) ? "Cancelled in your wallet. Nothing was sent."
