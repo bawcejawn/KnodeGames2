@@ -366,7 +366,7 @@
       GAME: g, GAME_ID: g.id, PICKS_GAME, CUT, LEAD, OFFSET, AHEAD, PERIOD, PHASE, LOCK_BEFORE, MAX_FIELD,
       HOUR, DAY, WEEK, GENESIS, MIN_KH, FORM_HOURS, FORM_MIN, FORM_MAX, FORM_MIN_HOURS, formOf, BONUS, SEED, TRIALS, H_SCALE, START_HOUR: PERIOD === DAY ? PHASE / HOUR : null,
       roundOf, roundTime, lockTime, isOpen, eventOf, nextEvent, pickable, nextEntry, cardTotal, raceCut, weekOf, weekStart, rng, handicapOf, calibrate, makeField, hInt,
-      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, recapLine, raceStory, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
+      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, recapLine, raceStory, tabTitle, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
     };
   }
 
@@ -430,6 +430,16 @@
     });
     lines.push(winner ? `${name(winner)} was the last node standing.` : "No winner: no node finished the race.");
     return lines;
+  }
+
+  /** IDEAS A4 (words: RL6 1:25 PM): the tab title while a race is live, so a player in another tab sees the next cut.
+   *  o: { live, waiting, minsLeft, standing, node (nickname or ""), place, danger }. Returns "" when no race is live
+   *  (the page keeps its own title). Same numbers as the arena and "Your node right now"; no money words. */
+  function tabTitle(o) {
+    if (!o || !o.live) return "";
+    const when = o.waiting ? "Next cut soon" : `Cut in ${Math.max(1, Math.ceil(o.minsLeft))} min`;
+    const who = !o.node ? `${o.standing} standing` : o.danger ? `${o.node} out if cut now` : `${o.node} ${ord(o.place)} of ${o.standing}`;
+    return `${when} · ${who} · Last Node`;
   }
 
   // ── leaderboard (the same for every timing) ──

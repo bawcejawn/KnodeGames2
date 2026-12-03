@@ -160,3 +160,18 @@ test("IDEAS A2 (3 Dec): last race, hour by hour, from its own cuts", async () =>
   assert.match(js, /L\.raceStory\(r\.cuts, r\.winner, nameOf, \(at\) => etClock\(/, "story times in ET (RL6)");
   assert.match(js, /const etClock = \(t\) => `\$\{new Date\(t\)\.toLocaleTimeString\("en-US", \{ hour: "numeric", minute: "2-digit", timeZone: ET \}\)\} ET`/);
 });
+
+test("IDEAS A4 (3 Dec): the tab title follows a live race (RL6 words)", async () => {
+  const { pathToFileURL } = await import("node:url");
+  await import(pathToFileURL(new URL("../../web/lastnode-math.js", import.meta.url).pathname).href);
+  const L = globalThis.KLastNode;
+  assert.equal(L.tabTitle({ live: true, minsLeft: 11.2, standing: 6, node: "Knode", place: 2 }), "Cut in 12 min · Knode 2nd of 6 · Last Node");
+  assert.equal(L.tabTitle({ live: true, minsLeft: 11.2, standing: 6, node: "Knode", place: 6, danger: true }), "Cut in 12 min · Knode out if cut now · Last Node");
+  assert.equal(L.tabTitle({ live: true, waiting: true, minsLeft: -3, standing: 6, node: "Knode", place: 2 }), "Next cut soon · Knode 2nd of 6 · Last Node");
+  assert.equal(L.tabTitle({ live: true, minsLeft: 0.2, standing: 9, node: "" }), "Cut in 1 min · 9 standing · Last Node");
+  assert.equal(L.tabTitle({ live: false, standing: 1 }), "", "no race live: the page's own title");
+  for (const w of ["bet", "odds", "prize", "VHP", "win big"]) assert.doesNotMatch(L.tabTitle.toString(), new RegExp(`\\b${w}\\b`, "i"));
+  assert.match(js, /setTitle\(L\.tabTitle\(\{ live: !res\.done && now >= ev\.start, waiting,/);
+  assert.match(js, /const PAGE_TITLE = typeof document === "undefined" \? "" : document\.title;/);
+  assert.doesNotMatch(js, /Notification\.requestPermission/, "no notification permission");
+});
