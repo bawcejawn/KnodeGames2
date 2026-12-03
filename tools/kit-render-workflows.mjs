@@ -77,7 +77,8 @@ export function stripKitBlock(text) {
   return text.slice(0, a).replace(/\n+$/, "\n") + text.slice(b + END.length).replace(/^\n+/, "");
 }
 
-/** The host's workflow name and concurrency group, which the kit's file follows. */
+/** The host's workflow name and concurrency group. The kit's file takes `<group>-kit` (M-950, AB-072): its own queue, so a
+ *  long kit run never delays the host; both publish jobs retry a refused push on the new tip (#164, #165). */
 export function hostInfo(text, file) {
   const name = /^name:\s*(.+?)\s*$/m.exec(text)?.[1]?.replace(/^["']|["']$/g, "");
   const group = /^concurrency:\s*\n\s+group:\s*([a-z0-9-]+)\s*$/m.exec(text)?.[1];
@@ -98,7 +99,7 @@ export function renderAll(root = ROOT) {
     const block = renderJobs({ branch, games, script, ruler: games.some((g) => g.cfg.vhpData) ? rulerPy(url) : null });
     return [
       { file: p, now, want: stripKitBlock(now) },
-      { file: kp, now: fs.existsSync(kp) ? fs.readFileSync(kp, "utf8") : "", want: renderKitFile({ host: file, hostName: name, group, block }) },
+      { file: kp, now: fs.existsSync(kp) ? fs.readFileSync(kp, "utf8") : "", want: renderKitFile({ host: file, hostName: name, group: `${group}-kit`, block }) },
     ];
   });
 }

@@ -151,8 +151,9 @@ function start() {
     for (const p of lk.dropped) notes.push(B.lockedLine(p, hm));
     basket = lk.picks.filter((p) => { const r = all.find((x) => x.key === p.key); return !(r && r.existing != null && !r.unread); });
     saveBasket();
-    await readMeter();
     loaded = true;
+    render();   // first paint: the cards come from published files, so show them now (bot review bug 6) ...
+    await readMeter();   // ... and let the slower chain read of the Mana meter fill in the status strip afterwards
     render();
   }
 

@@ -105,3 +105,22 @@ test("owner F3 (2 Dec): a wallet with a nickname shows the nickname alone; other
   assert.doesNotMatch(js, /KNames\.of\(/);
   assert.match(js, /name: nameOf, link:/, "the leaderboard uses the same names");
 });
+
+test("IDEAS 2 (2 Dec): 'Your node right now' line on the arena's luck order", async () => {
+  const { pathToFileURL } = await import("node:url");
+  await import(pathToFileURL(new URL("../../web/lastnode-math.js", import.meta.url).pathname).href);
+  const L = globalThis.KLastNode, name = (a) => ({ k: "Knode", b: "@pool", z: "Armana" })[a] || a;
+  const order = ["a", "k", "c", "d", "b", "z"]; // best luck first; "z" is out if the cut were now
+  assert.equal(L.whereNow(order, "k", name, { measured: true, wouldGo: "z" }), "Knode is 2nd of 6 standing: 4 places above the cut.");
+  assert.equal(L.whereNow(order, "d", name, { measured: true, wouldGo: "z" }), "d is 4th of 6 standing: 2 places above the cut.");
+  assert.equal(L.whereNow(order, "b", name, { measured: true, wouldGo: "z" }), "@pool is 5th of 6 standing: 1 place above the cut.");
+  assert.equal(L.whereNow(order, "z", name, { measured: true, wouldGo: "z", backup: "k" }), "Armana is in the danger spot: out if the cut were now. If Armana is cut, your backup Knode takes over.");
+  assert.equal(L.whereNow(order, "z", name, { measured: true, wouldGo: "z", backup: "k", jumped: true }), "Armana is in the danger spot: out if the cut were now.", "no second jump");
+  assert.equal(L.whereNow(order, "z", name, { measured: true, wouldGo: null }), "Armana is last of 6 on luck so far.", "between hours: no 'out if the cut were now'");
+  assert.equal(L.whereNow(["k"], "k", name, { measured: true }), "Knode is the last node standing.");
+  assert.equal(L.whereNow(order, "k", name, { measured: false }), "", "no luck measured yet: say nothing");
+  assert.equal(L.whereNow(order, "x", name, { measured: true }), "", "not standing: say nothing");
+  assert.equal(L.whereNow(Array.from({ length: 12 }, (_, i) => "n" + i), "n10", name, { measured: true }), "n10 is 11th of 12 standing: 1 place above the cut.");
+  assert.match(js, /L\.whereNow\(V\.standing\.map\(\(x\) => x\.a\), st\.node, nameOf, \{ wouldGo: V\.wouldGo, backup: st\.backup, jumped: st\.jumped, measured: V\.luck\.size > 0 \}\)/);
+  for (const w of ["bet", "odds", "wager", "pot"]) assert.doesNotMatch(L.whereNow.toString(), new RegExp(`\\b${w}\\b`));
+});
