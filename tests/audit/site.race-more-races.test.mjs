@@ -56,6 +56,6 @@ test("the 2-hour card pages through 6; daily and weekly show one race and no pag
 test("source: a new card starts on its first page; the pager buttons are at least 36 px tall", () => {
   const js = fs.readFileSync(new URL("../../web/race.js", import.meta.url), "utf8"), html = fs.readFileSync(new URL("../../web/race.html", import.meta.url), "utf8");
   assert.match(js, /if \(t !== rtype\) rtPage = 0;/);
-  assert.match(js, /n = type === 1 \? 9 : type === 2 \? 6 : 1/);
+  assert.match(js, /n = simpleOn\(\) \? 1 : type === 1 \? 9 : type === 2 \? 6 : 1/);   // Simple Race mode: the next race only
   assert.match(html, /\.rt-pager button \{ min-height: 36px; \}/);
 });

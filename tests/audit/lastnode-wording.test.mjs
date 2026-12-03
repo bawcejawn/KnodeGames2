@@ -124,3 +124,19 @@ test("IDEAS 2 (2 Dec): 'Your node right now' line on the arena's luck order", as
   assert.match(js, /L\.whereNow\(V\.standing\.map\(\(x\) => x\.a\), st\.node, nameOf, \{ wouldGo: V\.wouldGo, backup: st\.backup, jumped: st\.jumped, measured: V\.luck\.size > 0 \}\)/);
   for (const w of ["bet", "odds", "wager", "pot"]) assert.doesNotMatch(L.whereNow.toString(), new RegExp(`\\b${w}\\b`));
 });
+
+test("IDEAS 3 (2 Dec): last race recap from the published board only", async () => {
+  const { pathToFileURL } = await import("node:url");
+  await import(pathToFileURL(new URL("../../web/lastnode-math.js", import.meta.url).pathname).href);
+  const L = globalThis.KLastNode;
+  const b = { today: { day: "2026-12-02", rows: [{ a: "x", place: 1, pts: 10 }, { a: "me", place: 2, pts: 1 }, { a: "y", place: 3, pts: 0 }] },
+    week: { week: 6, rows: [{ a: "me", place: 4, pts: 18 }] } };
+  assert.equal(L.recapLine(b, "me", "Wed 2 Dec"), "Last race (Wed 2 Dec): 1 point, 2nd of 3 players. This week: 4th on the Free play board with 18 points.");
+  assert.equal(L.recapLine(b, "x", "Wed 2 Dec"), "Last race (Wed 2 Dec): 10 points, 1st of 3 players.", "no week row: the day part only");
+  assert.equal(L.recapLine(b, "nobody", "Wed 2 Dec"), "", "not in that race: say nothing");
+  assert.equal(L.recapLine(null, "me", "x"), "");
+  assert.equal(L.recapLine({ today: { rows: [{ a: "me", place: 0, pts: 3 }] } }, "me", "x"), "", "a bad row says nothing");
+  for (const w of ["bet", "odds", "wager", "pot", "prize", "VHP"]) assert.doesNotMatch(L.recapLine.toString(), new RegExp(`\\b${w}\\b`));
+  assert.match(js, /bt\.day !== ev\.day/, "shown only once the page has moved on to another day's race");
+  assert.match(js, /L\.recapLine\(board, who, dayLabel\(bt\.day\)\)/);
+});
