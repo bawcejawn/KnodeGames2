@@ -856,6 +856,28 @@
     const e = big(expected);
     return e < 150000n ? 1n : 2n * ((e - 150000n) / M) + 1n;
   }
+  /** Card mode (D-1094): the chance, in millionths, that a Poisson(λ) count lands ABOVE a half-block line
+   *  (lineHalves odd: the line is lineHalves ÷ 2, e.g. 7 = 3.5), so "More" wins at lineHalves ÷ 2 + ½ blocks or more.
+   *  λ in millionths of a block. Same exact arithmetic as pct (terms λ^i/i! on a 2^256 scale, a ratio of sums), rounded
+   *  down once; kept inside [1, 999,999] when λ > 0 so neither side is ever certain. "Fewer" is M − pMore. */
+  function pMoreOf(lam, lineHalves) {
+    lam = big(lam); lineHalves = big(lineHalves);
+    if (lam < 0n) throw new Error("pMoreOf needs λ ≥ 0");
+    if (lineHalves < 1n || lineHalves % 2n !== 1n) throw new Error("pMoreOf needs an odd number of half blocks (a line at x.5)");
+    const k = (lineHalves + 1n) / 2n;   // "More" = at least k blocks
+    if (lam === 0n) return 0n;
+    let q = PCT_SCALE, i = 0n, total = 0n, below = 0n;
+    for (;;) {
+      if (i < k) below += q;
+      total += q;
+      const nx = (q * lam) / (M * (i + 1n));
+      i++;
+      if (nx === 0n && i * M > lam && i > k) break;
+      q = nx;
+    }
+    const r = ((total - below) * M) / total;
+    return r < 1n ? 1n : r > M - 1n ? M - 1n : r;
+  }
   /** D-334: the producers on a game's list at block H: signed in the last 6 hours AND at least 10 blocks in 24 hours. */
   function listAt(L, H) { return L.active(H).filter((a) => L.signedIn(a, H - AVG, H - 1) >= 10).sort(); }
   /** The 'Unreliable' label: form below the 80% gate. */
@@ -882,6 +904,6 @@
     return JSON.stringify({ v: 1, asOfBlock: L.to, week, weekFromBlock: weekFrom, producers: rows });
   }
   function isUnreliable(row) { return big(row.form) < BigInt(FORM_GATE); }
-  root.KRuler = { VHP_CONTRACT, DELAY, ACTIVE, HIGH, AVG, FORM, HISTORY, SEED_AFTER, M, MIN_K, FORM_GATE, RULE_VERSION, RULE_VERSIONS, OWN_RULES, POOL_RULES, STEADY_BAND, CORE_LINE, BAND_SD, LUCK_CAP, voidBand, MODES, MODE_CAP, LIFT_SKIP, LIFT_SPAN, STRETCHES, LIFT_SD, liftForm, checkInclude, versionSchedule, versionAt, versionChange, modeSchedule, modeAt, modeChange, effectiveSchedule, cardMode, cardVersion, weekSummary, SWITCH_MAX, switchFrom, rulerMode, switchChange, GENESIS_MS, WEEK_MS, weekOfStart, FORECAST_FORM_MAX, forecastExpected, medianLineHalves, listAt, isUnreliable,
+  root.KRuler = { VHP_CONTRACT, DELAY, ACTIVE, HIGH, AVG, FORM, HISTORY, SEED_AFTER, M, MIN_K, FORM_GATE, RULE_VERSION, RULE_VERSIONS, OWN_RULES, POOL_RULES, STEADY_BAND, CORE_LINE, BAND_SD, LUCK_CAP, voidBand, MODES, MODE_CAP, LIFT_SKIP, LIFT_SPAN, STRETCHES, LIFT_SD, liftForm, checkInclude, versionSchedule, versionAt, versionChange, modeSchedule, modeAt, modeChange, effectiveSchedule, cardMode, cardVersion, weekSummary, SWITCH_MAX, switchFrom, rulerMode, switchChange, GENESIS_MS, WEEK_MS, weekOfStart, FORECAST_FORM_MAX, forecastExpected, medianLineHalves, pMoreOf, listAt, isUnreliable,
     sha256, hex, dec, cardTime, isqrt, trim, pct, fpct, rateOf, creditOf, kOf, vhpDeltas, ledger, own, avg, total, formOf, newcomer, producersFile, makeCard, scoreCard, cardJson, cardDigest, checkSettings, recompute };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -459,6 +459,30 @@ jobs:
               return M - 1 if lam > 0 and r >= M else r
 
 
+          def p_more_of(lam, line_halves):
+              """Card mode (D-1094): P(Poisson(λ) > line_halves ÷ 2) in millionths, as pMoreOf in vhp-ruler.js."""
+              lam, line_halves = _int(lam), _int(line_halves)
+              if lam < 0:
+                  raise ValueError("pMoreOf needs λ ≥ 0")
+              if line_halves < 1 or line_halves % 2 != 1:
+                  raise ValueError("pMoreOf needs an odd number of half blocks (a line at x.5)")
+              k = (line_halves + 1) // 2
+              if lam == 0:
+                  return 0
+              q, i, total, below = PCT_SCALE, 0, 0, 0
+              while True:
+                  if i < k:
+                      below += q
+                  total += q
+                  nx = q * lam // (M * (i + 1))
+                  i += 1
+                  if nx == 0 and i * M > lam and i > k:
+                      break
+                  q = nx
+              r = (total - below) * M // total
+              return 1 if r < 1 else M - 1 if r > M - 1 else r
+
+
           def fpct(n, a, b, x):
               """A′: the field percentile, the same arithmetic as fpct in vhp-ruler.js."""
               n, a, b, x = _int(n), _int(a), _int(b), _int(x)
