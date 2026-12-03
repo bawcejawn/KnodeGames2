@@ -54,6 +54,7 @@
         "free": { "show": 6, "prize": "More or Fewer is free play and pays no prizes yet." },
         "columns": [{ "key": "pts", "label": "Points" }] } },
     { "id": "combo", "name": "Combo Card", "icon": "🎟️", "accent": "hot", "short": "Put 2 to 10 picks on one card.", "kinds": ["free", "staked"], "status": "live", "href": "combo.html",
-      "line": "Build a card of 2 to 10 picks from the races and Block X. Get every pick right to score points. Free to play; staking is optional, and a stake counts from the next week." }
+      "line": "Build a card of 2 to 10 picks from the races and Block X. Get every pick right to score points. Free to play; staking is optional, and a stake counts from the next week." },
+    { "id": "daily-card", "name": "Tonight's card", "icon": "🌙", "accent": "sun", "short": "Tonight's picks, on one screen.", "kinds": ["free"], "status": "preview", "href": "daily-card.html", "line": "One screen with tonight's first pick from each open game, sent together in one go. Free to play; each game scores its own pick." }
   ]
 }

@@ -12,6 +12,7 @@ tests/audit/site.questions-board-speed.test.mjs
 tests/audit/site.race-results-speed.test.mjs
 tests/audit/site.preload-hints.test.mjs
 tests/audit/site.speed-budget.test.mjs
+tests/audit/site.layout-reserve.test.mjs
 tests/audit/site.analytics.test.mjs
 tests/audit/bot.reads-game-data.test.mjs
 tests/audit/bot.start-step.repolens-j16.test.mjs
@@ -73,5 +74,9 @@ tests/audit/ci-guards-ab081-ab084.test.mjs
 tests/audit/names.pool-rules-ab080.test.mjs
 tests/audit/daily-card-math.test.mjs
 tests/audit/site.daily-card.test.mjs
+tests/audit/pick-basket.test.mjs
 tests/audit/ci-fast-list-d1031.test.mjs
+tests/audit/site.batch-own-mana.hub-f1.test.mjs
 tests/audit/site.results-last-length.test.mjs
+tests/audit/site.lib-check.test.mjs
+tests/audit/ci-web-parse.test.mjs
