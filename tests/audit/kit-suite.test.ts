@@ -10,6 +10,8 @@ import "../../kit/tests/sunday.property.test.ts";
 import "../../kit/tests/faults.test.ts";
 import "../../kit/tests/runtime.test.ts";
 import "../../kit/tests/compare.test.ts";
+import "../../kit/tests/shadow.test.ts";
+import "../../kit/tests/health.test.ts";
 import "../../kit/tests/publish-check.test.ts";
 import "../../kit/tests/tally.diff.test.ts";
 import "../../kit/tests/render.test.ts";
@@ -57,3 +59,4 @@ test("kit suite: every kit/tests/*.test.ts is imported here (none forgotten)", (
   const files = fs.readdirSync(new URL("../../kit/tests/", import.meta.url)).filter((f) => f.endsWith(".test.ts"));
   for (const f of files) assert.ok(here.includes(`kit/tests/${f}"`), f);
 });
+import "../../kit/tests/card-mode.test.ts";

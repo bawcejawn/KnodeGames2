@@ -135,7 +135,7 @@ test("GAME-PAGE-STANDARD (M-607): box first, the scorecard open, then one links 
   const rules = main.slice(main.indexOf('id="rules"'));
   for (const s of [/Block Golf is free to play\.<\/b> No staking and no prizes/, /Points = 7 for each counted hole, minus your strokes/, /Sunday is review day/]) assert.match(rules, s);
   assert.match(js, /a link to something inside a closed fold-out \(Rules, the Clubhouse\) opens that row/);
-  assert.match(js, /\$\("curious"\)\.hidden = \$\("todo-box"\)\.hidden && \$\("clubhouse"\)\.hidden;/, "#R3-29: no empty For the curious row");
+  assert.match(js, /\$\("curious"\)\.hidden = \$\("todo-box"\)\.hidden && \$\("clubhouse"\)\.hidden && \$\("record"\)\.hidden;/, "#R3-29: no empty For the curious row (now with Your record)");
 });
 
 test("Golf's words agree everywhere: the lowest score tops the board, nothing is won (M-772, M-1013)", () => {
@@ -199,7 +199,30 @@ test("Golf scorecard: a live hole with too few scorers reads \"Not counted yet\"
   assert.match(draw, /const counted = scoring\.length >= 2 \? scoring\.length - 1 : 0;/, "par counts only holes on the cards");
   const not = draw.indexOf("if (!counts(h))"), lost = draw.indexOf('"Didn\'t play"');
   assert.ok(not > 0 && not < lost, "the not-counted branch runs before the Didn't-play line");
-  assert.match(draw, /el\("span", \{ class: "gf-tag", text: wf\.final \? "Not counted" : "Not counted yet" \}\), el\("span", \{ class: "gf-name", text: h\.why \|\| "" \}\)/, "RL3: a final week says \"Not counted\" (it never will count)");
+  assert.match(draw, /el\("span", \{ class: "gf-tag", text: wf\.final \? "Not counted" : "Not counted yet" \}\), el\("span", \{ class: "gf-name", text: needLine\(h, wf\) \}\)/, "RL3: a final week says \"Not counted\" (it never will count); A1: the reason line comes from needLine");
   assert.match(js, /function playedBy\(wf, card, who\)/);
   assert.equal((js.match(/const played = playedBy\(wf, card, who\);/g) || []).length, 2, "next step and to-do both count a hole the wallet played but that isn't counted yet");
+});
+
+test("Golf IDEAS A1 \"This hole needs you\": a live hole with too few scorers says how many more it needs", () => {
+  const js = read("web/golf.js");
+  const fn = js.slice(js.indexOf("function needLine(h, wf)"), js.indexOf("function gameCell("));
+  assert.match(fn, /if \(wf\.final \|\| !m \|\| !Number\.isInteger\(h\.field\)\) return h\.why \|\| "";/, "a final week or an unknown count keeps the recorder's own reason");
+  assert.match(fn, /`\$\{h\.field\} of \$\{need\} players have scored: \$\{more === 1 \? "one more" : more \+ " more"\} and this hole counts\$\{mine \? " \(you've scored\)" : ""\}`/);
+  assert.match(fn, /r\[0\] === who && r\[2\] === 1/, "\"you've scored\" only for a wallet that scored, not one that only played");
+  assert.match(js, /el\("span", \{ class: "gf-name", text: needLine\(h, wf\) \}\)/);
+});
+
+test("Golf \"Your record\" (owner 5:07 PM; bots asked for a record across all games): per game, weeks played, best place, this week", () => {
+  const js = read("web/golf.js");
+  assert.match(html, /<section class="gf-todo" id="record" hidden aria-labelledby="record-title">/);
+  assert.match(html, /<th scope="col" class="num">Weeks played<\/th><th scope="col" class="num">Best place<\/th><th scope="col">This week<\/th>/);
+  assert.ok(html.indexOf('id="record"') > html.indexOf('id="clubhouse"'), "inside the same fold, after the Clubhouse");
+  const fn = js.slice(js.indexOf("function drawRecord()"), js.indexOf("// GAME-PAGE-STANDARD (M-607): the board lives"));
+  assert.match(fn, /box\.hidden = !who \|\| !all\.length;/, "a guest sees no record");
+  assert.match(fn, /if \(h\.id === G\.CLUBHOUSE\) continue;/, "game holes only (the Clubhouse has its own box)");
+  assert.match(fn, /"Played, not counted yet" : "Not played yet"/);
+  assert.doesNotMatch(fn, /innerHTML/);
+  assert.match(js, /const older = list\.slice\(-12, -2\);/, "at most 12 weeks, the older ones after the first screen");
+  assert.match(js, /drawCard\(\); drawNext\(\); drawTodo\(\); drawClub\(\); drawRecord\(\);/);
 });

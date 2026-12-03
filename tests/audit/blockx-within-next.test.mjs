@@ -77,3 +77,35 @@ test("the two nodes disagree about a window signer: not recorded this run", asyn
   const wf = JSON.parse(fs.readFileSync(path.join(out, "W003.json"), "utf8"));
   assert.ok(!wf.targets.some((t) => t.height === start));
 });
+
+// ── the within 5 / within 10 picks (games 18 and 19) ──
+const BOB = "1EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE";
+const wPicksOf = (tamperGame = null) => async (node, r, g) => {
+  if (g === 18) return node === "check" && tamperGame === 18 ? [] : [{ player: BOB, producer: SMALL, time: T(r * X.ROUND) - 60000 }];
+  if (g === 19) return [{ player: ALICE, producer: BIG, time: T(r * X.ROUND) - 60000 }, { player: BOB, producer: MID, time: T(H0) }];
+  return picksOf(node, r);
+};
+test("within picks: games 18 and 19 recorded per target from the start block, picks before the start block's time dropped", async () => {
+  const start = (H0 / X.ROUND + 6) * X.ROUND;
+  const { r, files } = await go(start, { picksOf: wPicksOf() });
+  assert.deepEqual(r.problems, []);
+  const wf = JSON.parse(files["W003.json"]);
+  const late = wf.targets.filter((t) => t.height >= start), early = wf.targets.filter((t) => t.height < start);
+  for (const t of late) {
+    if (t.height === start) { assert.deepEqual([t.w5, t.w10], [[], []], "the start target's own picks were sent before it: none count"); continue; }
+    assert.deepEqual(t.w5, [[BOB, SMALL, T(t.height) - 60000, 1]]);
+    assert.deepEqual(t.w10, [[ALICE, BIG, T(t.height) - 60000, 1]], "BOB's game-19 pick was sent before the start block: dropped");
+  }
+  for (const t of early) { assert.equal(t.w5, undefined); assert.equal(t.w10, undefined); }
+});
+test("within picks: the two nodes disagree about game 18's picks: not recorded this run", async () => {
+  const start = (H0 / X.ROUND + 6) * X.ROUND;
+  const { r, files } = await go(start, { picksOf: wPicksOf(18) });
+  assert.ok(r.problems.some((p) => p.includes(`block ${start}: the two nodes disagree about the within 5 / within 10 picks`)), r.problems.join("\n"));
+  assert.ok(!JSON.parse(files["W003.json"]).targets.some((t) => t.height >= start));
+});
+test("within picks: switched off, games 18 and 19 are never read", async () => {
+  const seen = new Set();
+  await go(null, { picksOf: async (node, r, g) => { seen.add(g); return picksOf(node, r); } });
+  assert.ok(!seen.has(18) && !seen.has(19), [...seen].join(","));
+});

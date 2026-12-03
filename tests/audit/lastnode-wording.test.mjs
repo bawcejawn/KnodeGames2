@@ -78,7 +78,7 @@ test("Last Node doc: week-7 rule, free-prize switch, hold gap and runbook", () =
 });
 
 test("follow-up to #269 (UI Hub, RL6): kit folds, short waiting line, no 'ruler' above the folds", () => {
-  assert.equal((html.match(/<details class="[^"]*\bkg-more\b[^"]*"/g) || []).length, 3, "the three folds use the kit's More row");
+  assert.equal((html.match(/<details class="[^"]*\bkg-more\b[^"]*"/g) || []).length, 4, "the four folds (with Last race, hour by hour) use the kit's More row");
   assert.doesNotMatch(css, /content: "Show"|content: "Hide"/, "the kit's › replaces Show / Hide");
   assert.match(html, /id="picks-soon">Picks open soon\. Watch the race meanwhile\.</);
   assert.doesNotMatch(js, /VHP ruler's field card/);
@@ -123,4 +123,40 @@ test("IDEAS 2 (2 Dec): 'Your node right now' line on the arena's luck order", as
   assert.equal(L.whereNow(Array.from({ length: 12 }, (_, i) => "n" + i), "n10", name, { measured: true }), "n10 is 11th of 12 standing: 1 place above the cut.");
   assert.match(js, /L\.whereNow\(V\.standing\.map\(\(x\) => x\.a\), st\.node, nameOf, \{ wouldGo: V\.wouldGo, backup: st\.backup, jumped: st\.jumped, measured: V\.luck\.size > 0 \}\)/);
   for (const w of ["bet", "odds", "wager", "pot"]) assert.doesNotMatch(L.whereNow.toString(), new RegExp(`\\b${w}\\b`));
+});
+
+test("IDEAS 3 (2 Dec): last race recap from the published board only", async () => {
+  const { pathToFileURL } = await import("node:url");
+  await import(pathToFileURL(new URL("../../web/lastnode-math.js", import.meta.url).pathname).href);
+  const L = globalThis.KLastNode;
+  const b = { today: { day: "2026-12-02", rows: [{ a: "x", place: 1, pts: 10 }, { a: "me", place: 2, pts: 1 }, { a: "y", place: 3, pts: 0 }] },
+    week: { week: 6, rows: [{ a: "me", place: 4, pts: 18 }] } };
+  assert.equal(L.recapLine(b, "me", "Wed 2 Dec"), "Last race (Wed 2 Dec): 1 point, 2nd of 3 players. This week: 4th on the Free play board with 18 points.");
+  assert.equal(L.recapLine(b, "x", "Wed 2 Dec"), "Last race (Wed 2 Dec): 10 points, 1st of 3 players.", "no week row: the day part only");
+  assert.equal(L.recapLine(b, "nobody", "Wed 2 Dec"), "", "not in that race: say nothing");
+  assert.equal(L.recapLine(null, "me", "x"), "");
+  assert.equal(L.recapLine({ today: { rows: [{ a: "me", place: 0, pts: 3 }] } }, "me", "x"), "", "a bad row says nothing");
+  for (const w of ["bet", "odds", "wager", "pot", "prize", "VHP"]) assert.doesNotMatch(L.recapLine.toString(), new RegExp(`\\b${w}\\b`));
+  assert.match(js, /bt\.day !== ev\.day/, "shown only once the page has moved on to another day's race");
+  assert.match(js, /L\.recapLine\(board, who, dayLabel\(bt\.day\)\)/);
+});
+
+test("IDEAS A2 (3 Dec): last race, hour by hour, from its own cuts", async () => {
+  const { pathToFileURL } = await import("node:url");
+  await import(pathToFileURL(new URL("../../web/lastnode-math.js", import.meta.url).pathname).href);
+  const L = globalThis.KLastNode, name = (a) => ({ a: "@pool", b: "Armana", c: "Knode", w: "JGA#3" })[a] || a;
+  const when = (at) => `${9 + at}:00 AM`;
+  const cuts = [{ at: 1, a: "a", why: "no entry" }, { at: 1, a: "b", why: "luck" }, { at: 2, a: "c", why: "void" }];
+  assert.deepEqual(L.raceStory(cuts, "w", name, when), [
+    "Hour 1 (10:00 AM): @pool (no entry) and Armana (worst luck) out.",
+    "Hour 2 (11:00 AM): Knode (VHP left the band) out.",
+    "JGA#3 was the last node standing.",
+  ]);
+  assert.deepEqual(L.raceStory([], "w", name, when), [], "no cuts: nothing");
+  assert.equal(L.raceStory(cuts, null, name, null).at(-1), "No winner: no node finished the race.");
+  assert.match(L.raceStory(cuts, "w", name, null)[0], /^Hour 1: /, "no clock: just the hour");
+  for (const w of ["bet", "odds", "wager", "pot", "prize"]) assert.doesNotMatch(L.raceStory.toString(), new RegExp(`\\b${w}\\b`));
+  assert.match(html, /id="story-box" hidden/, "folded and hidden until a finished race is loaded");
+  assert.match(js, /L\.raceStory\(r\.cuts, r\.winner, nameOf, \(at\) => etClock\(/, "story times in ET (RL6)");
+  assert.match(js, /const etClock = \(t\) => `\$\{new Date\(t\)\.toLocaleTimeString\("en-US", \{ hour: "numeric", minute: "2-digit", timeZone: ET \}\)\} ET`/);
 });
