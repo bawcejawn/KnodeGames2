@@ -297,7 +297,7 @@ import * as SP from "./js/lib/send-picks.js";
       track.replaceChildren(el("p", { class: "note", style: "margin:6px 2px", text: `No race in the arena right now. The next one starts at ${clock(nx.start)}: pick your node below.` }));
       $("fallen").replaceChildren();
       legendYou(ev, null);
-      renderField(null); renderMe(ev, null, null); return;
+      setTitle(""); renderField(null); renderMe(ev, null, null); return;
     }
     if (RULER) return renderRuler(now, ev, df, track, tag);
     const { hours, partial } = liveHours(df, now);
@@ -396,6 +396,8 @@ import * as SP from "./js/lib/send-picks.js";
       (left <= 0 ? " Today's race is being called off: no one scores."
         : left <= RULER_CANCEL_NOTE ? ` If it's still missing in about ${Math.max(1, Math.round(left / 3600000))} hours, today's race is called off and no one scores.` : "");
   }
+  const PAGE_TITLE = typeof document === "undefined" ? "" : document.title;
+  function setTitle(t) { if (typeof document === "undefined") return; const want = t || PAGE_TITLE; if (document.title !== want) document.title = want; }
   function renderRuler(now, ev, df, track, tag) {
     const V = rulerView(df, now), res = V.res, n = df.field.nodes.length;
     const nextCut = res.done ? null : df.start + (V.hour + 1) * H;
@@ -410,6 +412,10 @@ import * as SP from "./js/lib/send-picks.js";
       : `${V.standing.length} of ${n} still standing${now >= nextCut ? lateNote(now - nextCut, board && board.updated ? now - Date.parse(board.updated) : 0, now) : V.live ? " · luck this hour is an estimate until the hour's card is in" : ""}`;
     const mine = myState(ev, df, res);
     legendYou(ev, mine);
+    // IDEAS A4: the tab title follows the race (next cut and your node), and goes back to the page's own title after.
+    const riding = mine && mine.entered && !mine.out && V.luck.size > 0 ? mine.node : null, at = riding ? V.standing.findIndex((x) => x.a === riding) : -1;
+    setTitle(L.tabTitle({ live: !res.done && now >= ev.start, waiting, minsLeft: (nextCut - now) / 60000, standing: V.standing.length,
+      node: at >= 0 ? nameOf(riding) : "", place: at + 1, danger: at >= 0 && V.wouldGo === riding }));
     const just = seen && seen.day === ev.day && res.cuts.length > seen.cuts ? res.cuts[res.cuts.length - 1] : null;
     const SL = shortLanes(V.standing, [V.wouldGo, mine && mine.node]);
     const lanes = [...SL.shown, ...(just ? df.field.nodes.filter((x) => res.cuts.some((c) => c.a === x.a && c.at === just.at)) : [])];

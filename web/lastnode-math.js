@@ -366,7 +366,7 @@
       GAME: g, GAME_ID: g.id, PICKS_GAME, CUT, LEAD, OFFSET, AHEAD, PERIOD, PHASE, LOCK_BEFORE, MAX_FIELD,
       HOUR, DAY, WEEK, GENESIS, MIN_KH, FORM_HOURS, FORM_MIN, FORM_MAX, FORM_MIN_HOURS, formOf, BONUS, SEED, TRIALS, H_SCALE, START_HOUR: PERIOD === DAY ? PHASE / HOUR : null,
       roundOf, roundTime, lockTime, isOpen, eventOf, nextEvent, pickable, nextEntry, cardTotal, raceCut, weekOf, weekStart, rng, handicapOf, calibrate, makeField, hInt,
-      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, recapLine, raceStory, nodeRecord, recordLine, HISTORY_NOTE, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
+      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, recapLine, raceStory, nodeRecord, recordLine, HISTORY_NOTE, tabTitle, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
     };
   }
 
@@ -433,7 +433,7 @@
   }
 
   /** IDEAS A3 (words: RL3 + Vault, 3 Dec): one node's record in finished races, the same three counts for every node.
-   *  races: [{ n (field size), cuts: [{ a }] in cut order, winner }]. "Lasted to the last 3" = never cut, or cut with
+   *  races: [{ nodes (the field's addresses), cuts: [{ a }] in cut order, winner }]. "Lasted to the last 3" = never cut, or cut with
    *  3 or fewer nodes standing. Returns { in, last3, won }. */
   function nodeRecord(races, a) {
     let inn = 0, last3 = 0, won = 0;
@@ -449,6 +449,16 @@
     return !rec || !rec.in ? "New in the field" : `Last 7 races: in ${rec.in} · lasted to the last 3: ${rec.last3} · won: ${rec.won}`;
   }
   const HISTORY_NOTE = "History only. Luck is new every hour: the past doesn't predict the next race.";
+
+  /** IDEAS A4 (words: RL6 1:25 PM): the tab title while a race is live, so a player in another tab sees the next cut.
+   *  o: { live, waiting, minsLeft, standing, node (nickname or ""), place, danger }. Returns "" when no race is live
+   *  (the page keeps its own title). Same numbers as the arena and "Your node right now"; no money words. */
+  function tabTitle(o) {
+    if (!o || !o.live) return "";
+    const when = o.waiting ? "Next cut soon" : `Cut in ${Math.max(1, Math.ceil(o.minsLeft))} min`;
+    const who = !o.node ? `${o.standing} standing` : o.danger ? `${o.node} out if cut now` : `${o.node} ${ord(o.place)} of ${o.standing}`;
+    return `${when} · ${who} · Last Node`;
+  }
 
   // ── leaderboard (the same for every timing) ──
   /** rows: [{ player, points, rode, jumped }]. Ranked by points, then rides, then fewer jumps, then address. */
