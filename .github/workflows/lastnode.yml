@@ -89,6 +89,7 @@ jobs:
     needs: record
     if: ${{ vars.LASTNODE_ENABLED == 'true' && vars.LASTNODE_FROM_WEEK != '' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
+    environment: seal           # SEC-01: RESULTS_SEAL_KEY lives in the "seal" environment, which only main may use (AB-068)
     timeout-minutes: 20      # the chain re-read of a long catch-up run (fix-check N-1)
     permissions:
       contents: write         # push the games-data branch (never main)
@@ -1974,6 +1975,9 @@ jobs:
       - name: Push games-data/lastnode (and nothing else)
         env:
           GH_TOKEN: ${{ github.token }}
+          # Audit AB-058/AB-068: seals the vault results file, RELEASE file and board it publishes (kit/publish/results-seal.sh).
+          RESULTS_SEAL_KEY: ${{ secrets.RESULTS_SEAL_KEY }}
+          SEAL_BRANCH: games-data
           IN: ${{ runner.temp }}/incoming
           # Fix-check N-1: what a run adds is read again from the chain, on two nodes, by this job (no repository code).
           LASTNODE_RPC: ${{ vars.RPC || 'https://koinos.armana.io' }}
@@ -2750,6 +2754,7 @@ jobs:
           inc_hold = "HOLD-W%d.json" % lw in vnames
           for f in vnames:
               j = json.load(open(os.path.join(vd, f), encoding="utf-8"))
+              if f.startswith("RELEASE-"): continue                                          # AB-068: the push step's own (a retry)
               if j["week"] != lw: continue                                                   # the shape check refuses these
               if f.startswith("HOLD-"):
                   # L-8: a hold file says exactly which nodes the rule flags; a week released by the owner needs none.
@@ -2839,6 +2844,49 @@ jobs:
                 *) vbad="$vbad $name" ;;
               esac
             done
+            # Audit AB-068: a held week you released gets RELEASE-W<week>.json next to its HOLD on games-data (written once,
+            # sealed below), so the vault bot (Repo Lens VB-1) and game-post can use the week. Without it a released week
+            # stays held and rolls over.
+            for n in $(printf '%s' "${LASTNODE_RELEASE_WEEKS:-}" | tr -d ' ' | grep -E '^[0-9]{1,5}(,[0-9]{1,5})*$' | tr ',' ' ' || true); do
+              n=$((10#$n)); name="lastnode/vault/RELEASE-W$n.json"
+              if [ -z "$parent" ] || ! git cat-file -e "$parent:lastnode/vault/HOLD-W$n.json" 2>/dev/null; then continue; fi
+              if git cat-file -e "$parent:$name" 2>/dev/null; then continue; fi
+              mkdir -p "$IN/lastnode/vault"
+              printf '{"game":13,"week":%d}\n' "$n" > "$IN/$name"
+              blob=$(git hash-object -w "$IN/$name"); git update-index --add --cacheinfo 100644 "$blob" "$name"
+              echo "Released week $n: publishing $name (the vault bot can now use the week)."
+            done
+            # BEGIN results-seal (audit AB-058: kit/publish/results-seal.sh, the same lines in every publish job; docs/ops/RESULTS-SEAL.md)
+            # Seals each vault results file, RELEASE file and board this run publishes: an Ed25519 signature over
+            # "knodegames-results-v1\n<branch>:<path>\n" and the file's exact bytes, in <path>.seal next to it. Only files whose
+            # staged copy is this run's own ($IN) are sealed, so a file someone else put on the branch is never sealed here.
+            if [ -n "${RESULTS_SEAL_KEY:-}" ]; then
+              (umask 077 && printf '%s\n' "$RESULTS_SEAL_KEY" > "$RUNNER_TEMP/seal.pem")
+              while IFS= read -r -d '' f; do
+                rel="${f#"$IN"/}"
+                [[ "$rel" =~ (^|/)(board|vault/(RELEASE-)?W[0-9]+)\.json$ ]] || continue
+                [ "$(git rev-parse -q --verify ":$rel" || true)" = "$(git hash-object "$f")" ] || continue
+                # Repo Lens L2-1: bytes the branch already holds were not produced by this run (a recorder copied them forward):
+                # they keep the seal they have, if any, and are never sealed here.
+                [ -z "${parent:-}" ] || [ "$(git rev-parse -q --verify "$parent:$rel" || true)" != "$(git hash-object "$f")" ] || continue
+                { printf 'knodegames-results-v1\n%s:%s\n' "$SEAL_BRANCH" "$rel"; cat "$f"; } > "$RUNNER_TEMP/seal.msg"
+                sig=$(openssl pkeyutl -sign -inkey "$RUNNER_TEMP/seal.pem" -rawin -in "$RUNNER_TEMP/seal.msg" | base64 -w0 || true)
+                if [ -z "$sig" ]; then rm -f "$RUNNER_TEMP/seal.pem"; echo "::error::could not seal $rel (check the RESULTS_SEAL_KEY secret)"; exit 1; fi
+                printf '{"v":1,"sig":"%s"}\n' "$sig" > "$RUNNER_TEMP/seal.json"
+                git update-index --add --cacheinfo 100644 "$(git hash-object -w "$RUNNER_TEMP/seal.json")" "$rel.seal"
+              done < <(find "$IN" -type f -name '*.json' -print0 | sort -z)
+              rm -f "$RUNNER_TEMP/seal.pem" "$RUNNER_TEMP/seal.msg" "$RUNNER_TEMP/seal.json"
+            else
+              # Repo Lens I-5: once game-data/deployment.json (this run's commit) has resultsSealKey, a run without the secret
+              # publishes nothing rather than unsealed files. If that file can't be read, the job warns and goes on as before.
+              dep="${SEAL_DEPLOYMENT_URL:-}"
+              [ -n "$dep" ] || [ -z "${GITHUB_SHA:-}" ] || dep="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/game-data/deployment.json"
+              if [ -n "$dep" ] && curl -fsS --max-time 20 "$dep" 2>/dev/null | grep -Eq '"resultsSealKey"[[:space:]]*:[[:space:]]*"[^"]'; then
+                echo "::error::deployment.json has resultsSealKey, but the RESULTS_SEAL_KEY secret is not set, so nothing is published unsealed. Add the secret (docs/ops/RESULTS-SEAL.md)."; exit 1
+              fi
+              echo "::warning::RESULTS_SEAL_KEY is not set: results files and boards go out unsealed (the vault bot holds unsealed weeks once deployment.json has resultsSealKey)."
+            fi
+            # END results-seal
             tree=$(git write-tree)
             if [ -n "$parent" ] && [ "$tree" = "$(git rev-parse "$parent^{tree}")" ]; then echo "No changes."; nochange=1; break; fi
             commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "games: last node standing")
