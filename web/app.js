@@ -1911,7 +1911,7 @@
       S.provider = gentle(new lib.Provider(dep.rpc && dep.rpc !== RPC ? [dep.rpc] : RPCS));
       initWallet();
       S.game = new lib.Contract({ id: dep.contract, abi: S.abi, provider: S.provider });
-      try { await loadLive(); } catch (e) { toast(`Couldn't reach the Koinos network: ${e.message}`, 8000); }
+      try { await loadLive(); } catch { toast("Couldn't reach the Koinos network just now. Nothing was lost.", 8000); }
       // Capacity (owner, 11 Nov): a hidden tab asks the public node nothing; it catches up once when it is shown again.
       let liveAt = Date.now();
       // M-891: a failed state read no longer holds back new questions: they are loaded on their own.
