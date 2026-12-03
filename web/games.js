@@ -144,6 +144,25 @@
       else if (state === "done") st.replaceChildren(el("span", { class: "chip", text: "✓ Picked" }), later ? el("span", { text: later }) : null);
       else st.replaceChildren(el("span", { class: "chip", text: "Closed" }), later ? el("span", { text: later }) : null);
     }
+    foldClosed();
+  }
+
+  // Owner bot review (2 Dec): games that can't be played right now go into one fold at the end, in their usual order,
+  // so the first cards are always ones a player can use. No state (guest, no wallet, no data) = never folded.
+  function foldClosed() {
+    const live = $("g-live");
+    if (!live) return;
+    const all = [...document.querySelectorAll(".g[data-game]")].sort((a, b) => Number(a.dataset.order) - Number(b.dataset.order));
+    const closed = all.filter((c) => c.getAttribute("data-pick") === "closed");
+    let fold = $("g-closed");
+    live.replaceChildren(...all.filter((c) => c.getAttribute("data-pick") !== "closed"));
+    if (!closed.length) { if (fold) fold.remove(); return; }
+    if (!fold) {
+      fold = el("details", { class: "kg-more g-closed", id: "g-closed" }, el("summary", {}), el("div", { class: "glist" }));
+      live.after(fold);
+    }
+    fold.querySelector("summary").textContent = `Not open right now (${closed.length})`;
+    fold.querySelector(".glist").replaceChildren(...closed);
   }
 
   // ── the week line ──
@@ -155,7 +174,7 @@
     $("wk-left").textContent = dur(end - now);
   }
 
-  function card(g) {
+  function card(g, i) {
     const live = g.status === "live", preview = g.status === "preview";
     const tags = el("span", { class: "g-tags" },
       g.kinds.includes("free") ? el("span", { class: "pill free", text: KINDS.free }) : null,
@@ -165,7 +184,7 @@
       !live && !preview ? el("span", { class: "pill soon", text: "Soon" }) : null);
     const ic = el("span", { class: `g-ic gi acc-${g.accent}`, "aria-hidden": "true", text: g.icon });
     const name = live || preview ? el("a", { class: "g-name", href: g.href, text: g.name }) : el("span", { class: "g-name", text: g.name });
-    return el("div", { class: "g" + (preview ? " preview" : live ? "" : " soon"), "data-game": g.id },
+    return el("div", { class: "g" + (preview ? " preview" : live ? "" : " soon"), "data-game": g.id, "data-order": i },
       ic,
       el("span", { class: "g-hd" }, name, tags),
       el("span", { class: "g-line", text: typeof g.short === "string" ? g.short : g.line }),
