@@ -194,6 +194,16 @@ export function joinWindow(season) {
   return { day1, opens: day1 - S.AHEAD_MS, locks: S.lockTime(day1) };
 }
 
+/** IDEAS A1 part 2: the "Copy my run" line a player can paste to a friend, e.g.
+ *  "Knode Games Survivor · Season 1, day 3: still in ♥♥ · knodegames.com/survivor.html". null when `mine` isn't in
+ *  the season or no day is decided yet. Plain text only: no wallet address, nothing about stakes. */
+export function runLine(season, decided, mine) {
+  if (!mine || !Number.isInteger(season) || !Number.isInteger(decided) || decided < 1) return null;
+  const lives = Math.max(0, Math.min(S.LIVES, mine.lives | 0));
+  const where = mine.outN === null ? `still in ${"♥".repeat(lives)}${"♡".repeat(S.LIVES - lives)}` : `out on day ${mine.outN}`;
+  return `Knode Games Survivor · Season ${season}, day ${decided}: ${where} · knodegames.com/survivor.html`;
+}
+
 /** One board's places (math.js rank: lasted longest, then lives, then total; equal on all three share a place). */
 export const placesOf = (players, board) => S.rank(players.filter((x) => x.board === board));
 
@@ -530,6 +540,15 @@ function start() {
     if (ln) night.textContent = ln.skip ? `Day ${ln.n} (${dayName(ln.day)}) didn't count: no ruler card, nobody lost a life.`
       : `Day ${ln.n} (${dayName(ln.day)}): ${ln.lost ? `${ln.lost} player${ln.lost === 1 ? "" : "s"} lost a life${ln.out ? `, ${ln.out} went out` : ""}` : "nobody lost a life"}.${ln.mine === "safe" ? " You're safe ✓" : ln.mine === "life" ? " You lost a life." : ln.mine === "out" ? " You're out." : ""}`;
     night.className = `sv-night${ln && (ln.mine === "life" || ln.mine === "out") ? " warn" : ln && ln.mine === "safe" ? " ok" : ""}`;
+    // IDEAS A1 part 2: "Copy my run" (a line to paste to a friend), once a day of the season has been decided for you.
+    const run = s && view ? runLine(s.season, view.decided, mine) : null, copy = $("copy-run");
+    copy.hidden = !run;
+    copy.textContent = "Copy my run";
+    copy.onclick = run ? async () => {
+      try { await navigator.clipboard.writeText(run); copy.textContent = "Copied ✓"; }
+      catch { $("copy-run-text").textContent = run; $("copy-run-text").hidden = false; copy.textContent = "Copy the line below"; }
+    } : null;
+    if (!run) $("copy-run-text").hidden = true;
     const bp = who && picksContract && !gameChanged ? basketPlan(drafts, myPicks, days).items : [];
     if (bp.length) show(`Send my picks (${Math.min(bp.length, BASKET_MAX)})`, () => sendBasket());
     $("now-you").textContent = you;

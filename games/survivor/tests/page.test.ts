@@ -272,3 +272,20 @@ test("RL6 #329: every time a player reads is in ET (no device-time helper left),
   assert.ok(!/Join season/.test(js), "Season with a capital S");
   assert.ok(js.includes(`is on\${!picksContract || gameChanged ? ", but picks aren't open yet" : ""}.`));
 });
+
+// IDEAS A1 part 2 (Thu 3 Dec): "Copy my run": one plain line to paste to a friend. No wallet address, no stakes, no
+// gambling words; only once a day is decided and you're in the season.
+test("Copy my run: the line, its hidden cases, and the button in the hero card", () => {
+  const { runLine } = page;
+  assert.equal(runLine(1, 3, { lives: 2, outN: null }), "Knode Games Survivor · Season 1, day 3: still in ♥♥ · knodegames.com/survivor.html");
+  assert.equal(runLine(1, 4, { lives: 1, outN: null }), "Knode Games Survivor · Season 1, day 4: still in ♥♡ · knodegames.com/survivor.html");
+  assert.equal(runLine(2, 6, { lives: 0, outN: 5 }), "Knode Games Survivor · Season 2, day 6: out on day 5 · knodegames.com/survivor.html");
+  assert.equal(runLine(1, 3, null), null, "not in the season: no button");
+  assert.equal(runLine(1, 0, { lives: 2, outN: null }), null, "no day decided yet: no button");
+  assert.equal(runLine(undefined, 3, { lives: 2, outN: null }), null);
+  assert.doesNotMatch(runLine(1, 3, { lives: 2, outN: null }, ), /\b1[1-9A-HJ-NP-Za-km-z]{25,}\b|VHP|stake|bet|wager|odds|gambl|jackpot/i);
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.match(html, /id="night-line"[^>]*><\/p>\s*<p class="sv-copy"><button class="btn btn-ghost" type="button" id="copy-run" hidden>Copy my run<\/button><\/p>/);
+  assert.match(js, /navigator\.clipboard\.writeText\(run\)/);
+  assert.match(js, /catch \{ \$\("copy-run-text"\)\.textContent = run;/, "no clipboard: the line is shown to copy by hand");
+});
