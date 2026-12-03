@@ -89,12 +89,12 @@ p2p:
   disable-gossip: true
 `;
 
-type Keys = { genesis: string; koin: string; wallets: Record<string, string> };
-const keysFile = (root: string) => path.join(root, "keys", "keys.json");
-const newWif = () => new Signer({ privateKey: crypto.randomBytes(32).toString("hex") }).getPrivateKey("wif");
+export type Keys = { genesis: string; koin: string; wallets: Record<string, string> };
+export const keysFile = (root: string) => path.join(root, "keys", "keys.json");
+export const newWif = () => new Signer({ privateKey: crypto.randomBytes(32).toString("hex") }).getPrivateKey("wif");
 const say = (s: string) => console.log(s);
 
-function readKeys(root: string): Keys {
+export function readKeys(root: string): Keys {
   const f = keysFile(root);
   if (!fs.existsSync(f)) throw new Error(`no ${f}: run init first (testchain.ps1 start does it)`);
   return JSON.parse(fs.readFileSync(f, "utf8"));
@@ -119,7 +119,7 @@ export function init(root: string, templatePath: string) {
   say(`OK  genesis address ${genesisAddr}`);
 }
 
-async function connect(rpc: string) {
+export async function connect(rpc: string) {
   const provider = new Provider([rpc]);
   let head: any;
   for (let i = 0; i < 60; i++) {
@@ -142,7 +142,7 @@ export const rcLimitFor = async (signer: Signer) => {
   return (cap < BOOT_RC_LIMIT ? cap : BOOT_RC_LIMIT).toString();
 };
 /** Waits out the mempool's reservation (code 104) instead of stopping: up to 8 minutes, then gives up with the reason. */
-async function retrying<T>(what: string, f: () => Promise<T>): Promise<T> {
+export async function retrying<T>(what: string, f: () => Promise<T>): Promise<T> {
   for (let i = 1; ; i++) {
     try { return await f(); } catch (e: any) {
       const m = String(e?.message ?? e);
@@ -153,7 +153,7 @@ async function retrying<T>(what: string, f: () => Promise<T>): Promise<T> {
   }
 }
 
-async function send(signer: Signer, operations: any[], what: string) {
+export async function send(signer: Signer, operations: any[], what: string) {
   await retrying(what, async () => {
     const tx = new Transaction({ signer, provider: signer.provider, options: { rcLimit: await rcLimitFor(signer) } });
     for (const op of operations) await tx.pushOperation(op);
