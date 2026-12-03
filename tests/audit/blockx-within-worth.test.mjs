@@ -56,3 +56,15 @@ test("floors and the top clamp: never below 100 / 50 thousandths, never above ca
   for (const n of [5, 10]) for (const s of [1, 100, 1700]) assert.ok(K.worthThousandths(s, s, n, 1) >= K.RULES[n].floor);
   assert.ok(K.worthThousandths(1, 999999, 5, 120) <= 120000);
 });
+
+// Repo Lens 1 #255 (b): the floors, pinned in JS and in the Python twin. N=10's floor is reached exactly (a 1 ppm producer
+// that is also the top: 1000 × ½ ÷ 10 = 50). N=5's floor (100) can never bind: worth ≥ 1000 × f ÷ N = 140 for any valid
+// input, so its constant is pinned directly in both files.
+test("floors: N=10 lands exactly on 50 in JS and Python; both files carry floors 100 (N=5) and 50 (N=10)", () => {
+  const rows = [[1, 1, 10, 120], [1, 1, 10, 5], [1, 1, 5, 120]];
+  assert.deepEqual(rows.map((r) => K.worthThousandths(...r)), [50, 50, 140]);
+  assert.deepEqual(py(rows), [50, 50, 140]);
+  assert.equal(K.RULES[5].floor, 100n); assert.equal(K.RULES[10].floor, 50n);
+  const pyRules = JSON.parse(execFileSync("python3", ["-I", "-c", "import json,sys; sys.path.insert(0, sys.argv[1]); import within_worth as w; print(json.dumps({str(k): v for k, v in w.RULES.items()}))", path.join(APP, "bot")], { encoding: "utf8" }));
+  assert.deepEqual(pyRules, { 5: [7, 10, 100], 10: [1, 2, 50] });
+});
