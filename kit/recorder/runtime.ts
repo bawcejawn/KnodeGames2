@@ -331,6 +331,23 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
     if (x !== y) throw new Disagree(`the first block at ${new Date(ms).toISOString()}`, x, y);
     return x;
   };
+  // Card mode: ctx.blockIdAt(h): an irreversible block's id, the same on both nodes (memoized per run).
+  const idDone = new Map<number, Promise<string>>();
+  const blockIdBoth = (h: number): Promise<string> => {
+    if (!Number.isSafeInteger(h) || h < 1) return Promise.reject(new Error(`blockIdAt: ${h} isn't a height`));
+    let p = idDone.get(h);
+    if (!p) {
+      p = (async () => {
+        const lib = await pin();
+        if (h > lib) { const e: any = new NotYet(`not yet: block ${h} isn't irreversible on both nodes (${lib})`); if (libsDiffer) e.lagging = true; throw e; }
+        const [x, y] = await Promise.all([charged(A).blockId!(h), charged(B).blockId!(h)]);
+        if (x !== y) throw new Disagree(`block ${h}'s id`, x, y);
+        return x;
+      })();
+      idDone.set(h, p);
+    }
+    return p;
+  };
   const blockAtA = blockAtBoth, blockAtB = blockAtBoth;
   const chainOf = (_rd: unknown) => blockAtBoth;
 
@@ -634,7 +651,8 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   const fallbackOf = new Map<string, [string, number, string]>();
   const pubFallbacks = new Map<string, [string, number, string]>((Array.isArray(pw?.fallbacks) ? pw.fallbacks : []).map((f: any) => [f[0], f]));
   // Card mode: the round's picks (sorted by wallet, copies), only for a game that declares resultNeedsPicks.
-  const picksCtx = (r: Round) => (cfg.resultNeedsPicks ? { picks: (ra.picks.get(r.id) ?? []).slice().sort((x, y) => (x.wallet < y.wallet ? -1 : 1)).map((p) => ({ ...p })) } : {});
+  const sortedPicks = (id: string) => (ra.picks.get(id) ?? []).slice().sort((x, y) => (x.wallet < y.wallet ? -1 : 1)).map((p) => ({ ...p }));
+  const picksCtx = (r: Round) => (cfg.resultNeedsPicks ? { picks: sortedPicks(r.id), picksOf: (id: string) => sortedPicks(String(id)), blockIdAt: blockIdBoth } : {});
   const resultOf = async (r: Round, rd: NodeReader) => {
     if (!cfg.vhpData) {
       try { return await m.resultOf(r, rd, inputs, cfg.rolling ? { blockAt: chainOf(rd), schedule: prev.schedule(r.id)?.body, ...picksCtx(r) } : { blockAt: chainOf(rd), ...(decided ? { decided } : {}), ...picksCtx(r) }); }

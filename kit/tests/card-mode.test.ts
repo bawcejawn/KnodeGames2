@@ -123,3 +123,59 @@ test("without resultNeedsPicks resultOf never sees the picks (every existing gam
   await rp.hour(nodes(wd), wd.time + 5 * 60000, { vhpLedger: R.ledger(timeline()) });
   assert.ok(seen.length > 0 && seen.every((x) => x === null));
 });
+
+// New Games' adapter (REPLY-NEWGAMES-369): S-4 needs a wallet's other answers in the hour (ctx.picksOf), S-2 the seed
+// block's id (ctx.blockIdAt), read on both nodes and compared like blockAt.
+const got: any[] = [];
+const idGame: GameModule<any, any, any> = {
+  ...(cardGame as any),
+  async resultOf(round, read, inputs, ctx) {
+    const other = round.id === "q00000201" ? "q00000202" : "q00000201";
+    try {
+      got.push({ id: round.id, others: ctx?.picksOf?.(other).map((p) => p.wallet), none: ctx?.picksOf?.("no-such-round"), seed: await ctx?.blockIdAt?.(1234) });
+    } catch (e) { got.push({ id: round.id, err: e }); throw e; }
+    return cardGame.resultOf(round, read, inputs, ctx);
+  },
+};
+const cmCfg = () => ({ ...exampleCfg(), vhpData: true, cardPerRound: false, resultNeedsPicks: true });
+
+test("ctx.picksOf(roundId): sorted copies of another round's picks; [] for a round the run didn't read", async () => {
+  got.length = 0;
+  const wd = qworld();
+  const h = await new Replay(idGame, cmCfg()).hour(nodes(wd), wd.time + 5 * 60000, { vhpLedger: R.ledger(timeline()) });
+  assert.equal(h.error, undefined, h.error);
+  const g = got.find((x) => x.id === "q00000201" && !x.err);
+  assert.ok(g, JSON.stringify(got.map((x) => x.id)));
+  assert.deepEqual(g.others, [A, B]);
+  assert.deepEqual(g.none, []);
+  assert.equal(g.seed, "0x" + (1234).toString(16).padStart(64, "0"), "the id, as 0x-hex");
+});
+
+test("ctx.blockIdAt: both nodes must agree (a lying node: Disagree, never a result); NotYet above the last irreversible block", async () => {
+  got.length = 0;
+  const wd = qworld();
+  const liar = fakeNode("b", () => wd, { tweak: (m: string, _a: any, r: any) => (m === "blockId" ? "0x" + "ff".repeat(32) : r) });
+  const h = await new Replay(idGame, cmCfg()).hour([fakeNode("a", () => wd), liar], wd.time + 5 * 60000, { vhpLedger: R.ledger(timeline()) });
+  assert.ok(got.some((x) => x.err && /disagree on block 1234's id/.test(String(x.err.message))), "Disagree");
+  assert.ok(!got.some((x) => x.seed), "no round got an id");
+  void h;
+  got.length = 0;
+  const wd2 = qworld();
+  const late = { ...idGame, async resultOf(round: any, read: any, inputs: any, ctx: any) { try { await ctx.blockIdAt(wd2.lib! + 1); } catch (e) { got.push({ err: e }); throw e; } return 0 as any; } };
+  await new Replay(late as any, cmCfg()).hour(nodes(wd2), wd2.time + 5 * 60000, { vhpLedger: R.ledger(timeline()) });
+  assert.ok(got.length > 0 && got.every((x) => x.err instanceof NotYet), "above the last irreversible block: NotYet");
+});
+
+test("hexId: 0x-hex kept (lowercased); a base64 multihash becomes 0x-hex", async () => {
+  const { hexId } = await import("../recorder/nodes.ts");
+  assert.equal(hexId("0xABCDEF0123456789"), "0xabcdef0123456789");
+  assert.equal(hexId(Buffer.from([0x12, 0x20, 1, 2, 3, 4, 5, 6]).toString("base64")), "0x1220010203040506");
+  assert.throws(() => hexId("not an id!"));
+});
+
+test("conformance check gives a resultNeedsPicks game the same card ctx as the runtime (picks, picksOf, blockIdAt)", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../testing/conformance-child.ts", import.meta.url), "utf8");
+  assert.match(src, /cfg\.resultNeedsPicks \? \{ \.\.\.c, picks: sortedPicks\(r\.id\) \}/, "this round's picks, sorted");
+  assert.match(src, /picksOf: \(id: string\) => sortedPicks\(String\(id\)\)/);
+  assert.match(src, /blockIdAt: async \(h: number\) => \{ if \(h > lib\) throw new NotYet/, "irreversible only");
+});

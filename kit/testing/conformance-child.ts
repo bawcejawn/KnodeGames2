@@ -152,7 +152,13 @@ try {
   // ruler game when the sample hands over a ledger.
   const lib = Math.min((await na.head()).lib, (await nb.head()).lib);
   const V = cfg.vhpData && sample.vhpLedger ? await import("../recorder/sources/vhp-ruler.ts") : null;
-  const ctxFor = (n: any) => ({ blockAt: blockAtFor(n, lib), ...(V ? { vhp: V.vhpFor(sample.vhpLedger, new Map()) } : {}) });
+  // Card mode (resultNeedsPicks, #376): picks / picksOf from this check's read, blockIdAt from the node (irreversible only).
+  const sortedPicks = (id: string) => ((read?.picks?.get(id) ?? []) as any[]).slice().sort((x, y) => (x.wallet < y.wallet ? -1 : 1)).map((p) => ({ ...p }));
+  const cardCtx = (n: any) => (cfg.resultNeedsPicks ? {
+    picksOf: (id: string) => sortedPicks(String(id)),
+    blockIdAt: async (h: number) => { if (h > lib) throw new NotYet(`not yet: block ${h} isn't irreversible (${lib})`); if (!n.blockId) throw new Error(`${n.label} can't read block ids`); return n.blockId(h); },
+  } : {});
+  const ctxFor = (n: any) => ({ blockAt: blockAtFor(n, lib), ...(V ? { vhp: V.vhpFor(sample.vhpLedger, new Map()) } : {}), ...cardCtx(n) });
   const ctxA = ctxFor(na), ctxB = ctxFor(nb);
   const result = async (r: any, n: any, c: any) => { try { return await mod.resultOf(r, n.vault, inputs, c); } catch (e) { if (e instanceof NotYet) return PENDING; throw e; } };
   let read: any = sample.source ? await sample.source(na, sample.week, na.vault) : src0.source === "vault-answers" ? await readVaultAnswers(na.vault, sample.week) : null;
@@ -190,7 +196,10 @@ try {
       if (x !== null) sched.set(r.id, x);
     }
   }
-  const ctxOf = (cx: any, r: any) => (cfg.rolling ? { ...cx, schedule: sched.get(r.id) } : cx);
+  const ctxOf = (cx: any, r: any) => {
+    const c = cfg.rolling ? { ...cx, schedule: sched.get(r.id) } : cx;
+    return cfg.resultNeedsPicks ? { ...c, picks: sortedPicks(r.id) } : c;
+  };
   let decided = 0;
   for (const r of rounds) {
     if (cfg.rolling && !sched.has(r.id)) continue;     // cancelled: never decided (D-344)
