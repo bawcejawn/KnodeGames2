@@ -366,7 +366,7 @@
       GAME: g, GAME_ID: g.id, PICKS_GAME, CUT, LEAD, OFFSET, AHEAD, PERIOD, PHASE, LOCK_BEFORE, MAX_FIELD,
       HOUR, DAY, WEEK, GENESIS, MIN_KH, FORM_HOURS, FORM_MIN, FORM_MAX, FORM_MIN_HOURS, formOf, BONUS, SEED, TRIALS, H_SCALE, START_HOUR: PERIOD === DAY ? PHASE / HOUR : null,
       roundOf, roundTime, lockTime, isOpen, eventOf, nextEvent, pickable, nextEntry, cardTotal, raceCut, weekOf, weekStart, rng, handicapOf, calibrate, makeField, hInt,
-      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, recapLine, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
+      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, recapLine, raceStory, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
     };
   }
 
@@ -410,6 +410,26 @@
     const wr = b.week && Array.isArray(b.week.rows) ? b.week.rows.find((x) => x && x.a === who) : null;
     if (wr && Number.isFinite(wr.pts) && Number.isInteger(wr.place) && wr.place >= 1) line += ` This week: ${ord(wr.place)} on the Free play board with ${pts(wr.pts)}.`;
     return line;
+  }
+
+  /** IDEAS A2: a finished race, hour by hour, from its own cuts (no new data).
+   *  cuts: [{ at, a, why }]; winner: address or null; name(a) → nickname; when(at) → "11:00 AM" (the cut's clock time).
+   *  One line per hour that had cuts, then the winner. Returns [] for no cuts. */
+  function raceStory(cuts, winner, name, when) {
+    const why = { luck: "worst luck", "no entry": "no entry", void: "VHP left the band" };
+    const byHour = new Map();
+    for (const c of Array.isArray(cuts) ? cuts : []) {
+      if (!c || !Number.isInteger(c.at) || c.at < 1 || typeof c.a !== "string") continue;
+      if (!byHour.has(c.at)) byHour.set(c.at, []);
+      byHour.get(c.at).push(`${name(c.a)} (${why[c.why] || c.why || "out"})`);
+    }
+    if (!byHour.size) return [];
+    const lines = [...byHour.keys()].sort((x, y) => x - y).map((at) => {
+      const out = byHour.get(at), t = when ? when(at) : "";
+      return `Hour ${at}${t ? ` (${t})` : ""}: ${out.length === 1 ? out[0] : `${out.slice(0, -1).join(", ")} and ${out[out.length - 1]}`} out.`;
+    });
+    lines.push(winner ? `${name(winner)} was the last node standing.` : "No winner: no node finished the race.");
+    return lines;
   }
 
   // ── leaderboard (the same for every timing) ──

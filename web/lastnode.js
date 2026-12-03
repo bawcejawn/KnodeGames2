@@ -258,8 +258,27 @@ import * as SP from "./js/lib/send-picks.js";
     track.append(el("button", { class: "ln-more", type: "button", "aria-expanded": String(lanesAll), onclick: () => { lanesAll = !lanesAll; render(); } },
       lanesAll ? "Show fewer nodes" : `Show all ${SL.total} nodes (${SL.hidden} more)`));
   }
+  /** IDEAS A2: the latest finished race (the shown one if it's over, else the one before), cut by cut. */
+  function renderStory(ev) {
+    const box = $("story-box");
+    if (!box) return;
+    for (const e of [ev, L.eventOf(ev.start - L.PERIOD)]) {
+      const d = days.get(e.day);
+      if (!d || !d.field || d.void) continue;
+      const r = result(d);
+      if (!r.done) continue;
+      const lines = L.raceStory(r.cuts, r.winner, nameOf, (at) => clock(d.start + at * H));
+      if (!lines.length) continue;
+      $("story-sub").textContent = `${new Date(d.start).toLocaleDateString(undefined, { weekday: "long" })} ${clock(d.start)} race`;
+      $("story").replaceChildren(...lines.map((t) => el("li", { text: t })));
+      box.hidden = false;
+      return;
+    }
+    box.hidden = true;
+  }
   function render() {
     const now = nowT(), { ev, df } = shownEvent(now);
+    renderStory(ev);
     $("ev-title").textContent = `${new Date(ev.start).toLocaleDateString(undefined, { weekday: "long" })} ${clock(ev.start)} event`;
     const track = $("track");
     const tag = (text, cls) => { $("ev-tag").textContent = text; $("ev-tag").className = `ln-tag ${cls}`; };
