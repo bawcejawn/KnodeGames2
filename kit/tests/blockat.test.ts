@@ -142,3 +142,31 @@ test("#G-50 G50-1: a node whose head read fails at the first ctx.blockAt keeps t
   assert.ok(j.rounds.filter((x: any) => x[0] !== "q00000200").every((x: any) => x[3] === "p"), "rounds pending");
   assert.ok(r.alerts.warnings.some((x) => /head/.test(x)), JSON.stringify(r.alerts));
 });
+
+test("M-950: a run asking many times (Over Under's 336 rounds at a week's close) gets exact answers from far fewer reads", async () => {
+  // the real chain: about 3 s a block, a few slower ones (the 1–9 s test chain above is harder on time guessing)
+  const r0 = rng(3), ts = [0, 1_800_000_000_000];
+  for (let h = 2; h <= 260_000; h++) ts.push(ts[h - 1] + 3000 + (r0() < 0.02 ? 3000 : 0));
+  const lib = 259_000;
+  let reads = 0;
+  const n = { ...nodeOn(ts, lib), blockTime: async (h: number) => { reads++; return ts[h]; } };
+  const f = blockAtFor(n, lib);
+  const start = ts[lib - 220_000];                     // about a week (and some stalls) before the last irreversible block
+  for (let i = 0; i < 336; i++) {
+    const ms = start + i * 1_800_000;
+    if (ms > ts[lib]) break;
+    assert.equal(await f(ms), firstAtOrAfter(ts, lib, ms), `round ${i}`);
+  }
+  // Before (search down from the top each time, halving): 3,466 reads here; now 1,426.
+  assert.ok(reads < 2000, `${reads} reads for 336 times`);
+});
+
+test("M-950: same answers as a plain binary search, in any order of times, with the memo shared (2,000 times)", async () => {
+  const ts = chain(120_000, 7), lib = 119_500, r = rng(11);
+  const f = blockAtFor(nodeOn(ts, lib), lib);
+  for (let i = 0; i < 2000; i++) {
+    const h0 = 1 + Math.floor(r() * (lib - 1));
+    const ms = ts[h0] + Math.floor(r() * 3) - 1;          // on, just before and just after a block's time
+    assert.equal(await f(ms), firstAtOrAfter(ts, lib, ms), `time ${ms}`);
+  }
+});

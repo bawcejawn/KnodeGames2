@@ -1,0 +1,18 @@
+# Skipped or todo tests expected in CI: one exact test name per line. tools/ci/run-shard.mjs fails a shard on any
+# other skip or todo (Repo Lens 1's condition c). Add a line only with a reviewer's OK; never for a missing build.
+A2: before week 5 the Results text and requests equal main's, except the new footer link
+A′ in a perfectly honest, steady field: an 18% producer wins within 0.85–1.15 of fair (FAILS: ~1.17×, from the field-total conditioning)
+BXS-1: 20 free wallets of one person do not beat 10 honest players more often than a fair share
+FC-11: a ruler card is made per day from the published vhp-data and rebuilt by the publish job (G3: kit/tests/phase1b-g3.test.ts)
+FC-12 / FC-13: final after two runs an hour apart by the job's clock; chain time ahead of the runner is capped (kit/tests: "FC-13: chain time ahead…", NK-8)
+FC-17: a week recovered later goes final (tests/audit/kit-repolens-g14.test.ts)
+FC-5: the carried team and the week before's finality: kit/tests/phase1-fantasy.test.ts "FC-5: next week starts from the carried teams…" and G13-1
+FC-6: 2,001 / 9,000 players: Fantasy moves to kit parts (Architecture's kit-next, a 9,000-player Fantasy-shaped test week) before its first real week
+FC3-VHP-2: the subject's own borrowed-VHP boost that decides the question before the first reading is still caught
+FP-1: week 4 published as W004.json before the merge, then the recorder (parts on) keeps running
+G-K-1: a bad run can't pre-publish a future round by giving it a past block time
+G64-4 (Info): before week 5 the Results footer is byte-for-byte main's (the request says nothing changes)
+Repo Lens \#B-14 B14-2 (browser, checked by hand in Chromium 6 Nov: wallet box on top → Tab reaches Open KOIN Vault): with the wallet's own box (KOIN Vault 'Approve' box, .kw-back) open on top of the busy pick box, Tab moves between that box's controls ('Open KOIN Vault' is reachable); the pick box traps Tab only while it is the topmost dialog (run in a browser, e.g. Playwright, against blockx.js pickModal/closeModal and wallet.js open())
+Repo Lens \#B-14 B14-3: move_stake has a measured Mana row before the page asks the sponsor for it
+WEB3-23 own Mana with KOIN Vault: the request must not leave the payer choice to KOIN Vault ('auto')
+WEB3-31 a question released without hashRule 2 must not hash the same once its option labels are swapped

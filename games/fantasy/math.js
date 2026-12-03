@@ -157,6 +157,28 @@ export function nextTeam(cur, pick, pl, first) {
   return { team: [...pick] };
 }
 
+/** A week's teams, day by day (Monday to Saturday), from that week's day picks: the rule nextTeam applies, the same one
+ *  the recorder's nextState and the page use. picks: up to PLAY_DAYS entries, each a day's pick as read from Picks
+ *  game 4 (an address list, captain first) or null for no pick that day. carried: the team carried into Monday (or
+ *  null). Returns { teams, notes }: teams[i] = the team in force at the end of play day i (null = no team);
+ *  notes[i] = why that day's pick was ignored, if it was. Read-only: sends nothing (Daily Card, Tue 1 Dec). */
+export function weekTeams(picks, pl, carried = null) {
+  const teams = [], notes = [];
+  let cur = Array.isArray(carried) ? [...carried] : null;
+  for (let i = 0; i < PLAY_DAYS; i++) {
+    const r = nextTeam(cur, Array.isArray(picks) ? picks[i] ?? null : null, pl, i === 0);
+    cur = r.team ? [...r.team] : null;
+    teams.push(cur); notes.push(r.note ?? null);
+  }
+  return { teams, notes };
+}
+/** The team that plays on play day i (0 = Monday … 5 = Saturday) of a week: the Daily Card's read-only "Already set
+ *  this week" line. Same arguments as weekTeams. null when there is no team (or i is not a play day). */
+export function teamFor(i, picks, pl, carried = null) {
+  if (!Number.isInteger(i) || i < 0 || i >= PLAY_DAYS) return null;
+  return weekTeams(picks, pl, carried).teams[i];
+}
+
 // ── Weekly Rival (records only) ──
 /** At most MAX_RIVAL of the week's matches (records only), and how many were left out (#G-52 G52-4: never silently):
  *  the matches with the most points between the two players are kept, ties by address; the kept ones stay sorted by
@@ -182,4 +204,33 @@ export function matches(challenges, points, staked) {
     seen.set(key, [a, b, 0, pa > pb ? "a" : pb > pa ? "b" : "d"]);
   }
   return [...seen.values()].sort((x, y) => cmp(x[0], y[0]) || cmp(x[1], y[1]));
+}
+
+// ── Suggested team (page helper; never used in scoring) ──
+/** The five with the highest total form (7-day form, 1/100 points) that fit the budget, the best form first, so the
+ *  captain is the in-form pick. Exact: a small knapsack over price (budget 100, five slots). Ties: lower total
+ *  price, then addresses in order, so everyone sees the same suggestion for the same list. A producer with no form
+ *  counts 0. Returns null when no five fit. Page-only "Fill my five" (Fantasy IDEAS #3, Wed 2 Dec). */
+export function suggestTeam(pl) {
+  const budget = pl?.budget || BUDGET;
+  const pool = (pl?.pool || []).filter((p) => isAddr(p.a) && Number.isInteger(p.price) && p.price > 0)
+    .map((p) => ({ a: p.a, price: p.price, form: Number.isFinite(p.form) && p.form > 0 ? p.form : 0 }))
+    .sort((x, y) => cmp(x.a, y.a));
+  // best[k][c] = the best pick of k producers costing exactly c: [form, list]
+  let best = Array.from({ length: TEAM + 1 }, () => new Map());
+  best[0].set(0, [0, []]);
+  for (const p of pool) {
+    const next = best.map((m) => new Map(m));
+    for (let k = TEAM - 1; k >= 0; k--) for (const [c, [f, list]] of best[k]) {
+      const c2 = c + p.price; if (c2 > budget) continue;
+      const cand = [f + p.form, [...list, p.a]], cur = next[k + 1].get(c2);
+      if (!cur || cand[0] > cur[0] || (cand[0] === cur[0] && cand[1].join() < cur[1].join())) next[k + 1].set(c2, cand);
+    }
+    best = next;
+  }
+  let pick = null;
+  for (const [c, [f, list]] of best[TEAM]) if (!pick || f > pick.f || (f === pick.f && (c < pick.c || (c === pick.c && list.join() < pick.list.join())))) pick = { f, c, list };
+  if (!pick) return null;
+  const form = new Map(pool.map((p) => [p.a, p.form]));
+  return [...pick.list].sort((x, y) => form.get(y) - form.get(x) || cmp(x, y));
 }

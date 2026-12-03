@@ -3,8 +3,8 @@
    Uses the tokens from styles.css (--hero-grad, --violet-2, --sky, --tile-*). Not loaded on race.html / golf.html yet (B2). */
 
 /* Header: a thin colour line under it, and a roomier logo. */
-.top { border-bottom: 0; box-shadow: 0 1px 0 var(--line); }
-.top::after { content: ""; display: block; height: 3px; background: linear-gradient(90deg, var(--violet), var(--violet-2) 45%, var(--sky)); }
+header.top { border-bottom: 0; box-shadow: 0 1px 0 var(--line); }
+header.top::after { content: ""; display: block; height: 3px; background: linear-gradient(90deg, var(--violet), var(--violet-2) 45%, var(--sky)); }
 .brand-name { font-weight: 900; }
 
 /* Top menu (computers and tablets): pill tabs, the current one filled with the brand gradient. */
@@ -219,6 +219,46 @@
 .kg-meter { display: inline-block; width: 64px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; vertical-align: middle; }
 .kg-meter > i { display: block; height: 100%; width: calc(var(--v, 0) * 1%); background: var(--mint); }
 
+/* ── D-1094/D-1095 card flow (UI Hub, Wed 2 Dec 2026; web/card-flow.js): one card at a time, a progress strip, a calm
+   leave/enter, an "All done" screen, and a Send bar that is always in view (pinned at the bottom on a phone). ── */
+.kg-flow { position: relative; }
+.kg-flow-strip { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; color: var(--muted); font-size: .9rem; }
+.kg-flow-dots { display: flex; gap: 4px; flex-wrap: wrap; }
+.kg-flow-dots > i { width: 8px; height: 8px; border-radius: 99px; background: var(--line); }
+.kg-flow-dots > i.on { background: var(--violet); }
+.kg-flow-count { margin-left: auto; white-space: nowrap; }
+.kg-flow-stage { position: relative; display: grid; min-height: 200px; }
+.kg-flow-card { grid-area: 1 / 1; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg, 20px); padding: 20px 16px; box-shadow: var(--shadow); min-width: 0;
+  transition: opacity .2s ease, transform .2s ease; }
+.kg-flow-card.kg-flow-in { opacity: 0; transform: translateX(24px); }
+.kg-flow-card.kg-flow-out { opacity: 0; transform: translateX(-24px); pointer-events: none; }
+.kg-flow-card h3 { font-size: 1.15rem; margin: 0 0 8px; }
+.kg-flow-card .kg-flow-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.kg-flow-card .kg-flow-choices > .btn { min-height: 56px; font-size: 1.05rem; justify-content: center; }
+.kg-flow-done, .kg-flow-full { text-align: center; padding: 18px 4px; }
+.kg-flow-note { min-height: 1.3em; margin: 8px 0 0; font-size: .92rem; }
+.kg-flow-answers { margin-top: 12px; }
+.kg-flow-list { margin: 0; padding-left: 20px; font-size: .92rem; }
+.kg-flow-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 14px; }
+.kg-flow-bar .btn { min-height: 48px; }
+.kg-flow-mana { color: var(--muted); font-size: .85rem; }
+.kg-flow-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: .8rem; margin: 0 0 8px; }   /* game length on a card, e.g. "12-hour game · ends 12:30 PM ET" (Daily Card ask) */
+.kg-flow-bar-full .btn { box-shadow: 0 0 0 3px var(--violet-soft); }
+/* phones: pinned just above the bottom menu (nav.tabbar, 66 px, shown at 760 px and below) */
+@media (max-width: 760px) {
+  .kg-flow { padding-bottom: 96px; }
+  .kg-flow-bar { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 35; margin: 0; padding: 10px 16px;
+    background: var(--surface); border-top: 1px solid var(--line); box-shadow: var(--shadow); flex-direction: column; align-items: stretch; }
+  .kg-flow-bar .btn { width: 100%; justify-content: center; }
+  .kg-flow-mana { text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) { .kg-flow-card { transition: none; } }
+
+/* One countdown for every game (owner bot review bug 2; web/countdown.js). Site variables only. */
+.kg-countdown { display: inline-block; font-size: .9rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.kg-countdown.soon { color: var(--sun-ink, var(--sun)); }   /* RL3 on PR 324: 5.9:1 light, 9.1:1 dark */
+.kg-countdown.done { color: var(--muted); font-weight: 400; }
+
 /* ── Pick status (D-742; owner on the card mock, Tue 24 Nov: no counts, no glow). Hub's data sets data-pick on each All
    games card and Home tile; these styles are shared so Home uses the same look. ── */
 :is(.g, .gtile)[data-pick="open"] { border: 2px solid var(--acc, var(--violet)); }
@@ -251,3 +291,11 @@
 #lb-weeks:empty, #lb-kind:empty { min-height: 40px; }
 #lb-me:empty { min-height: 1.4em; }
 @media (max-width: 640px) { #band:empty { min-height: 150px; } #open-questions:empty { min-height: 260px; } }
+
+/* Every page: the main area is at least one screen tall, so the footer starts below the first screen and doesn't jump
+   while boxes fill in (layout shift; Speed, layout-jump PR). */
+main { min-height: 100vh; min-height: 100svh; }
+/* Games page: while the list still shows only "Loading the games…", keep a screen of space for it. */
+#g-live:has(> .note:only-child) { min-height: 100vh; min-height: 100svh; }
+/* Fantasy on a phone: the five team slots and the "Your move" line keep their space until they fill in. */
+@media (max-width: 640px) { #fx-slots:empty { min-height: 380px; } #fx-next:empty { min-height: 76px; } }

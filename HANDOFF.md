@@ -26,7 +26,7 @@ Knode Games is a set of prediction games on the Koinos blockchain. Players stake
 - The hourly workflows have the old repository's timers (cutover, D-240; list in `docs/WORKFLOWS.md`), each behind its `*_ENABLED` switch. Only CI and the full test suite run on a pull request. The website is published from `main` (cutover Fri 20 Nov 2026 (D-431)).
 - `.ai/` is not in this repo. `/site/` redirects are gone. One-off fund scripts and finished v6 rehearsals are gone. See [docs/DROPPED.md](docs/DROPPED.md).
 - Contract builds: CI rebuilds all five (`npm run test:hashes`) against `contracts/hashes.json`. Vault, desk, race and sponsor match the live code. Picks `92d555d0…` is the live Picks v2 (recorded in `picks-data/deployment.json`); v1 was `700c296a…`.
-- `npm test` passes **51** tests: question scorer, early-view, desk treasury rule, workflow guard, no timers, VHP-swing wording, Inter font, static page checks. `npm run lint` passes. `npm audit --audit-level=high` is clean (moderate findings remain).
+- `npm test` passes **51** tests: question scorer, early-view, desk treasury rule, workflow guard, no timers, VHP-swing wording, Inter font, static page checks. `npm run lint` passes. `npm audit --audit-level=high` is clean at the root (moderate findings remain). The contract folders `contracts/{vault,desk,picks,race,sponsor}` have their own lockfiles: since SEC-04 (30 Nov) each shows **0 critical, 4 high, 16 moderate**. The 4 high are one cause: `protobufjs` 6 inside the Koinos build tools (`@koinos/abi-proto-gen`, `@koinos/mock-vm`, `@koinos/sdk-as`), which can't be overridden without breaking the ABI step; it only reads our own `.proto` files at build time.
 
 **Copied, not verified**
 
@@ -134,7 +134,7 @@ Already made. Do not re-ask.
 - It is not confirmed on chain that the vault owner and the desk treasury have moved to cold, separate wallets. Check read-only before go-live.
 - Guest keys sit in browser storage. CSP still allows `unsafe-eval` because koilib needs it.
 - This GitHub repo was created **public** (`private: false` on the API) while Carl asked for a private repo. Confirm with Carl before any more source lands. Only the website should be public.
-- Moderate npm audit findings remain in contract test tools. They do not ship to players.
+- npm audit findings remain in the contract build tools: in each contract folder 4 high (one cause, `protobufjs` 6 in the Koinos tools) and 16 moderate. Installs run with `--ignore-scripts`, and nothing from them ships to players.
 - Duplicate `contracts/vault/abi/kpred-v6.koilib.json` is byte-identical to `kpred.koilib.json` and still named by tests. Drop it when those names are updated.
 - Race generated files (`assembly/index.ts`, boilerplate, `proto/race.ts`, `race.pb`) are not committed. The Race build regenerates them. That regeneration was not run here.
 

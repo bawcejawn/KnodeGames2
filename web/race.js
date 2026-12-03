@@ -539,6 +539,7 @@
     const max = usage ? Number(usage.max_picks_per_day ?? 0) : 0, used = usage ? Number(usage.picks_today) || 0 : 0;
     if (max > 0 && used + list.length > max) return pickModal("info", "Not enough picks left today", [`You have ${Math.max(0, max - used)} left today and ${list.length} waiting. Choose fewer, then send.`], [okBtn("OK")]);
     sending = true; renderPicks(true); if (rtype) rtRender(true);
+    const opDraft = new Map();   // each built operation → its draft (F1: which picks went in)
     const wallet = W.kind === "guest" ? "your guest wallet" : W.label ? W.label() : "your wallet";
     pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [`${list.length} pick${list.length === 1 ? "" : "s"} in one go.`, "Free when the Knode Games Mana sponsor can pay; if it can't, your wallet asks to use your own Mana."]);
     try {
@@ -546,14 +547,28 @@
       for (const d of [...list]) { const r0 = await raceContract.functions.get_pick({ player: who, race: M.contractRace(d.type, d.index) }); if (r0.result && r0.result.pick && KBlocks.isAddr(r0.result.pick.horse)) list.splice(list.indexOf(d), 1); }
       if (!list.length) throw new Error("those races already have your pick; a change is sent one at a time");
       const ops = [];
-      for (const d of list) { const { operation } = await raceContract.functions.pick({ player: who, race: M.contractRace(d.type, d.index), horse: d.horse }, { onlyOperation: true }); ops.push(Object.defineProperty(operation, "__start", { value: d.start, enumerable: false })); }
+      for (const d of list) { const { operation } = await raceContract.functions.pick({ player: who, race: M.contractRace(d.type, d.index), horse: d.horse }, { onlyOperation: true }); ops.push(Object.defineProperty(operation, "__start", { value: d.start, enumerable: false })); opDraft.set(operation, d); }
+      const stillOpen = (o) => o.__start - Date.now() > LOCK_MARGIN;
+      // F1 (owner, 2 Dec; D-1095): say who pays and about how much BEFORE signing, when the wallet can tell (W.planBatch, Hub #294).
+      // Too little own Mana: nothing is signed, the picks stay chosen.
+      if (W && typeof W.planBatch === "function") {
+        let plan = null; try { plan = await W.planBatch(ops, { stillOpen }); } catch { plan = null; }
+        if (plan && plan.enough === false) throw Object.assign(new Error(plan.line), { lowOwnMana: true, sentOps: [] });
+        if (plan && plan.line) pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [`${list.length} pick${list.length === 1 ? "" : "s"} in one go.`, plan.line]);
+      }
       // Dropped right before signing: any race that started while the box was open.
-      const res = await W.sendBatch(`${list.length} race picks`, ops, { stillOpen: (o) => o.__start - Date.now() > LOCK_MARGIN });
+      const res = await W.sendBatch(`${list.length} race picks`, ops, { stillOpen });
       for (const d of list) { if (d.type) rtDrafts.delete(`${d.type}:${d.index}`); else drafts.delete(d.index); }
       pickModal("ok", "Picks sent", [`${res.sent} pick${res.sent === 1 ? "" : "s"} sent${res.dropped ? `; ${res.dropped} started while you were choosing, so they were left out` : ""}. This list updates by itself.`], [okBtn()]);
     } catch (e) {
       const m = String((e && e.message) || e);
-      const msg = /RACE: this race has started|locked/i.test(m) ? "Nothing was saved; a race had started. Try again."
+      // F1: picks that already went in (a batch the wallet sent in more than one go, whose later send failed) leave the basket; the rest stay chosen.
+      if (e && Array.isArray(e.sentOps)) for (const o of e.sentOps) { const d = opDraft.get(o); if (d) { if (d.type) rtDrafts.delete(`${d.type}:${d.index}`); else drafts.delete(d.index); } }
+      // F1: the wallet's own plain sentence (Mana ran out, own Mana too low, or "the first N went in") is shown as it is.
+      const plain = !!(e && (e.manaRanOut || e.lowOwnMana || (Array.isArray(e.sentOps) && e.sentOps.length)));
+      const msg = plain ? m
+        : /insufficient[ _]?rc|rc_limit|resource credit/i.test(m) ? `This send needed more Mana than the paying wallet had. Nothing was sent and your ${list.length} pick${list.length === 1 ? " is" : "s are"} still chosen. Try again in a few minutes, or send fewer picks at once.`
+        : /RACE: this race has started|locked/i.test(m) ? "Nothing was saved; a race had started. Try again."
         : /RACE: today's picks are used up/i.test(m) ? "Today's picks are used up (changes count). More tomorrow, 00:00 UTC."
         : /RACE: picks are closed/i.test(m) ? "Race picks are switched off right now."
         : /reject|denied|cancel/i.test(m) ? "Cancelled in your wallet. Nothing was sent."
@@ -950,7 +965,11 @@
     const shown = sortBy === "place" ? [...order].sort((p, q) => placeOf(p) - placeOf(q) || order.indexOf(p) - order.indexOf(q))
       : sortBy === "name" ? [...order].sort((p, q) => nameOf(p).localeCompare(nameOf(q), undefined, { sensitivity: "base" }) || (p < q ? -1 : 1))
       : order;
-    const upc = upcoming(rtype).slice(0, 3);
+    // Owner 2 Dec ("only 2 picks could be submitted on 1 card"): the 1-hour and 2-hour cards page through more upcoming
+    // races, 3 at a time, so one card can fill the 10-pick basket. Daily and weekly still show their one next race.
+    const allUp = upcoming(rtype), pages = Math.max(1, Math.ceil(allUp.length / RT_PER_PAGE));
+    if (rtPage >= pages) rtPage = pages - 1;
+    const upc = allUp.slice(rtPage * RT_PER_PAGE, rtPage * RT_PER_PAGE + RT_PER_PAGE);
     const grid = `grid-template-columns:minmax(0,230px) minmax(120px,1fr) 104px repeat(${upc.length},62px)`;
     const head = el("div", { class: "pr-lane rt-lane rt-head", style: grid }, el("div", { text: "Producer" }), packView ? el("div", { class: "pr-packlbl", text: "← further back · leading →" }) : rulerEl(cur.end - cur.start, { 1: 15 * 60000, 2: 30 * 60000, 3: 6 * HOURMS, 4: DAYMS }[rtype] || HOURMS), el("div", { class: "pr-gap", text: "Standing" }),
       ...upc.map((r) => el("div", { class: "rt-pc", title: `Race starting ${dayTime(r.start)}` }, el("b", { text: rtype >= 3 ? dayTime(r.start).replace(/ UTC$/, "") : clock(r.start) }), el("span", { text: `locks ${dur(r.start - now)}` }))));
@@ -983,10 +1002,17 @@
         el("div", { class: "pr-gap" }, r ? ((() => { const L = ended ? endLabel(ROt, a, rk - 1) : { text: rk === 1 ? "Leading" : null }; return L.text ? el("b", { text: L.text }) : `${fmt(r.behind, 1)} behind`; })()) : "–", el("br"), el("span", { class: "ago", text: `${fmt(r ? r.steps : 0, 1)} steps` })),
         ...cells);
       // R4-60 L-1: a lane holding your pick or draft for any upcoming race stays visible under the "Show all" cap.
-      if (upc.some((u) => { const k = `${rtype}:${u.index}`; return (rtDrafts.get(k) || rtPicks.get(k)) === a; })) lane.classList.add("mine");
+      if (allUp.some((u) => { const k = `${rtype}:${u.index}`; return (rtDrafts.get(k) || rtPicks.get(k)) === a; })) lane.classList.add("mine");
       return lane;
     });
-    $("rt-track").replaceChildren(head, ...capLanes(lanes, String(rtype), () => rtRender(true)));
+    // The pager: shown only when the card has more upcoming races than fit (1-hour: 9, 2-hour: 6).
+    const first = rtPage * RT_PER_PAGE + 1, last = Math.min(allUp.length, first + RT_PER_PAGE - 1);
+    const chosenLater = allUp.filter((u, i) => (i < first - 1 || i >= last) && rtDrafts.has(`${rtype}:${u.index}`)).length;
+    const pager = pages < 2 ? null : el("div", { class: "rt-win rt-pager", id: "rt-pager" },
+      el("span", { class: "rt-wl", text: `Races ${first}–${last} of the next ${allUp.length}${chosenLater ? ` · ${chosenLater} more chosen on other pages` : ""}` }),
+      el("button", { type: "button", disabled: rtPage === 0 || undefined, onclick: () => { rtPage = Math.max(0, rtPage - 1); rtRender(true); } }, "← Earlier"),
+      el("button", { type: "button", disabled: rtPage >= pages - 1 || undefined, onclick: () => { rtPage = Math.min(pages - 1, rtPage + 1); rtRender(true); } }, "Later races →"));
+    $("rt-track").replaceChildren(...(pager ? [pager] : []), head, ...capLanes(lanes, String(rtype), () => rtRender(true)));
     // M-768: the Ruler's words (M-739) for "No handicap this hour", once under the board when a lane shows it.
     { const n = $("rt-sitsout"); if (n) { const any = !!card && order.some((a) => !hm.has(a)); n.hidden = !any; n.textContent = any ? SITS_OUT : ""; } }
   }
@@ -1079,6 +1105,7 @@
     if (pts) pts.textContent = chipText(t);
   }
   function rtSelect(t) {
+    if (t !== rtype) rtPage = 0;   // a new card starts on its next 3 races
     rtype = t;
     heroSteps(t);
     for (const id of ["rt-track", "rt-picks"]) { const z = $(id); if (z) z.replaceChildren(); }   // L-9: no row of the old type stays on screen
@@ -1090,8 +1117,11 @@
     rtTabs();
     if (t) { rtLoadMine().then(() => rtRender(true)); }
   }
+  /** The upcoming races a card offers for picks: 9 one-hour, 6 two-hour (3 a page, RT_PER_PAGE), the next daily and weekly. */
+  const RT_PER_PAGE = 3;
+  let rtPage = 0;
   const upcoming = (type) => {
-    const i = M.typedIndex(type, Date.now()), n = type === 1 ? 6 : type === 2 ? 6 : 1;
+    const i = M.typedIndex(type, Date.now()), n = type === 1 ? 9 : type === 2 ? 6 : 1;
     return Array.from({ length: n }, (_, k) => M.typedRace(type, i + 1 + k));
   };
   async function rtLoadMine() {

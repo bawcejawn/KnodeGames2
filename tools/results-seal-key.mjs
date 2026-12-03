@@ -22,6 +22,6 @@ const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 fs.writeFileSync(out, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
 const pub = publicKey.export({ type: "spki", format: "der" }).toString("base64");
 console.log(`Private key written to: ${out}`);
-console.log("  → paste ALL of that file into a new repository secret named RESULTS_SEAL_KEY, then delete the file.");
+console.log("  → paste ALL of that file into the secret RESULTS_SEAL_KEY of the GitHub environment \"seal\" (main only; never a repository secret), then delete the file.");
 console.log("");
 console.log(`Public key (safe to share; give this line to the chat): ${pub}`);
