@@ -1,0 +1,110 @@
+// Shared Game Kit: the replay/shadow compare (KIT-MIGRATION-PLAN §3). It compares the files a game's OLD recorder
+// published (live) with the files the kit wrote for the same weeks (a replay folder or the `kit-shadow` branch's
+// `<slug>/` folder). Read-only: it never writes to a data branch and never touches a vault file.
+//
+// Per game: an optional hook `games/<slug>/compare.ts` exporting
+//   compare(oldFile, newFile, name): string[]    one line per difference ([] = same); oldFile/newFile are parsed JSON
+//   files?: RegExp                               which file names the game compares (default: every .json file)
+// Without a hook a file must be byte for byte the same.
+// Agreed differences (listed in the game's switch PR) are passed as `agreed`: each a substring or /regex/; a matching
+// line is reported as agreed, not as a difference.
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+export type CompareHook = { compare?: (oldFile: any, newFile: any, name: string) => string[]; files?: RegExp };
+export type CompareReport = {
+  slug: string;
+  files: number;                       // files compared (present on both sides)
+  diffs: { file: string; line: string }[];
+  agreed: { file: string; line: string }[];
+  onlyLive: string[];                  // published by the old recorder, missing from the kit's output
+  onlyKit: string[];                   // written by the kit, not published by the old recorder
+  same: boolean;                       // no unexplained difference and no file on one side only
+};
+
+/** Every file under `dir`, as paths relative to it with "/" separators. Folders starting with "." are skipped. */
+export function listFiles(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (d: string, rel: string) => {
+    if (!fs.existsSync(d)) return;
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.name.startsWith(".")) continue;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(d, e.name), r); else if (e.isFile()) out.push(r);
+    }
+  };
+  walk(dir, "");
+  return out.sort();
+}
+
+/** The first path where two JSON values differ ("" when equal), for the byte-for-byte default's message. */
+export function firstDiff(a: any, b: any, at = ""): string {
+  if (JSON.stringify(a) === JSON.stringify(b)) return "";
+  if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
+    if (Array.isArray(a) && a.length !== b.length) return `${at || "(top)"} length ${a.length} vs ${b.length}`;
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const d = firstDiff(a[k], b[k], `${at}${Array.isArray(a) ? `[${k}]` : `.${k}`}`);
+      if (d) return d;
+    }
+    return `${at || "(top)"} key order differs`;
+  }
+  const s = (x: any) => (x === undefined ? "missing" : JSON.stringify(x)?.slice(0, 120));
+  return `${at || "(top)"} live ${s(a)} | kit ${s(b)}`;
+}
+
+const asRule = (s: string) => (s.length > 2 && s.startsWith("/") && s.endsWith("/") ? new RegExp(s.slice(1, -1)) : s);
+const matches = (line: string, rules: (string | RegExp)[]) => rules.some((r) => (typeof r === "string" ? line.includes(r) : r.test(line)));
+
+/** Compares one file; returns its difference lines. */
+export function compareFile(liveRaw: string, kitRaw: string, name: string, hook: CompareHook = {}): string[] {
+  if (liveRaw === kitRaw) return [];
+  if (!hook.compare || !name.endsWith(".json")) {
+    let detail = "bytes differ";
+    try { detail = firstDiff(JSON.parse(liveRaw), JSON.parse(kitRaw)) || "same JSON, different bytes (spacing or key order)"; } catch { /* not JSON */ }
+    return [`${name}: ${detail}`];
+  }
+  let a: any, b: any;
+  try { a = JSON.parse(liveRaw); b = JSON.parse(kitRaw); } catch (e) { return [`${name}: not JSON (${(e as Error).message})`]; }
+  return hook.compare(a, b, path.posix.basename(name)).map((l) => (l.startsWith(name) || l.startsWith(path.posix.basename(name)) ? l : `${name}: ${l}`));
+}
+
+/** Compares the live folder with the kit's folder for one game. */
+export function compareFolders(slug: string, liveDir: string, kitDir: string, hook: CompareHook = {}, agreedIn: string[] = []): CompareReport {
+  const want = (f: string) => (hook.files ? hook.files.test(path.posix.basename(f)) || hook.files.test(f) : f.endsWith(".json"));
+  const live = listFiles(liveDir).filter(want), kit = listFiles(kitDir).filter(want);
+  const kitSet = new Set(kit), liveSet = new Set(live);
+  const rules = agreedIn.map(asRule);
+  const rep: CompareReport = { slug, files: 0, diffs: [], agreed: [], onlyLive: live.filter((f) => !kitSet.has(f)), onlyKit: kit.filter((f) => !liveSet.has(f)), same: false };
+  for (const f of live.filter((x) => kitSet.has(x))) {
+    rep.files++;
+    for (const line of compareFile(fs.readFileSync(path.join(liveDir, f), "utf8"), fs.readFileSync(path.join(kitDir, f), "utf8"), f, hook))
+      (matches(line, rules) ? rep.agreed : rep.diffs).push({ file: f, line });
+  }
+  for (const f of rep.onlyLive) { const line = `${f}: only in live`; if (matches(line, rules)) { rep.agreed.push({ file: f, line }); } }
+  for (const f of rep.onlyKit) { const line = `${f}: only in kit`; if (matches(line, rules)) { rep.agreed.push({ file: f, line }); } }
+  const agreedFiles = new Set(rep.agreed.filter((x) => /: only in (live|kit)$/.test(x.line)).map((x) => x.file));
+  rep.onlyLive = rep.onlyLive.filter((f) => !agreedFiles.has(f));
+  rep.onlyKit = rep.onlyKit.filter((f) => !agreedFiles.has(f));
+  rep.same = rep.diffs.length === 0 && rep.onlyLive.length === 0 && rep.onlyKit.length === 0;
+  return rep;
+}
+
+/** The game's hook, if `games/<slug>/compare.ts` exists. */
+export async function loadHook(slug: string, root = process.cwd()): Promise<CompareHook> {
+  if (!/^[a-z0-9-]+$/.test(slug)) throw new Error(`compare: bad game name "${slug}"`);
+  const f = path.join(root, "games", slug, "compare.ts");
+  if (!fs.existsSync(f)) return {};
+  const m = await import(pathToFileURL(f).href);
+  return { compare: m.compare, files: m.files };
+}
+
+/** One alert line per difference, naming the game and the file (the shared compare job's alert). */
+export function alertLines(rep: CompareReport, max = 20): string[] {
+  const all = [
+    ...rep.diffs.map((d) => `${rep.slug}: ${d.line}`),
+    ...rep.onlyLive.map((f) => `${rep.slug}: ${f}: only in live`),
+    ...rep.onlyKit.map((f) => `${rep.slug}: ${f}: only in kit`),
+  ];
+  return all.length > max ? [...all.slice(0, max), `${rep.slug}: … and ${all.length - max} more`] : all;
+}
