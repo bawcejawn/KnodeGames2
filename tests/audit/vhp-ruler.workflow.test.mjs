@@ -276,3 +276,23 @@ test("publish: p/h/<n>.json goes with p/producers.json (same bytes, named by its
   r = await publish({ [`p/h/${n3}.json`]: t3 }); assert.equal(r.ok, false); assert.match(r.out, /unexpected file/); assert.equal(head(), before);
   r = await publish({ "p/h/x.json": "{}" }); assert.equal(r.ok, false); assert.match(r.out, /unexpected files/); assert.equal(head(), before);
 });
+
+test("D-1108: the record job takes the whole published day files and the producers file, so the recorder's ledger (and the producers file) can be built", async () => {
+  const take = jobs.record.steps.find((s) => s.name === "Take the published hours").run;
+  const sh = take.replace('url="https://github.com/${GITHUB_REPOSITORY}.git"', `url="${bare}"`);
+  assert.notEqual(sh, take, "the test points the fetch at the scratch repository");
+  const files = branch();
+  assert.ok(files.some((f) => /^d\/\d+\.json$/.test(f)), "the branch holds a day file by now");
+  assert.ok(files.includes("p/producers.json"), "the branch holds a producers file by now");
+  const dir = fs.mkdtempSync(path.join(sandbox, "take-"));
+  execFileSync("bash", ["-c", sh], { cwd: dir, env: { ...process.env, RUNNER_TEMP: dir, GITHUB_REPOSITORY: "o/r" } });
+  const prev = path.join(dir, "prev");
+  for (const f of files.filter((x) => /^[hd]\/\d+\.json$/.test(x) || x === "p/producers.json")) {
+    assert.equal(fs.readFileSync(path.join(prev, f), "utf8"), show(f), `${f}: the same bytes as on vhp-data (not an empty stand-in)`);
+  }
+  // the recorder's own ledger over that folder: the step that failed with "Unexpected end of JSON input"
+  const B = await import(path.resolve(APP, "bot/vhp-ruler.ts"));
+  const hourTexts = new Map(fs.readdirSync(path.join(prev, "h")).map((f) => [Number(f.slice(0, -5)), fs.readFileSync(path.join(prev, "h", f), "utf8")]));
+  const L = B.ledgerOf(prev, hourTexts);
+  assert.ok(Number.isSafeInteger(L.to) && L.to > L.from, "the ledger builds over the published days and hours");
+});
