@@ -218,3 +218,19 @@ test("Repo Lens 4 L-1 (#252): a failed send shows plain words, never the raw err
   assert.doesNotMatch(js, /Not sent:|e\.message/, "no raw error text on the page");
   assert.equal([...js.matchAll(/textContent = S\.sendErrorText\(e\);/g)].length, 2);
 });
+
+// ── IDEAS S-5: a long sponsor list folds after 10, with "Show all N" ──
+test("each sponsor list shows its first 10 and a 'Show all N' button, so the page stays short on a phone", () => {
+  const rows = Array.from({ length: 13 }, (_, i) => ({ name: `n${i}`, amount: null }));
+  assert.equal(S.LIST_FOLD, 10);
+  const f = S.foldRows(rows);
+  assert.equal(f.shown.length, 10); assert.equal(f.more, 3);
+  assert.deepEqual(f.shown.map((r) => r.name), rows.slice(0, 10).map((r) => r.name), "the order is kept (largest first)");
+  assert.equal(S.foldRows(rows, 10, true).shown.length, 13, "opened: all rows");
+  assert.equal(S.foldRows(rows.slice(0, 10)).more, 0, "10 or fewer: no button");
+  assert.equal(S.foldRows(undefined).shown.length, 0);
+  assert.equal(S.showAllText(13), "Show all 13");
+  const js = read("web/seed-sponsor.js");
+  assert.match(js, /S\.foldRows\(rows, S\.LIST_FOLD, openLists\.has\(id\)\)/);
+  assert.match(js, /openLists\.add\(id\); showList\(st\.lastRecords\)/, "the button opens that list only, from the records already read");
+});

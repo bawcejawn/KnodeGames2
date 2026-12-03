@@ -30,17 +30,28 @@
     for (const n of document.querySelectorAll("[data-ss-min]")) n.textContent = S.fmtVhp(BigInt(minVhp()) * S.UNIT);
   }
 
+  // IDEAS S-5: each list shows its first 10 rows; "Show all N" opens the rest (kept open until the page reloads).
+  const openLists = new Set();
   function showList(records) {
+    st.lastRecords = records;
     const { donors, supporters } = S.listRows(records, reserved);
     for (const [id, rows, empty] of [["ss-donors", donors, "No donations yet."], ["ss-supporters", supporters, "No support deposits yet."]]) {
       const ul = $(id);
       if (!rows.length) { ul.replaceChildren(el("li", "ss-empty", empty)); continue; }
-      ul.replaceChildren(...rows.map((r) => {
+      const { shown, more } = S.foldRows(rows, S.LIST_FOLD, openLists.has(id));
+      const items = shown.map((r) => {
         const li = el("li");
         li.append(el("span", "ss-name", r.name));
         if (r.amount) li.append(el("span", "ss-amt", r.amount));
         return li;
-      }));
+      });
+      if (more > 0) {
+        const btn = el("button", "ss-btn ss-more", S.showAllText(rows.length));
+        btn.type = "button";
+        btn.addEventListener("click", () => { openLists.add(id); showList(st.lastRecords); });
+        const li = el("li", "ss-more-row"); li.append(btn); items.push(li);
+      }
+      ul.replaceChildren(...items);
     }
   }
 

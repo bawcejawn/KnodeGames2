@@ -134,5 +134,15 @@
     return !!(kg && kg.seedSponsor && kg.seedSponsor.live === true);
   }
 
+  /** IDEAS S-5: a long list shows its first `limit` rows and a "Show all N" button (the page stays short on a phone). */
+  const LIST_FOLD = 10;
+  function foldRows(rows, limit = LIST_FOLD, open = false) {
+    const all = Array.isArray(rows) ? rows : [];
+    if (open || all.length <= limit) return { shown: all, more: 0 };
+    return { shown: all.slice(0, limit), more: all.length - limit };
+  }
+  const showAllText = (n) => `Show all ${n}`;
+
   window.KSeedSponsor = { UNIT, DEFAULT_MIN_VHP, HIDDEN, minVhp, checkAmount, checkNickname, fmtVhp, seedTotal, listRows, fromChain, confirmText, doneText, sendErrorText, liveOn, DONATION_WORDS, SUPPORT_ONLY_YOU, REWARD_WORDS };
+  Object.assign(window.KSeedSponsor, { LIST_FOLD, foldRows, showAllText });
 })();
