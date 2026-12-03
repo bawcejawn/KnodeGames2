@@ -609,6 +609,7 @@ function start() {
   const cannotChange = (lines) => new Promise((done) => { pickModal("info", "Change your pick for that day?", lines, [okBtn("OK")]); asking = done; });
 
   const READ_FAILED = "couldn't check your current pick";
+  const LOW_MANA = "low own mana: ";   // F1: planBatch said the wallet's own Mana is too low; the rest of the message is its plain line
   /** The pick on chain for that day, read right before the card (R4-2). Any failed read throws: never "no pick". */
   async function readPick(round, who) {
     let x;
@@ -709,7 +710,13 @@ function start() {
       if (p.refused.length) throw new Error(p.refused[0].why === "no changes left" ? "changed again" : "locked");
       if (p.same.length) throw new Error("already your pick");
       if (!(await SP.confirm(p, askChange, nameOf, { guest: W.kind === "guest", cannot: cannotChange }))) return;
-      pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [...what, p.fresh.length > 1 ? `One signature for ${p.fresh.length} new picks.` : "", manaLine(W.kind, p.changes.length > 0)].filter(Boolean));
+      // F1 / RL4 L-1 (D-1095): who pays and about how much, from the wallet's own plan (W.planBatch, #294), before signing.
+      // A wallet with 25+ Mana hears its own Mana pays; too little own Mana stops here with nothing signed (picks stay).
+      let payPlan = null;
+      if (p.fresh.length && W && typeof W.planBatch === "function") { try { payPlan = await W.planBatch(p.fresh.map((x) => x.op)); } catch { payPlan = null; } }
+      if (payPlan && payPlan.enough === false) throw new Error(`${LOW_MANA}${payPlan.line}`);
+      const payWords = payPlan && payPlan.line ? `${payPlan.line}${p.changes.length ? " Changes go separately, each with your own Mana." : ""}` : manaLine(W.kind, p.changes.length > 0);
+      pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [...what, p.fresh.length > 1 ? `One signature for ${p.fresh.length} new picks.` : "", payWords].filter(Boolean));
       const r = await SP.send(W, p, { label, stillOpen });
       if (!r.sent && !r.changed) throw new Error("locked");
       pickModal("busy", "Sent. Checking the chain…", what);
@@ -742,6 +749,7 @@ function start() {
         : /changed again/i.test(m) ? `That pick has been changed ${MAX_CHANGES} times already.`
         : /already your pick/i.test(m) ? "Those are already your picks."
         : m === SP.GUEST_CHANGE ? SP.GUEST_CHANGE
+        : m.startsWith(LOW_MANA) ? m.slice(LOW_MANA.length)
         : m === READ_FAILED ? "The page couldn't check your current picks on the chain, so nothing was sent. Try again in a moment."
         : /insufficient rc|\brc\b/i.test(m) ? "Not sent: the wallet paying for this send didn't have enough Mana at that moment. Nothing was saved; your picks are still in your basket. Try fewer picks, or wait a while for Mana to refill."
         : /reject|denied|cancel/i.test(m) ? "Cancelled in your wallet. Nothing was sent."
