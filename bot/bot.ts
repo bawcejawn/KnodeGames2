@@ -50,7 +50,7 @@ import { pobAbi } from "./token-abi.ts";
 import { formatProduction, loadSigners, signerFromBlockItem, type SignedBlock } from "./production.ts";
 import { contractManaVerdict } from "./mana.ts";
 import { contractMetadata, checkMeta, sha256OfMeta, type Check } from "./chaincheck.ts";
-import { watchedContracts, codeWatch } from "./code-watch.ts";
+import { watchedContracts, codeWatch, picksViewOf, picksWatch } from "./code-watch.ts";
 import { vaultView, vaultResultsPass, vaultFinalizePass, vaultAlerts, recentGameWeeks, vaultStatus, sharedRulesWeek, questionWeekShared, testWeeks, type VaultCtx, type VaultMemo, type SendResult } from "./vault.ts";
 import { writeSummary } from "./alert-summary.mjs";
 
@@ -285,6 +285,8 @@ export type Ctx = {
   producerKey?: (producer: string) => Promise<string>;
   /** The code fingerprint and authorize switches the chain holds for a contract (real chain only). */
   metadata?: (contract: string) => Promise<import("./chaincheck.ts").ContractMeta>;
+  /** H2: the Picks contract's get_config and list_pending (its waiting owner steps), read-only (bot/code-watch.ts). */
+  picksConfig?: (contract: string) => Promise<{ cfg: any; pending: any[] }>;
   /** The Desk Swap contract, for its health check. */
   desk?: { deployment: any; read: (method: string, args?: any) => Promise<any> };
   /** Settles the bot paid for itself this run, because the contract declined to (capped by MAX_BOT_PAID_SETTLES). */
@@ -635,6 +637,15 @@ async function healthPass(ctx: Ctx, bs: BotState) {
     const w = watchedContracts((f) => { try { return readJson(f, null); } catch { return null; } });
     if (w.missing.length) ownerAlert(`code-watch-files:${w.missing.join(",")}`, `The code watch can't check ${w.missing.join(", ")}: no contract address or wasmSha256 in the file (audit AB-057).`);
     bs.codeFlags = await codeWatch(w.list, ctx.metadata, bs.codeFlags ?? {}, ownerAlert, (t) => log(t));
+  }
+  // H2: the Picks contract's owner steps wait 48 hours on chain (code upgrade, handover, new game): each one announced
+  // is emailed once, while there is still time to clear or cancel one the owner didn't make.
+  if (ctx.picksConfig && ctx.chain.kind === "koinos") {
+    const pd = (() => { try { return readJson("picks-data/deployment.json", null); } catch { return null; } })();
+    if (pd?.contract) {
+      try { const r = await ctx.picksConfig(String(pd.contract)); picksWatch(picksViewOf(r.cfg, r.pending), pd, ownerAlert); }
+      catch (e: any) { log(`  Picks watch: couldn't read the Picks contract this run (${String(e?.message ?? e).slice(0, 120)}); tried again next hour`); }
+    }
   }
   // v6: game announcements, changes to the game list, owner corrections and voided game weeks.
   const view = await vaultView(ctx.chain);
@@ -2267,6 +2278,13 @@ function liveCtx(dryRun: boolean): Ctx {
       return last < from ? [] : fetchRange(second, head.head_topology.id, from, last);
     } } : {}),
     metadata: (c) => contractMetadata(chain.provider, c),
+    // H2: read-only, with the audited Picks ABI the repository carries (contracts/picks/abi).
+    picksConfig: async (c) => {
+      const pk = new Contract({ id: c, abi: JSON.parse(fs.readFileSync("contracts/picks/abi/picks.koilib.json", "utf8")), provider: chain.provider });
+      const cfg = ((await (pk.functions as any).get_config({})).result) ?? {};
+      const pending = (((await (pk.functions as any).list_pending({ limit: 50 })).result) ?? {}).pending ?? [];
+      return { cfg, pending };
+    },
     // VHP readings decide VHP-swing voids, so they are read from both nodes too (audit M-4): a reading is kept only if
     // the second node agrees (same values within VHP_AGREE_BPS, heads within a minute). Otherwise this hour's reading is
     // skipped and reported; the next run reads again.

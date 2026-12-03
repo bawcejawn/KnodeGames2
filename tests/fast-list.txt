@@ -97,3 +97,4 @@ tests/audit/blocks-snapshot-7d.test.mjs
 tests/audit/vhp-ruler.producers-file.test.mjs
 tests/audit/watch.recorders.test.mjs
 tests/audit/testchain.test.ts
+tests/audit/picks-watch.H2.test.ts
