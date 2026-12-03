@@ -218,3 +218,19 @@ test("Repo Lens 4 L-1 (#252): a failed send shows plain words, never the raw err
   assert.doesNotMatch(js, /Not sent:|e\.message/, "no raw error text on the page");
   assert.equal([...js.matchAll(/textContent = S\.sendErrorText\(e\);/g)].length, 2);
 });
+
+// ── IDEAS S-1 (RULES 16): who pays, before Send ──
+test("the confirm screen says who pays before Send: the player's own Mana, plus what the wallet has when it can be read", () => {
+  assert.equal(S.OWN_MANA_WORDS, "Your own Mana pays for this. Free Mana doesn't cover Seed Sponsor sends yet.");
+  assert.equal(S.whoPaysText(null), S.OWN_MANA_WORDS);
+  assert.equal(S.whoPaysText({ payer: "own", line: "Your own Mana pays for this. You have 12.3." }), `${S.OWN_MANA_WORDS} You have 12.3 Mana.`);
+  assert.equal(S.whoPaysText({ payer: "own", line: "Your own Mana pays for this." }), S.OWN_MANA_WORDS);
+  // The page always sends with noSponsor, so a "Free Mana pays" plan is never shown (the sponsor doesn't cover these calls).
+  assert.equal(S.whoPaysText({ payer: "sponsor", line: "Free Mana pays for this." }), S.OWN_MANA_WORDS);
+  assert.equal(S.whoPaysText({ payer: "own", line: "" }), S.OWN_MANA_WORDS);
+  assert.match(html, /<ul id="ss-confirm-list"><\/ul>\s*<p class="ss-who" id="ss-confirm-who"><\/p>/, "the who-pays line sits under the confirm words, above Send");
+  const js = read("web/seed-sponsor.js");
+  assert.match(js, /function confirmScreen\(c, keep\) \{\s*paintWho\(st\.pending\);/, "every confirm screen paints who pays");
+  assert.match(js, /w\.planBatch\(\[ops\[ops\.length - 1\]\]\)/, "only the vault call is planned, never the approve as a second 'pick'");
+  assert.match(js, /KWallet\.send\(label, ops, \{ noSponsor: true \}\)/, "the send itself still uses the player's own Mana");
+});

@@ -132,19 +132,41 @@ async function connect(rpc: string) {
   return { provider, chainId, height: Number(head.head_topology.height) };
 }
 
-async function send(signer: Signer, operations: any[], what: string) {
-  // rc limit: 95% of the payer's Mana (the boot Mana before KOIN is set up, real Mana after).
+/** Each boot transaction may use at most 2,000 Mana. The mempool reserves a pending transaction's whole rc limit until
+ *  it is irreversible (~60 blocks, 5 minutes here): one transaction asking for ALL of a payer's Mana blocks that payer's
+ *  next one ("insufficient pending account resources", the owner's first run, 3 Dec 1:25 PM). */
+export const BOOT_RC_LIMIT = 200_000_000_000n;
+export const rcLimitFor = async (signer: Signer) => {
   const rc = BigInt(await signer.provider!.getAccountRc(signer.getAddress()));
-  const tx = new Transaction({ signer, provider: signer.provider, options: { rcLimit: ((rc * 95n) / 100n).toString() } });
-  for (const op of operations) await tx.pushOperation(op);
-  await tx.prepare();
-  await tx.sign();
-  const receipt: any = await tx.send();
-  if (receipt?.reverted) throw new Error(`${what}: reverted`);
-  await tx.wait("byBlock", 60_000);
+  const cap = (rc * 95n) / 100n;
+  return (cap < BOOT_RC_LIMIT ? cap : BOOT_RC_LIMIT).toString();
+};
+/** Waits out the mempool's reservation (code 104) instead of stopping: up to 8 minutes, then gives up with the reason. */
+async function retrying<T>(what: string, f: () => Promise<T>): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await f(); } catch (e: any) {
+      const m = String(e?.message ?? e);
+      if (!/insufficient pending account resources|"code":104/.test(m) || i >= 16) throw new Error(`${what}: ${m}`);
+      say(`..  ${what}: the payer's Mana is still reserved by its last transaction; waiting 30 s (try ${i} of 16)`);
+      await new Promise((r) => setTimeout(r, 30_000));
+    }
+  }
+}
+
+async function send(signer: Signer, operations: any[], what: string) {
+  await retrying(what, async () => {
+    const tx = new Transaction({ signer, provider: signer.provider, options: { rcLimit: await rcLimitFor(signer) } });
+    for (const op of operations) await tx.pushOperation(op);
+    await tx.prepare();
+    await tx.sign();
+    const receipt: any = await tx.send();
+    if (receipt?.reverted) throw new Error(`${what}: reverted`);
+    await tx.wait("byBlock", 60_000);
+  });
   say(`OK  ${what}`);
 }
 
+/** Safe to run again on a half-done chain (the owner's first run stopped after step 2): each step checks first. */
 export async function bootstrap(root: string, rpc: string, koinWasm: string) {
   const keys = readKeys(root);
   const { provider, chainId } = await connect(rpc);
@@ -156,16 +178,32 @@ export async function bootstrap(root: string, rpc: string, koinWasm: string) {
   const koinId = koinSigner.getAddress();
   const koin = new Contract({ id: koinId, abi: utils.tokenAbi, provider, signer: koinSigner, bytecode });
   if (fs.existsSync(path.join(root, "testchain.json"))) { say("Already set up. Status:"); return status(root, rpc); }
+  const balance = async (a: string): Promise<bigint | null> => {
+    try { return BigInt((await koin.functions.balanceOf({ owner: a })).result?.value ?? "0"); } catch { return null; }
+  };
 
-  const { transaction } = await koin.deploy();
-  await transaction!.wait("byBlock", 60_000);
-  say(`OK  KOIN contract uploaded at ${koinId}`);
+  // 1. KOIN contract (skipped if it already answers).
+  if ((await balance(koinId)) === null) {
+    await retrying("upload KOIN", async () => {
+      const { transaction } = await koin.deploy({ rcLimit: await rcLimitFor(koinSigner) });
+      await transaction!.wait("byBlock", 60_000);
+    });
+    say(`OK  KOIN contract uploaded at ${koinId}`);
+  } else say(`OK  KOIN contract already at ${koinId}`);
+  // 2. System contract flag (setting it again is harmless).
   await send(genesis, [{ set_system_contract: { contract_id: koinId, system_contract: true } }], "KOIN marked as a system contract");
+  // 3. Mint, only to wallets that have no KOIN yet.
   const to = { genesis: genesis.getAddress(), ...Object.fromEntries(Object.entries(keys.wallets).map(([n, w]) => [n, Signer.fromWif(w).getAddress()])) };
   const amounts: Record<string, string> = { genesis: "1000", ...WALLETS };
-  const ops = [];
-  for (const [n, a] of Object.entries(to)) ops.push((await koin.functions.mint({ to: a, value: utils.parseUnits(amounts[n], 8) }, { onlyOperation: true })).operation);
-  await send(koinSigner, ops, `KOIN minted: ${Object.entries(amounts).map(([n, v]) => `${n} ${v}`).join(", ")}`);
+  const ops = [], minted: string[] = [];
+  for (const [n, a] of Object.entries(to)) {
+    if (((await balance(a)) ?? 0n) > 0n) continue;
+    ops.push((await koin.functions.mint({ to: a, value: utils.parseUnits(amounts[n], 8) }, { onlyOperation: true })).operation);
+    minted.push(`${n} ${amounts[n]}`);
+  }
+  if (ops.length) await send(koinSigner, ops, `KOIN minted: ${minted.join(", ")}`);
+  else say("OK  test wallets already funded");
+  // 4. Mana from KOIN (setting the same target again is harmless).
   await send(genesis, [
     { set_system_call: { call_id: SYSCALL.get_account_rc, target: { system_call_bundle: { contract_id: koinId, entry_point: KOIN_ENTRY.get_account_rc } } } },
     { set_system_call: { call_id: SYSCALL.consume_account_rc, target: { system_call_bundle: { contract_id: koinId, entry_point: KOIN_ENTRY.consume_account_rc } } } },
@@ -195,7 +233,11 @@ export async function status(root: string, rpc: string) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const [cmd, ...rest] = process.argv.slice(2);
+  const argv = process.argv.slice(2);
+  // The command is the first known word (a Windows shell can put words before it); options are --name value pairs.
+  const CMDS = ["init", "bootstrap", "status"];
+  const cmd = argv.find((a) => CMDS.includes(a));
+  const rest = argv;
   const opt = (k: string, d?: string) => { const i = rest.indexOf(`--${k}`); return i >= 0 ? rest[i + 1] : d; };
   const root = opt("root", "C:\\kg-testchain")!;
   const rpc = opt("rpc", DEFAULT_RPC)!;
@@ -203,7 +245,7 @@ if (isMain) {
     if (cmd === "init") return init(root, opt("template", path.join(root, "koinos", "config-example", "genesis_data.json"))!);
     if (cmd === "bootstrap") return bootstrap(root, rpc, opt("koin", path.join(root, "downloads", "package", "system-contracts", "koin.wasm"))!);
     if (cmd === "status") return status(root, rpc);
-    throw new Error("usage: testchain.ts init|bootstrap|status [--root C:\\kg-testchain] [--rpc http://127.0.0.1:8180]");
+    throw new Error(`usage: testchain.ts init|bootstrap|status [--root C:\\kg-testchain] [--rpc http://127.0.0.1:8180] (got: ${JSON.stringify(argv)})`);
   };
   run().catch((e) => { console.error(`✖ ${e?.message ?? e}`); process.exitCode = 1; });
 }

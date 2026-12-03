@@ -289,6 +289,30 @@ jobs:
               return M - 1 if lam > 0 and r >= M else r
 
 
+          def p_more_of(lam, line_halves):
+              """Card mode (D-1094): P(Poisson(λ) > line_halves ÷ 2) in millionths, as pMoreOf in vhp-ruler.js."""
+              lam, line_halves = _int(lam), _int(line_halves)
+              if lam < 0:
+                  raise ValueError("pMoreOf needs λ ≥ 0")
+              if line_halves < 1 or line_halves % 2 != 1:
+                  raise ValueError("pMoreOf needs an odd number of half blocks (a line at x.5)")
+              k = (line_halves + 1) // 2
+              if lam == 0:
+                  return 0
+              q, i, total, below = PCT_SCALE, 0, 0, 0
+              while True:
+                  if i < k:
+                      below += q
+                  total += q
+                  nx = q * lam // (M * (i + 1))
+                  i += 1
+                  if nx == 0 and i * M > lam and i > k:
+                      break
+                  q = nx
+              r = (total - below) * M // total
+              return 1 if r < 1 else M - 1 if r > M - 1 else r
+
+
           def fpct(n, a, b, x):
               """A′: the field percentile, the same arithmetic as fpct in vhp-ruler.js."""
               n, a, b, x = _int(n), _int(a), _int(b), _int(x)
@@ -1856,6 +1880,7 @@ jobs:
 
 
           PRODUCERS_FILE = "p/producers.json"
+          _PRODUCERS_HOUR = re.compile(r"p/h/(0|[1-9][0-9]{0,8})\.json")
 
 
           def producers_check(tree, text, prev_text):
@@ -1910,6 +1935,11 @@ jobs:
                   other = [p for p in other if p != PRODUCERS_FILE]
                   with open(os.path.join(inc_dir, "p", "producers.json"), "rb") as fh:
                       prod = fh.read().decode("utf-8", "replace")
+              # the same file kept by block-hour (p/h/<n>.json), so a card can pin the one it was built from: one per run, only
+              # with p/producers.json, named by its asOfBlock's block-hour, byte for byte the same
+              hourly = [p for p in other if _PRODUCERS_HOUR.fullmatch(p) and not os.path.islink(os.path.join(inc_dir, p))]
+              if prod is not None and len(hourly) == 1:
+                  other = [p for p in other if p != hourly[0]]
               for p in other:
                   errs.append("unexpected file %s" % p)
               if prod is not None and not errs:
@@ -1927,6 +1957,22 @@ jobs:
                       os.remove(os.path.join(inc_dir, "p", "producers.json"))
                       for e in perrs:
                           print("::error::" + e + " (the producers file is not published this run; the hours are)")
+                  if len(hourly) == 1:
+                      hp = os.path.join(inc_dir, hourly[0])
+                      herr = None
+                      if perrs:
+                          herr = "held back with p/producers.json"
+                      else:
+                          with open(hp, "rb") as fh:
+                              htext = fh.read().decode("utf-8", "replace")
+                          n = int(_PRODUCERS_HOUR.fullmatch(hourly[0]).group(1))
+                          if htext != prod:
+                              herr = "isn't the same bytes as p/producers.json"
+                          elif json.loads(prod)["asOfBlock"] // HOUR != n:
+                              herr = "is named for another block-hour than the file's asOfBlock"
+                      if herr:
+                          os.remove(hp)
+                          print("::error::%s %s (not published this run)" % (hourly[0], herr))
               new_hours = [t for p, t in sorted(incoming.items()) if p.startswith("h/") and p not in published]
               if not errs and new_hours:
                   # #D-10 M-1: the record job runs repository code and npm packages; this job runs neither, and reads every new
