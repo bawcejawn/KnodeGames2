@@ -95,3 +95,4 @@ tests/audit/ci-web-parse.test.mjs
 tests/audit/site.countdown.test.mjs
 tests/audit/blocks-snapshot-7d.test.mjs
 tests/audit/watch.recorders.test.mjs
+tests/audit/deployment-seal-key.test.mjs
