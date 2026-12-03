@@ -3,6 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import crypto from "node:crypto";
+import os from "node:os";
+import path from "node:path";
 import { Signer, utils } from "koilib";
 import { buildGenesis, KEEP_KEYS, CONFIG_YML, MAINNET_CHAIN_ID, BOOT_MAX_RC, SYSCALL, KOIN_ENTRY } from "../../tools/testchain.ts";
 
@@ -74,4 +76,17 @@ test("TC-7 script uses the same pinned Koinos setup as the live nodes (setup-nod
   const a = /\$KoinosCommit = "([0-9a-f]{40})"/.exec(ps1)?.[1];
   const b = /\$KoinosCommit = "([0-9a-f]{40})"/.exec(setupNode)?.[1];
   assert.ok(a && a === b, `${a} vs ${b}`);
+});
+
+test("TC-8 Windows: the script passes explicit words to node.exe / docker.exe (no $args splat, no npx .ps1 shim); the tool finds its command anywhere", async () => {
+  const code = ps1.replace(/<#[\s\S]*?#>/, "").replace(/^\s*#.*$/gm, "");
+  assert.doesNotMatch(code, /@args\b/);
+  assert.doesNotMatch(code, /\bnpx\s+tsx\b/);
+  assert.match(code, /& node \(Join-Path \$repoDir "node_modules\\tsx\\dist\\cli\.mjs"\) tools\/testchain\.ts \$Cmd --root \$Root/);
+  const { execFileSync } = await import("node:child_process");
+  const run = (...a: string[]) => { try { return execFileSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "tools/testchain.ts", ...a], { encoding: "utf8", stdio: "pipe" }); } catch (e: any) { return String(e.stderr) + String(e.stdout); } };
+  assert.match(run("bogus", "--root", "x"), /got: \["bogus","--root","x"\]/, "a wrong command says what it got");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tc-args-")); fs.rmSync(dir, { recursive: true });
+  assert.match(run("--root", dir, "init", "--template", "tests/fixtures/koinos-genesis-b05b8337.json"), /OK  genesis address/, "the command after the options still works");
+  fs.rmSync(dir, { recursive: true, force: true });
 });

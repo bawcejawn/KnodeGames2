@@ -52,20 +52,24 @@ if ((Test-Path $envFile) -and -not (Select-String -Path $envFile -Pattern "^COMP
 try { $null = docker version --format '{{.Server.Version}}' 2>$null; if ($LASTEXITCODE -ne 0) { throw "x" } }
 catch { throw "Docker isn't running. Start Docker Desktop, then run this again." }
 
-function Compose { Push-Location $koinos; try { docker compose -p $Project @args; if ($LASTEXITCODE -ne 0) { throw "docker compose $args failed" } } finally { Pop-Location } }
-function Tool { Push-Location $repoDir; try { npx tsx tools/testchain.ts @args --root $Root; if ($LASTEXITCODE -ne 0) { throw "tools/testchain.ts $($args[0]) failed (see above)" } } finally { Pop-Location } }
+# Explicit arguments only (no $args splatting, no npx/.ps1 shims): node.exe (running the repo's own tsx) and docker.exe get exactly these words.
+function Compose([string[]]$Words) { Push-Location $koinos; try { & docker compose -p $Project @Words; if ($LASTEXITCODE -ne 0) { throw "docker compose $($Words -join ' ') failed" } } finally { Pop-Location } }
+function Tool([string]$Cmd) {
+  Push-Location $repoDir
+  try { & node (Join-Path $repoDir "node_modules\tsx\dist\cli.mjs") tools/testchain.ts $Cmd --root $Root; if ($LASTEXITCODE -ne 0) { throw "tools/testchain.ts $Cmd failed (see above)" } } finally { Pop-Location }
+}
 function Running { if (-not (Test-Path $envFile)) { return @() }; Push-Location $koinos; try { @(docker compose -p $Project ps --services --status running 2>$null) } finally { Pop-Location } }
 
 if ($Action -eq "status") {
   if (-not (Test-Path $envFile)) { Write-Host "No test chain in $Root. Start one with: ...testchain.ps1 start"; return }
-  Compose ps
+  Compose @("ps")
   Tool status
   return
 }
 
 if ($Action -eq "stop") {
   if (-not (Test-Path $envFile)) { Write-Host "No test chain in $Root."; return }
-  Compose stop
+  Compose @("stop")
   Ok "test chain stopped (data kept in $Root; start again with: ...testchain.ps1 start)"
   return
 }
@@ -74,7 +78,7 @@ if ($Action -eq "reset") {
   if (-not (Test-Path $Root)) { Write-Host "No test chain in $Root."; return }
   $answer = Read-Host "This deletes the TEST chain in $Root (its blocks, test keys and test wallets). Type RESET"
   if ($answer -cne "RESET") { throw "Not confirmed. Nothing was deleted." }
-  if (Test-Path $envFile) { Compose down }
+  if (Test-Path $envFile) { Compose @("down") }
   foreach ($d in @("basedir", "keys")) { $p = Join-Path $Root $d; if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force } }
   foreach ($f in @("testchain.json", "koinos\config\genesis_data.json", "koinos\config\config.yml")) { $p = Join-Path $Root $f; if (Test-Path $p) { Remove-Item -LiteralPath $p -Force } }
   Ok "test chain deleted. Start a new one with: ...testchain.ps1 start"
@@ -120,7 +124,7 @@ if (-not (Test-Path (Join-Path $Root "keys\keys.json"))) {
 } else { Ok "already made (keys in $Root\keys)" }
 
 Step "4/4 Starting the test chain"
-Compose up -d @Services
+Compose (@("up", "-d") + $Services)
 Tool bootstrap
 Write-Host ""
 Write-Host "Done. Give Seed Sponsor the RPC and chain id above. Stop: ...testchain.ps1 stop   Delete: ...testchain.ps1 reset" -ForegroundColor Cyan

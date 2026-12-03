@@ -195,7 +195,11 @@ export async function status(root: string, rpc: string) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const [cmd, ...rest] = process.argv.slice(2);
+  const argv = process.argv.slice(2);
+  // The command is the first known word (a Windows shell can put words before it); options are --name value pairs.
+  const CMDS = ["init", "bootstrap", "status"];
+  const cmd = argv.find((a) => CMDS.includes(a));
+  const rest = argv;
   const opt = (k: string, d?: string) => { const i = rest.indexOf(`--${k}`); return i >= 0 ? rest[i + 1] : d; };
   const root = opt("root", "C:\\kg-testchain")!;
   const rpc = opt("rpc", DEFAULT_RPC)!;
@@ -203,7 +207,7 @@ if (isMain) {
     if (cmd === "init") return init(root, opt("template", path.join(root, "koinos", "config-example", "genesis_data.json"))!);
     if (cmd === "bootstrap") return bootstrap(root, rpc, opt("koin", path.join(root, "downloads", "package", "system-contracts", "koin.wasm"))!);
     if (cmd === "status") return status(root, rpc);
-    throw new Error("usage: testchain.ts init|bootstrap|status [--root C:\\kg-testchain] [--rpc http://127.0.0.1:8180]");
+    throw new Error(`usage: testchain.ts init|bootstrap|status [--root C:\\kg-testchain] [--rpc http://127.0.0.1:8180] (got: ${JSON.stringify(argv)})`);
   };
   run().catch((e) => { console.error(`✖ ${e?.message ?? e}`); process.exitCode = 1; });
 }
