@@ -45,10 +45,18 @@ export type Vhp = {
   /** Card mode: the producer of block h / the blocks a producer signed in H0..H1 (the ledger's own index). */
   signer(h: number): string;
   signedCount(producer: string, H0: number, H1: number): number;
+  /** Card mode: the Ruler's producers file of block-hour n (vhp-data p/h/<n>.json), parsed. NotYet until it is past due
+   *  (the data reaches its asOfBlock + PRODUCERS_GRACE); then null if it is still missing (the card is void "no data",
+   *  never guessed). A file whose asOfBlock isn't (n + 1) x 1,200 - 1 is a read failure. */
+  producersAt(n: number): any | null;
 };
 
 export const RULE_VERSION: number = R.RULE_VERSION;
 export const DELAY: number = R.DELAY;
+/** Blocks per hour of the Ruler's block-hours, and how long after a producers file's asOfBlock it may still arrive
+ *  (3 hours: the Ruler's publish runs hourly; a file held back by its own check gets 2 more chances). */
+export const HOUR_BLOCKS = 1200;
+export const PRODUCERS_GRACE = 3 * HOUR_BLOCKS;
 
 /** The vhp-data folder (d/<n>.json day files and h/<n>.json hour files) as a ruler ledger; every hour checked (hash
  *  chain, balances) with the ruler's own checks. A gap or a failed check throws: the kit then gives the game no data
@@ -70,7 +78,12 @@ export function loadLedger(dir: string): any {
     if (!c.ok) throw new Error(`vhp-data h/${n}: ${c.why}`);
     checks.push(c); hours.push(JSON.parse(t)); prev = t;
   }
-  return R.ledger(D.timelineFrom(hours, checks));
+  const L = R.ledger(D.timelineFrom(hours, checks));
+  // Card mode: the Ruler's hourly producers files (p/h/<n>.json), kept as text; parsed and checked only when a game asks.
+  const ph = path.join(dir, "p", "h");
+  L.producersHours = new Map<number, string>();
+  for (const f of fs.existsSync(ph) ? fs.readdirSync(ph) : []) if (/^(0|[1-9][0-9]*)\.json$/.test(f)) L.producersHours.set(Number(f.slice(0, -5)), fs.readFileSync(path.join(ph, f), "utf8"));
+  return L;
 }
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -103,6 +116,19 @@ export function vhpFor(L: any, used: Map<string, CardRef>, pinned?: Map<string, 
       if (h > L.to) throw new NotYet(`not yet: the ruler's data reaches block ${L.to}, block ${h} asked`);
       if (h < L.from) throw new ReadFailed("vhp-data", `block ${h}`, new Error(`before the data's first block ${L.from}`));
       return L.signer(h);
+    },
+    producersAt(n: number) {
+      if (!Number.isSafeInteger(n) || n < 0) throw new Error(`producersAt: ${n} isn't a block-hour`);
+      const asOf = (n + 1) * HOUR_BLOCKS - 1;
+      const text: string | undefined = L.producersHours?.get(n);
+      if (text === undefined) {
+        if (L.to < asOf + PRODUCERS_GRACE) throw new NotYet(`not yet: producers file p/h/${n}.json (as of block ${asOf}) isn't in the data, which reaches block ${L.to}`);
+        return null;
+      }
+      let f: any;
+      try { f = JSON.parse(text); } catch (e) { throw new ReadFailed("vhp-data", `p/h/${n}.json`, e as Error); }
+      if (f?.asOfBlock !== asOf) throw new ReadFailed("vhp-data", `p/h/${n}.json`, new Error(`asOfBlock ${f?.asOfBlock}, expected ${asOf}`));
+      return f;
     },
     signedCount(a: string, H0: number, H1: number) {
       if (!Number.isSafeInteger(H0) || !Number.isSafeInteger(H1) || H1 < H0) throw new Error(`signedCount: bad range ${H0}..${H1}`);

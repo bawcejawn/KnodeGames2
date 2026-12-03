@@ -1220,7 +1220,7 @@ test("within-N board: games 18/19 picks score on the ruler entry's card in tenth
   // The stub entry carries `credits` as the real one does: BIG full, MID half (the picked producer's own credit, Ruler).
   const CR = { [BIG]: 1000000, [MID]: 500000, [SMALL]: 1000000 };
   const withCredits = (f) => (t, lead, now, old) => { const e = f(t, lead, now, old); return t.next && !e.void ? { ...e, credits: Object.fromEntries([...new Set([t.signer, ...t.next])].sort().map((a) => [a, CR[a] ?? null])) } : e; };
-  const on = await weekThenLookOut(picks, 13, { rulerFrom: 3, withinFrom: start, rulerEntryOf: withCredits(stubEntry(1234, { card: json })) });
+  const on = await weekThenLookOut(picks, 13, { rulerFrom: 3, withinFrom: start, withinCountFrom: 3, rulerEntryOf: withCredits(stubEntry(1234, { card: json })) });
   const lw = on.r.board.lastWeek;
   assert.ok(lw.rows.every((x) => Number.isSafeInteger(x.pts10) && x.pts === Math.floor((x.pts10 + 5) / 10)), JSON.stringify(lw.rows));
   const g = lw.rows.find((x) => x.a === GUEST);
@@ -1251,7 +1251,7 @@ test("within-N vault file: staked rows in the one board's order (pts10); free pr
   const withCredits = (f) => (t, lead, now, old) => { const e = f(t, lead, now, old); return t.next && !e.void ? { ...e, credits: Object.fromEntries([...new Set([t.signer, ...t.next])].sort().map((a) => [a, CR[a] ?? null])) } : e; };
   // Alice (staked) plays within 5 on BIG every round; Bob (staked) plays exact on BIG; the guest is free.
   const picks = async (node, r, g) => (g === 18 ? [{ player: ALICE, producer: BIG, time: T(r * X.ROUND) - 60000 }] : g === 19 ? [] : picksGuest(node, r));
-  const on = await weekEditThenLook(() => {}, { picksOf: picks, prizesFromWeek: 0, rulerFrom: 3, withinFrom: start, rulerEntryOf: withCredits(stubEntry(1234, { card: json })) });
+  const on = await weekEditThenLook(() => {}, { picksOf: picks, prizesFromWeek: 0, rulerFrom: 3, withinFrom: start, withinCountFrom: 3, rulerEntryOf: withCredits(stubEntry(1234, { card: json })) });
   const out = on.out, lw = on.r.board.lastWeek;
   assert.equal(lw.final, true);
   const vf = JSON.parse(fs.readFileSync(path.join(out, "vault", "W3.json"), "utf8"));
@@ -1262,4 +1262,35 @@ test("within-N vault file: staked rows in the one board's order (pts10); free pr
   const offOut = off.out, offLw = off.r.board.lastWeek;
   const vOff = JSON.parse(fs.readFileSync(path.join(offOut, "vault", "W3.json"), "utf8"));
   assert.ok(offLw.rows.every((x) => !("pts10" in x)) && !vOff.rows.some((x) => x.player === ALICE), "switch off: today's file, no within player");
+});
+
+// Vault V318-3 (D-1099 shadow weeks): within-N picks recorded (switch on) but not counted yet (BLOCKX_WITHIN_COUNT_FROM_WEEK
+// unset or later): everything that pays uses exact picks only. The golden week run as a shadow week gives the same vault
+// file, byte for byte, as the same week with the game 18/19 picks removed; the board has no pts10 and no within player;
+// a player with ONLY within picks is nowhere (their days don't count toward the 3-day prize rule).
+test("within-N shadow week (V318-3): the vault file and board equal the exact-only week byte for byte", async () => {
+  const { withinCountFrom } = await import(path.resolve(APP, "bot/games/blockx.ts"));
+  assert.equal(withinCountFrom(""), null); assert.equal(withinCountFrom("off"), null); assert.equal(withinCountFrom(" 9 "), 9);
+  for (const bad of ["0", "-1", "9.5", "on", "w9", "1234567"]) assert.throws(() => withinCountFrom(bad));
+  const card = { producers: [{ a: BIG, entry: true, k: "600", form: "1000000" }, { a: MID, entry: true, k: "300", form: "1000000" }, { a: SMALL, entry: true, k: "3", form: "1000000" }] };
+  const json = JSON.stringify(card) + "\n", start = (H0 / X.ROUND + 6) * X.ROUND;
+  const CR = { [BIG]: 1000000, [MID]: 1000000, [SMALL]: 1000000 };
+  const withCredits = (f) => (t, lead, now, old) => { const e = f(t, lead, now, old); return t.next && !e.void ? { ...e, credits: Object.fromEntries([...new Set([t.signer, ...t.next])].sort().map((a) => [a, CR[a] ?? null])) } : e; };
+  const within = async (node, r, g) => (g === 18 ? [{ player: ALICE, producer: BIG, time: T(r * X.ROUND) - 60000 }] : g === 19 ? [{ player: GUEST, producer: MID, time: T(r * X.ROUND) - 60000 }] : picksGuest(node, r));
+  const exact = async (node, r, g) => (g === 18 || g === 19 ? [] : picksGuest(node, r));
+  const base = { prizesFromWeek: 0, rulerFrom: 3, withinFrom: start, rulerEntryOf: withCredits(stubEntry(1234, { card: json })) };
+  for (const count of [undefined, null, 4]) {   // unset (env empty), off, and a later week: all shadow for week 3
+    const extra = count === undefined ? {} : { withinCountFrom: count };
+    const sh = await weekEditThenLook(() => {}, { ...base, ...extra, picksOf: within });
+    const ex = await weekEditThenLook(() => {}, { ...base, ...extra, picksOf: exact });
+    assert.equal(sh.r.board.lastWeek.final, true, JSON.stringify(sh.r.problems).slice(0, 300));
+    const wsh = JSON.parse(fs.readFileSync(path.join(sh.out, "W003.json"), "utf8"));
+    assert.ok(wsh.targets.some((t) => Array.isArray(t.w5) && t.w5.length), "shadow: the within picks are recorded");
+    assert.equal(fs.readFileSync(path.join(sh.out, "vault", "W3.json"), "utf8"), fs.readFileSync(path.join(ex.out, "vault", "W3.json"), "utf8"), `vault file, count=${count}`);
+    assert.deepEqual(sh.r.board.lastWeek.rows, ex.r.board.lastWeek.rows, `board, count=${count}`);
+    assert.ok(sh.r.board.lastWeek.rows.every((x) => !("pts10" in x)) && !sh.r.board.lastWeek.rows.some((x) => x.a === ALICE), "no tenths, no within-only player");
+  }
+  // From the count week on, the same picks count (the V318-2 path).
+  const on = await weekEditThenLook(() => {}, { ...base, withinCountFrom: 3, picksOf: within });
+  assert.ok(on.r.board.lastWeek.rows.some((x) => x.a === ALICE) && on.r.board.lastWeek.rows.every((x) => Number.isSafeInteger(x.pts10)));
 });

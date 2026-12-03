@@ -130,6 +130,8 @@ jobs:
           BLOCKX_RULER_FROM_WEEK: ${{ vars.BLOCKX_RULER_FROM_WEEK }}
           BLOCKX_VHP_DATA: ${{ vars.BLOCKX_RULER_FROM_WEEK != '' && format('{0}/vhp-data', runner.temp) || '' }}
           BLOCKX_WITHIN_FROM: ${{ vars.BLOCKX_WITHIN_FROM }}
+          # D-1099: within-N picks count from this vault week; empty = shadow (recorded and shown, never counted).
+          BLOCKX_WITHIN_COUNT_FROM_WEEK: ${{ vars.BLOCKX_WITHIN_COUNT_FROM_WEEK }}
       # Daily Questions (game 1), from Vault v6.1's rule week (D-116): games/questions/recorder.ts. Independent of Block X
       # (RECORDER_STANDARD §6.5): its steps may fail without stopping the others; the questions-alert job then fails
       # the run after publishing, so the owner is emailed. Its files go out only if the recorder finished (exit 0) or wrote
@@ -455,6 +457,30 @@ jobs:
               mid0, mid1 = 2 * below + qn, 2 * below + 2 * qn + qn1
               r = (mid0 * (M - f) + mid1 * f) * M // (2 * total * M)
               return M - 1 if lam > 0 and r >= M else r
+
+
+          def p_more_of(lam, line_halves):
+              """Card mode (D-1094): P(Poisson(λ) > line_halves ÷ 2) in millionths, as pMoreOf in vhp-ruler.js."""
+              lam, line_halves = _int(lam), _int(line_halves)
+              if lam < 0:
+                  raise ValueError("pMoreOf needs λ ≥ 0")
+              if line_halves < 1 or line_halves % 2 != 1:
+                  raise ValueError("pMoreOf needs an odd number of half blocks (a line at x.5)")
+              k = (line_halves + 1) // 2
+              if lam == 0:
+                  return 0
+              q, i, total, below = PCT_SCALE, 0, 0, 0
+              while True:
+                  if i < k:
+                      below += q
+                  total += q
+                  nx = q * lam // (M * (i + 1))
+                  i += 1
+                  if nx == 0 and i * M > lam and i > k:
+                      break
+                  q = nx
+              r = (total - below) * M // total
+              return 1 if r < 1 else M - 1 if r > M - 1 else r
 
 
           def fpct(n, a, b, x):
@@ -2024,6 +2050,7 @@ jobs:
 
 
           PRODUCERS_FILE = "p/producers.json"
+          _PRODUCERS_HOUR = re.compile(r"p/h/(0|[1-9][0-9]{0,8})\.json")
 
 
           def producers_check(tree, text, prev_text):
@@ -2078,6 +2105,11 @@ jobs:
                   other = [p for p in other if p != PRODUCERS_FILE]
                   with open(os.path.join(inc_dir, "p", "producers.json"), "rb") as fh:
                       prod = fh.read().decode("utf-8", "replace")
+              # the same file kept by block-hour (p/h/<n>.json), so a card can pin the one it was built from: one per run, only
+              # with p/producers.json, named by its asOfBlock's block-hour, byte for byte the same
+              hourly = [p for p in other if _PRODUCERS_HOUR.fullmatch(p) and not os.path.islink(os.path.join(inc_dir, p))]
+              if prod is not None and len(hourly) == 1:
+                  other = [p for p in other if p != hourly[0]]
               for p in other:
                   errs.append("unexpected file %s" % p)
               if prod is not None and not errs:
@@ -2095,6 +2127,22 @@ jobs:
                       os.remove(os.path.join(inc_dir, "p", "producers.json"))
                       for e in perrs:
                           print("::error::" + e + " (the producers file is not published this run; the hours are)")
+                  if len(hourly) == 1:
+                      hp = os.path.join(inc_dir, hourly[0])
+                      herr = None
+                      if perrs:
+                          herr = "held back with p/producers.json"
+                      else:
+                          with open(hp, "rb") as fh:
+                              htext = fh.read().decode("utf-8", "replace")
+                          n = int(_PRODUCERS_HOUR.fullmatch(hourly[0]).group(1))
+                          if htext != prod:
+                              herr = "isn't the same bytes as p/producers.json"
+                          elif json.loads(prod)["asOfBlock"] // HOUR != n:
+                              herr = "is named for another block-hour than the file's asOfBlock"
+                      if herr:
+                          os.remove(hp)
+                          print("::error::%s %s (not published this run)" % (hourly[0], herr))
               new_hours = [t for p, t in sorted(incoming.items()) if p.startswith("h/") and p not in published]
               if not errs and new_hours:
                   # #D-10 M-1: the record job runs repository code and npm packages; this job runs neither, and reads every new
@@ -2240,6 +2288,7 @@ jobs:
           BLOCKX_RULER_FROM_WEEK: ${{ vars.BLOCKX_RULER_FROM_WEEK }}
           RULER_PY: ${{ format('{0}/ruler-code/vhp_ruler.py', runner.temp) }}
           WITHIN_PY: ${{ format('{0}/ruler-code/within_worth.py', runner.temp) }}
+          BLOCKX_WITHIN_COUNT_FROM_WEEK: ${{ vars.BLOCKX_WITHIN_COUNT_FROM_WEEK }}
           RULER_VHP_DATA: ${{ vars.BLOCKX_RULER_FROM_WEEK != '' && format('{0}/ruler-vhp-data', runner.temp) || '' }}
           # fix-check F4: the owner's one-off correction window for named Bracket weeks (the recorder reads it too)
           BRACKET_RELEASE: ${{ vars.BRACKET_RELEASE }}
@@ -2589,6 +2638,11 @@ jobs:
           _rv = os.environ.get("BLOCKX_RULER_FROM_WEEK", "")
           if _rv != "" and not re.fullmatch(r"[1-9][0-9]{0,5}", _rv): sys.exit("::error::BLOCKX_RULER_FROM_WEEK must be empty or a vault week number (it reads " + json.dumps(_rv)[:40] + "); nothing published")
           RULER_FROM = None if _rv == "" else int(_rv)
+          # D-1099 (V318-3): within-N picks count from this vault week; empty or "off" = shadow (never counted). Strict.
+          _wc = os.environ.get("BLOCKX_WITHIN_COUNT_FROM_WEEK", "").strip()
+          if _wc not in ("", "off") and not re.fullmatch(r"[1-9][0-9]{0,5}", _wc): sys.exit("::error::BLOCKX_WITHIN_COUNT_FROM_WEEK must be empty, off or a vault week number (it reads " + json.dumps(_wc)[:40] + "); nothing published")
+          WITHIN_COUNT = None if _wc in ("", "off") else int(_wc)
+          def within_counts(w): return WITHIN_COUNT is not None and w >= WITHIN_COUNT
           def ruler_mode(w): return "off" if RULER_FROM is None or w < RULER_FROM - 1 else "shadow" if w < RULER_FROM else "on"
           def window_of(L): return {"W0": L - RULER_CARD + 1, "W1": L, "L": L, "S0": L + 1, "S1": L + RULER_SIZE}
           def hour_of(ms):
@@ -2658,6 +2712,13 @@ jobs:
           if _prev_from is not None or RULER_FROM is not None:
               _why = VR().switch_change("" if _prev_from is None else _prev_from, "" if RULER_FROM is None else RULER_FROM, cw)
               if _why: sys.exit("::error::The Block X ruler switch change is refused, nothing was published this run: " + re.sub(r"[^A-Za-z0-9 ./:,_()'-]", "?", _why)[:300] + ". Set BLOCKX_RULER_FROM_WEEK back, or to a later week (the owner's check: node tools/vhp-ruler-switch.mjs).")
+          # D-1099 (Vault): the week Within 5 / 10 starts counting never changes for a week that has started. This run's value
+          # against the last published index.json's (absent or null = never counted); the earlier of the two must be a future
+          # week. Refused: nothing is published, and the run fails (GitHub emails the owner).
+          _prev_wc = _pidx.get("withinCount") if type(_pidx) is dict else None
+          if _prev_wc is not None and not (type(_prev_wc) is int and 1 <= _prev_wc <= 999999): _prev_wc = None
+          if _prev_wc != WITHIN_COUNT and min(x for x in (_prev_wc, WITHIN_COUNT) if x is not None) <= cw:
+              sys.exit("::error::The Block X within-N count week change is refused, nothing was published this run: it would change how week %d (already started) counts. Set BLOCKX_WITHIN_COUNT_FROM_WEEK back to %s, or to a week after %d." % (min(x for x in (_prev_wc, WITHIN_COUNT) if x is not None), "empty" if _prev_wc is None else _prev_wc, cw))
           def check_x(f, j):
               assert js_safe(j), f + ": a value the recorder (JavaScript) can't read back exactly"
               assert type(j) is dict and set(j) == {"v", "week", "day", "rulerFrom", "mode", "shadow", "targets"} and one(j["v"]) and nat(j["week"]) and type(j["day"]) is int and 0 <= j["day"] <= 6 and f == "X%03d-%d.json" % (j["week"], j["day"]), f + ": not a ruler day file"
@@ -2743,7 +2804,7 @@ jobs:
                       tot[pk[0]] = tot.get(pk[0], 0) + v; tot10[pk[0]] = tot10.get(pk[0], 0) + 10 * v
                   # Within 5 / within 10 (games 18, 19): recounted in tenths on the same entry's card, X's void and credit
                   # (the twin of withinScore + scoreWithin in bot/games/blockx.ts); a fallback entry counts none.
-                  if type(t.get("next")) is list and not is_fallback(e):
+                  if type(t.get("next")) is list and not is_fallback(e) and within_counts(lwk):
                       for n, key in ((5, "w5"), (10, "w10")):
                           for pk in t.get(key) or []:
                               within = True
@@ -2805,7 +2866,12 @@ jobs:
                   continue
               if f == "index.json":
                   # (Repo Lens #G-35 G35-2: rulerFrom, the ruler switch the recorder used, null = unset; older files have none)
-                  assert set(j) in ({"v", "updated", "weeks", "contract", "game", "prizesFromWeek"}, {"v", "updated", "weeks", "contract", "game", "prizesFromWeek", "rulerFrom"}) and one(j["v"]) and iso.fullmatch(str(j["updated"])), f
+                  # (D-1099: withinFrom + withinCount only with Within 5 / 10 on, both or neither; they must be this run's switches)
+                  _base = {"v", "updated", "weeks", "contract", "game", "prizesFromWeek"}
+                  assert set(j) in (_base, _base | {"rulerFrom"}, _base | {"rulerFrom", "withinFrom", "withinCount"}) and one(j["v"]) and iso.fullmatch(str(j["updated"])), f
+                  if "withinFrom" in j:
+                      assert type(j["withinFrom"]) is int and 1 <= j["withinFrom"] <= 999999999999 and (j["withinCount"] is None or (type(j["withinCount"]) is int and 1 <= j["withinCount"] <= 999999)), f
+                      assert j["withinCount"] == WITHIN_COUNT, f + ": withinCount isn't BLOCKX_WITHIN_COUNT_FROM_WEEK"
                   assert type(j["weeks"]) is list and len(j["weeks"]) <= 10000 and all(type(w) is int and 0 <= w < 10000 for w in j["weeks"]), f
                   assert (type(j["game"]) is int and j["game"] == gid) and (j["prizesFromWeek"] is None or nat(j["prizesFromWeek"])), f
                   assert j["contract"] is None or isaddr(j["contract"]), f
