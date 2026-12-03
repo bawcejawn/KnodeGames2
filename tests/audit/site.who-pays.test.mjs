@@ -90,3 +90,18 @@ test("who-pays: a space separates the two sentences", () => {
   const src = fs.readFileSync(new URL("../../web/who-pays.js", import.meta.url), "utf8");
   assert.match(src, /el\("span", \{ text: " " \+ w\.now \}\)/);
 });
+
+test("free Mana off: one honest line, no \"Free to play\" (RL3, 2 Dec)", () => {
+  for (const k of ["", "guest", "kondor", "vault"]) {
+    const w = words(k, "off");
+    assert.equal(w.who, "Free Mana is off right now, so your own Mana pays.");
+    assert.equal(w.now, "");
+    assert.doesNotMatch(w.who + w.now, /Free to play|paid by Knode Games/);
+  }
+});
+
+test("dark page tops: the line sits on a card-colour pill so it can be read in light mode (RL3, RL6, 2 Dec)", () => {
+  const js = read("web/who-pays.js");
+  assert.match(js, /:is\(\.fx-hero-copy,\.rc-hero,\.bk-hero,\.ou-hero\) \.wp\{display:inline-block;background:var\(--surface\);color:var\(--ink\);padding:2px 10px;border-radius:999px\}/);
+});
+
