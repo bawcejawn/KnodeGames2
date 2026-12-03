@@ -49,6 +49,10 @@ jobs:
           GIT_AUTHOR_EMAIL: test@example.invalid
           GIT_COMMITTER_NAME: test
           GIT_COMMITTER_EMAIL: test@example.invalid
+          # The publish tests run the real results-seal block, which (with no key) reads this commit's deployment.json from
+          # GitHub (I-5). Once deployment.json has resultsSealKey that would stop every test publish, so tests never fetch it;
+          # results-seal.test.mjs sets its own URL where it tests I-5.
+          SEAL_DEPLOYMENT_URL: file:///nonexistent/never-read.json
         run: node tools/ci/run-shard.mjs ${{ matrix.shard }}/4
 
   test-audit:
