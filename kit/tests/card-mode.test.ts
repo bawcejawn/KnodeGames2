@@ -172,3 +172,10 @@ test("hexId: 0x-hex kept (lowercased); a base64 multihash becomes 0x-hex", async
   assert.equal(hexId(Buffer.from([0x12, 0x20, 1, 2, 3, 4, 5, 6]).toString("base64")), "0x1220010203040506");
   assert.throws(() => hexId("not an id!"));
 });
+
+test("conformance check gives a resultNeedsPicks game the same card ctx as the runtime (picks, picksOf, blockIdAt)", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../testing/conformance-child.ts", import.meta.url), "utf8");
+  assert.match(src, /cfg\.resultNeedsPicks \? \{ \.\.\.c, picks: sortedPicks\(r\.id\) \}/, "this round's picks, sorted");
+  assert.match(src, /picksOf: \(id: string\) => sortedPicks\(String\(id\)\)/);
+  assert.match(src, /blockIdAt: async \(h: number\) => \{ if \(h > lib\) throw new NotYet/, "irreversible only");
+});
