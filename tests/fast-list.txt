@@ -98,4 +98,5 @@ tests/audit/site.countdown.test.mjs
 tests/audit/blocks-snapshot-7d.test.mjs
 tests/audit/vhp-ruler.producers-file.test.mjs
 tests/audit/watch.recorders.test.mjs
+tests/audit/site.board-shared-look.test.mjs
 tests/audit/testchain.test.ts
