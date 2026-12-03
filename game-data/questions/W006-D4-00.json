@@ -446,7 +446,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 2,
+      "chainDataHash": "0x798f8679f81c492ca3a9aaf4ce8a72203a2b691e2f6defde6c42789b8cffc321"
     },
     {
       "id": "W006-D4-00-4",
