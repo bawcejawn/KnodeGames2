@@ -13,11 +13,18 @@ export function measure(name) {
   const html = fs.readFileSync(path.join(WEB, name), "utf8");
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*><\/script>/g)].map((m) => m[1]);
   const styles = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"[^>]*>/g)].map((m) => m[1]);
+  // RL1 (#332): a module page also loads what its scripts import (static and import("./…")), so those count too, once each.
   let bytes = 0;
+  const seen = new Set();
+  const add = (f) => {
+    if (seen.has(f) || !fs.existsSync(f)) return;
+    seen.add(f); bytes += fs.statSync(f).size;
+    if (!f.endsWith(".js")) return;
+    for (const m of fs.readFileSync(f, "utf8").matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)) add(path.resolve(path.dirname(f), m[1]));
+  };
   for (const u of [...scripts, ...styles]) {
     if (/^([a-z]+:|\/\/)/i.test(u)) continue;   // outside files are not counted here
-    const f = path.join(WEB, u.split("?")[0]);
-    if (fs.existsSync(f)) bytes += fs.statSync(f).size;
+    add(path.join(WEB, u.split("?")[0]));
   }
   return { scripts: scripts.length, ownKB: Math.round(bytes / 1024) };
 }

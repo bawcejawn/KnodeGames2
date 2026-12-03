@@ -17,11 +17,11 @@
  },
  "combo.html": {
   "scripts": 20,
-  "ownKB": 831
+  "ownKB": 844
  },
  "daily-card.html": {
   "scripts": 15,
-  "ownKB": 709
+  "ownKB": 775
  },
  "ecosystem.html": {
   "scripts": 13,
@@ -33,7 +33,7 @@
  },
  "fantasy.html": {
   "scripts": 19,
-  "ownKB": 856
+  "ownKB": 874
  },
  "games.html": {
   "scripts": 20,
@@ -57,7 +57,7 @@
  },
  "lastnode.html": {
   "scripts": 21,
-  "ownKB": 931
+  "ownKB": 949
  },
  "learn.html": {
   "scripts": 11,
@@ -81,7 +81,7 @@
  },
  "overunder.html": {
   "scripts": 20,
-  "ownKB": 794
+  "ownKB": 807
  },
  "producer.html": {
   "scripts": 8,
@@ -117,7 +117,7 @@
  },
  "survivor.html": {
   "scripts": 17,
-  "ownKB": 787
+  "ownKB": 801
  },
  "swap.html": {
   "scripts": 13,
@@ -133,6 +133,6 @@
  },
  "vs.html": {
   "scripts": 18,
-  "ownKB": 717
+  "ownKB": 729
  }
 }
