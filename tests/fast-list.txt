@@ -94,4 +94,5 @@ tests/audit/site.lib-check.test.mjs
 tests/audit/ci-web-parse.test.mjs
 tests/audit/site.countdown.test.mjs
 tests/audit/blocks-snapshot-7d.test.mjs
+tests/audit/vhp-ruler.producers-file.test.mjs
 tests/audit/watch.recorders.test.mjs
