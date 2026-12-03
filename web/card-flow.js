@@ -16,8 +16,9 @@
        next: (inBasket) => card | null,           // the next card not answered and not in the basket (inBasket[id]); same card until answered; null = done
        render: (card, answer) => Node,            // the card body; call answer(value, label) from its buttons
        stillOpen: (pick) => true,                 // false = locked: dropped with a note, never sent
-       send: async (picks) => ({ sent: [ids], failed: [ids] }),   // the game sends with KWallet.sendBatch
-       mana: (n) => "about 3.2 Mana, paid by Knode Games",       // optional estimate next to Send
+       send: async (picks) => ({ sent: [ids], failed: [ids], cancelled, note }),   // the game sends with KWallet.sendBatch; cancelled = closed in the wallet; note = the page's own words after a send
+       after: (res, nSent) => {},                 // optional: the page draws its own result box (streak, come-back time) after each send
+       mana: (n) => KWallet.planBatch(ops),       // a promise of { line } (who pays + estimate) or a plain string; with none, the bar says "Who pays is shown before you send."
        doneText: () => "Next cards in 42 min",    // the All done screen's return time
        progress: () => ({ at: 3, of: 10, label: "this hour" }),  // optional progress strip
        connect: () => KWallet.connect(),          // optional: what Send does with no wallet
@@ -28,6 +29,7 @@
   "use strict";
   var G = typeof window !== "undefined" ? window : globalThis;
   var MAX = 10;
+  var WHO_PAYS_FALLBACK = "Who pays is shown before you send.";
 
   function el(tag, attrs) {
     var e = G.document.createElement(tag), k, v, i;
@@ -78,6 +80,7 @@
     // RL3 #278 CHANGE: answers made before a wallet connects carry into the first wallet that connects (never lost);
     // a switch from wallet A to wallet B still shows B's own basket.
     var lastKey = null;
+    var manaAsk = 0;   // Vault #302: only the newest who-pays answer is shown
     var load = function () { var k = key(); if (k === lastKey) return; var carry = lastKey === "" ? basket : []; lastKey = k; if (!k) { basket = carry; return; } var stored = readBasket(store.get(k), max), seen = {}; stored.forEach(function (p) { seen[p.id] = true; }); basket = stored.concat(carry.filter(function (p) { return !seen[p.id]; })).slice(0, max); save(); };
     var save = function () { var k = key(); if (k) store.set(k, basket.length ? JSON.stringify(basket) : null); };
 
@@ -104,7 +107,12 @@
       var hasW = typeof o.wallet === "function" && !!o.wallet();
       sendBtn.textContent = sendLabel(basket.length, max, hasW);
       sendBtn.disabled = busy || (hasW && !basket.length);
-      manaEl.textContent = basket.length && typeof o.mana === "function" ? String(o.mana(basket.length) || "") : "";
+      // INBOX rule 16 (RL6 #278): the bar always says who pays before Send; a page that gives no line gets the safe fallback.
+      // RL3 + Vault #302: mana() may return a promise of { line } (KWallet.planBatch reads the chain) or a plain string.
+      var got = basket.length && typeof o.mana === "function" ? o.mana(basket.length) : "";
+      manaEl.textContent = basket.length ? WHO_PAYS_FALLBACK : "";
+      var ask = ++manaAsk;   // newer refresh wins
+      Promise.resolve(got).then(function (v) { if (ask === manaAsk && basket.length) manaEl.textContent = (v && typeof v === "object" ? v.line : v) || WHO_PAYS_FALLBACK; }, function () {});
       bar.classList.toggle("kg-flow-bar-full", basket.length >= max);
     }
     function drawList() {
@@ -163,7 +171,11 @@
       note = !res ? "It didn't go through. Your picks are still here: try Send again." + (locked ? " " + locked + " locked and were dropped." : "")
         : basket.length ? nSent + " sent. " + basket.length + " didn't go through and " + (basket.length === 1 ? "is" : "are") + " still here: try Send again."
         : nSent + (nSent === 1 ? " pick sent." : " picks sent.") + (locked ? " " + locked + " locked and " + (locked === 1 ? "was" : "were") + " dropped." : "");
+      // Daily Card ask (2 Dec): a wallet cancel is not a failure; the page may give its own note.
+      if (res && res.cancelled && !nSent) note = "Cancelled in your wallet. Nothing was sent." + (locked ? " " + locked + " locked and " + (locked === 1 ? "was" : "were") + " dropped." : "");
+      if (res && typeof res.note === "string" && res.note) note = res.note;
       draw();
+      if (typeof o.after === "function") { try { o.after(res, nSent); } catch (e) { /* the page's own box; never breaks the flow */ } }
     }
     sendBtn.addEventListener("click", doSend);
     function refresh() {
@@ -177,7 +189,7 @@
     return { refresh: refresh, basket: function () { return basket.slice(); }, send: doSend };
   }
 
-  var api = { mount: mount, addPick: addPick, sendLabel: sendLabel, readBasket: readBasket, MAX: MAX };
+  var api = { WHO_PAYS_FALLBACK: WHO_PAYS_FALLBACK, mount: mount, addPick: addPick, sendLabel: sendLabel, readBasket: readBasket, MAX: MAX };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.KCardFlow = api;
 })();

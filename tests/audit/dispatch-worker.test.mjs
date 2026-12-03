@@ -113,7 +113,7 @@ test("kg-dispatch: no web endpoint, and the token is never in the file", async (
 
 test("kg-dispatch: the workflows it starts can be started by hand and never overlap (workflow_dispatch + concurrency)", async () => {
   const fs = await import("node:fs");
-  for (const [f, g] of [["vhp-ruler.yml", "knode-vhp-ruler"], ["race.yml", "knode-race"], ["games.yml", "knode-games"], ["kit-games.yml", "knode-games"], ["race-samples.yml", "knode-race-samples"]]) {
+  for (const [f, g] of [["vhp-ruler.yml", "knode-vhp-ruler"], ["race.yml", "knode-race"], ["games.yml", "knode-games"], ["kit-games.yml", "knode-games-kit"], ["race-samples.yml", "knode-race-samples"]]) {
     const y = fs.readFileSync(path.resolve(".github/workflows", f), "utf8");
     assert.match(y, /workflow_dispatch:/, f);
     assert.match(y, new RegExp(`concurrency:\\s*\\n\\s*group: ${g}\\s*\\n\\s*cancel-in-progress: false`), f);

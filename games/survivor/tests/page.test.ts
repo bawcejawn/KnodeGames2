@@ -147,7 +147,7 @@ test("staking shows only when the vault takes stakes in Survivor (Vault, M-773)"
   assert.ok(/id="board-tabs" hidden/.test(html) && /id="stake-link" hidden/.test(html) && /<div id="stake-panel" hidden><\/div>/.test(html), "Staked tab, Stake link and panel start hidden");
   assert.ok(html.includes('<p class="note" id="stake-closed">Staking in Survivor opens when Survivor joins the vault. Until then everyone plays on the Free play board.</p>'));
   assert.ok(!/weekly bucket|staked board\./i.test(html), "no promise of a staked bucket while Survivor isn't a vault game");
-  assert.ok(/<script src="stake-panel\.js"><\/script>\s*<script type="module" src="survivor\.js">/.test(html), "stake-panel.js loads before survivor.js");
+  assert.ok(/<script src="stake-panel\.js"><\/script>\s*<script src="lib-check\.js"><\/script>\s*<script type="module" src="survivor\.js">/.test(html), "stake-panel.js loads before survivor.js");
   assert.ok(/ids\.includes\(S\.GAME_ID\)/.test(js) && /K\.stakeable\(\)/.test(js), "the same check as the Stake page: KStake.stakeable() lists game 3");
   assert.ok(/const pays = \(n\) => Number\.isInteger\(n\) && S\.freePrizeOn\(switches, n\) && stakeOpen;/.test(js), "prize text needs the switch on AND game 3 in the vault (M-790)");
   assert.ok(/id="prize-on" hidden/.test(html) && !/first paid season/.test(html) && html.includes("Season 2 starts Mon 14 Dec."), "no paid-season promise");
@@ -160,7 +160,8 @@ test("page source: built with textContent (no HTML strings), the rules come from
   assert.ok(!/survivor-math\.js/.test(html) && /<script type="module" src="survivor\.js"><\/script>/.test(html));
   assert.ok(!/fields\.json|S0\d\d\.json/.test(js), "no reads of the old recorder's files");
   assert.ok(/https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/games-data\//.test(html), "the CSP allows the games-data branch");
-  assert.ok(/<details class="fold" id="curious" hidden>/.test(html) && /c\.hidden = \$\("mine-box"\)\.hidden && \$\("standings-box"\)\.hidden/.test(js), "an empty For the curious row stays hidden (Repo Lens #R3-30)");
+  assert.ok(/<details class="fold kg-more" id="curious" hidden>/.test(html) && /c\.hidden = \$\("mine-box"\)\.hidden;/.test(js), "an empty For the curious row stays hidden (Repo Lens #R3-30)");
+  assert.ok(/<section class="kg-card sv-field" id="field" hidden>/.test(html) && /f\.hidden = \$\("standings-box"\)\.hidden/.test(js) && /class="kg-rows sv-field-rows"/.test(html), "F4: the field is its own card, shown once there are standings");
 });
 
 test("D-1081 clarity: one plain sentence, a top box with one button, later days folded under \"Pick ahead\"", () => {
@@ -172,4 +173,102 @@ test("D-1081 clarity: one plain sentence, a top box with one button, later days 
   assert.ok(/function renderNow\(\)/.test(js) && /list\.replaceChildren\(rows\[0\]\)/.test(js), "the next day stays open, the rest fold");
   assert.ok(!/out-zone\?/.test(js), "no jargon in the picker");
   assert.ok(js.includes('document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]")'), "lock countdowns tick in the folded days too (RL7)");
+});
+
+test("D-211 / D-1095 basket: open days only, in day order, no draft equal to the pick on chain, a producer twice is refused", () => {
+  const { basketPlan, BASKET_MAX } = page;
+  const d = (i: number) => S.weekStart(WEEK) + i * S.DAY;
+  const drafts = new Map<number, string>([[d(3), PC], [d(1), PA], [d(2), PB], [d(5), PE]]);
+  const mine = new Map([[d(2), { producers: [PB] }], [d(3), { producers: [PD] }]]);
+  const p = basketPlan(drafts, mine, [d(1), d(2), d(3), d(4)]);
+  assert.deepEqual(p.items.map((x: any) => [x.d, x.producer, x.existing]), [[d(1), PA, null], [d(3), PC, PD]], "d(2) equals the chain, d(5) isn't open");
+  assert.deepEqual(p.doubled, []);
+  const twice = basketPlan(new Map([[d(1), PA], [d(2), PA], [d(3), PB]]), new Map(), [d(1), d(2), d(3)]);
+  assert.deepEqual(twice.doubled, [PA]);
+  assert.deepEqual(twice.items.map((x: any) => x.producer), [PB], "a doubled producer is held back until the player fixes it");
+  assert.equal(BASKET_MAX, 10, "the sponsor takes 1 to 10 operations a send (Vault, 2 Dec); Survivor has at most 6 days open");
+});
+
+test("D-1095 basket on the page: one Send always in view, saved across closing the tab, plain words for a Mana shortfall", () => {
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(/id="basket"[^>]*hidden/.test(html) && /id="basket-send"/.test(html) && /id="basket-clear"/.test(html), "the basket bar");
+  assert.ok(html.includes("@media (max-width: 760px) { .sv-basket { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 35;"), "fixed above the 66 px bottom menu on a phone (UI Hub, RL3's #276 rule)");
+  assert.ok(html.includes('"Send my picks" sends them together with one signature, up to 10 at a time.'), "the rules say how the basket works");
+  assert.ok(/localStorage\.setItem\(basketKey\(basketWho\)/.test(js) && /kg\.survivor\.basket\.v1\./.test(js), "kept per wallet across closing the tab");
+  assert.ok(/SP\.send\(W, p, \{ label, stillOpen/.test(js) && !/function sendPick\(/.test(js), "every send goes through the shared card, as one basket");
+  assert.ok(/insufficient rc/.test(js) && js.includes("your picks are still in your basket"), "no raw \"insufficient rc\" for players");
+  assert.ok(!/onclick: \(\) => sendPick/.test(js), "no per-day Send buttons left");
+});
+
+test("F1 / D-1095: the Mana estimate before Send comes from the live batch numbers (6 picks ≈ 2.9 Mana); unmeasured shows none", () => {
+  const { batchMana } = page;
+  const P = "1LmgqBGctL9F2YkyjTXgieTXwnYHh8Y6Pm";
+  const sp = { batch: { fixed: "90000000", margin: "50000000", perOp: { [`${P}:8ce33c6c`]: "25000000" } } };
+  assert.equal(Number(batchMana(sp, P, 6).toFixed(2)), 2.9);
+  assert.equal(Number(batchMana(sp, P, 2).toFixed(2)), 1.9);
+  assert.equal(batchMana(sp, "1Other111111111111111111111111111", 6), null, "no row for this contract: no number");
+  assert.equal(batchMana(null, P, 6), null);
+  assert.equal(batchMana({ batch: { fixed: "9e7", margin: "1", perOp: {} } }, P, 3), null, "bad numbers: no number");
+});
+
+test("RL6 #296: times players read are in ET, never UTC, in the basket and its messages", () => {
+  const js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  const basket = js.slice(js.indexOf("function renderBasket("), js.indexOf("// \"For the curious\""));
+  assert.ok(basket.length > 1000);
+  assert.ok(!/\bUTC\b/.test(basket.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "")), "no UTC in player text");
+  assert.ok(/timeZone: "America\/New_York"/.test(js) && /etTime\(nextReset\(\)\)/.test(basket) && /etTime\(S\.lockTime\(/.test(basket));
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8");
+  assert.ok(html.includes("A day locks at 6:55 PM ET the evening before (7:55 PM ET in summer)") && !html.includes("locks at 23:55 UTC"), "the rules say the lock in ET (UI Hub)");
+});
+
+test("F4 last night: the last decided day, how many lost a life or went out, and what happened to me", () => {
+  const { lastNight } = page;
+  assert.equal(lastNight(null, W[0]), null);
+  assert.equal(lastNight({ decided: 0, days: [], players: [] }, W[0]), null);
+  const view = {
+    decided: 2,
+    days: [{ n: 1, day: 100, skip: false }, { n: 2, day: 200, skip: false }],
+    players: [
+      { a: W[0], outN: null, log: [{ n: 1, what: "safe" }, { n: 2, what: "safe" }] },
+      { a: W[1], outN: null, log: [{ n: 1, what: "safe" }, { n: 2, what: "life" }] },
+      { a: W[2], outN: 2, log: [{ n: 1, what: "life" }, { n: 2, what: "life" }] },
+      { a: W[3], outN: 1, log: [{ n: 1, what: "life" }] },
+    ],
+  };
+  assert.deepEqual(lastNight(view, W[0]), { n: 2, day: 200, skip: false, lost: 2, out: 1, mine: "safe" });
+  assert.equal(lastNight(view, W[1]).mine, "life");
+  assert.equal(lastNight(view, W[2]).mine, "out");
+  assert.equal(lastNight(view, W[3]).mine, null, "out before: not in that day");
+  assert.equal(lastNight(view, W[5]).mine, null);
+  const skipped = { ...view, days: [view.days[0], { n: 2, day: 200, skip: true }] };
+  assert.deepEqual(lastNight(skipped, W[0]), { n: 2, day: 200, skip: true, lost: 0, out: 0, mine: null });
+});
+
+test("F4 look (UI Hub plan): hero with three big numbers, last-night line, producers as kit cards with a meter", () => {
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(/class="kg-card sv-now sv-hero" id="now-box"/.test(html) && /id="stat-lives"/.test(html) && /id="stat-alive"/.test(html) && /id="stat-lock"/.test(html));
+  assert.ok(/id="night-line" hidden/.test(html));
+  assert.ok(/class: "kg-grid sv-grid", role: "radiogroup"/.test(js) && /type: "radio", name: `sv-pick-\$\{d\}`/.test(js) && /class: "kg-meter"/.test(js));
+  assert.ok(!/el\("select"/.test(js), "no dropdown left");
+  assert.ok(/\$\("stat-lock"\)\.textContent = d0 \? etTime\(/.test(js) && /ET, next lock/.test(js), "the next lock in ET");
+});
+
+test("Owner bot review: a newcomer sees when to join the next season (day 1 opens 7 days ahead, locks 23:55 UTC the night before)", () => {
+  const { joinWindow } = page;
+  const w = joinWindow(2);
+  assert.equal(new Date(w.day1).toISOString(), "2026-12-14T00:00:00.000Z", "Season 2 day 1 is Mon 14 Dec (UTC)");
+  assert.equal(new Date(w.opens).toISOString(), "2026-12-07T00:00:00.000Z", "picks open Sun 6 Dec 7 PM ET");
+  assert.equal(new Date(w.locks).toISOString(), "2026-12-13T23:55:00.000Z", "and close Sun 13 Dec 6:55 PM ET");
+  assert.equal(joinWindow(0), null);
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(/id="join-card" hidden/.test(html) && /id="join-btn" hidden/.test(html) && /function renderJoin\(/.test(js));
+  assert.ok(!/win|prize|paid/i.test(html.slice(html.indexOf('id="join-card"'), html.indexOf("</div>", html.indexOf('id="join-card"')))), "no prize promise in the join card");
+});
+
+test("RL6 #329: every time a player reads is in ET (no device-time helper left), one capital-S 'Season', and no 'Season is on' while picks aren't open", () => {
+  const js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(!/localTime\(/.test(js), "no device-time helper");
+  assert.ok(/`locks \$\{etWhen\(S\.lockTime\(d\)\)\} · in/.test(js) && /`locks \$\{etWhen\(t\)\} · in/.test(js), "day rows and their ticking countdown in ET");
+  assert.ok(!/Join season/.test(js), "Season with a capital S");
+  assert.ok(js.includes(`is on\${!picksContract || gameChanged ? ", but picks aren't open yet" : ""}.`));
 });

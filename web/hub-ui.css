@@ -3,8 +3,8 @@
    Uses the tokens from styles.css (--hero-grad, --violet-2, --sky, --tile-*). Not loaded on race.html / golf.html yet (B2). */
 
 /* Header: a thin colour line under it, and a roomier logo. */
-.top { border-bottom: 0; box-shadow: 0 1px 0 var(--line); }
-.top::after { content: ""; display: block; height: 3px; background: linear-gradient(90deg, var(--violet), var(--violet-2) 45%, var(--sky)); }
+header.top { border-bottom: 0; box-shadow: 0 1px 0 var(--line); }
+header.top::after { content: ""; display: block; height: 3px; background: linear-gradient(90deg, var(--violet), var(--violet-2) 45%, var(--sky)); }
 .brand-name { font-weight: 900; }
 
 /* Top menu (computers and tablets): pill tabs, the current one filled with the brand gradient. */
@@ -242,6 +242,7 @@
 .kg-flow-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 14px; }
 .kg-flow-bar .btn { min-height: 48px; }
 .kg-flow-mana { color: var(--muted); font-size: .85rem; }
+.kg-flow-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: .8rem; margin: 0 0 8px; }   /* game length on a card, e.g. "12-hour game · ends 12:30 PM ET" (Daily Card ask) */
 .kg-flow-bar-full .btn { box-shadow: 0 0 0 3px var(--violet-soft); }
 /* phones: pinned just above the bottom menu (nav.tabbar, 66 px, shown at 760 px and below) */
 @media (max-width: 760px) {
@@ -252,6 +253,11 @@
   .kg-flow-mana { text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { .kg-flow-card { transition: none; } }
+
+/* One countdown for every game (owner bot review bug 2; web/countdown.js). Site variables only. */
+.kg-countdown { display: inline-block; font-size: .9rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.kg-countdown.soon { color: var(--sun-ink, var(--sun)); }   /* RL3 on PR 324: 5.9:1 light, 9.1:1 dark */
+.kg-countdown.done { color: var(--muted); font-weight: 400; }
 
 /* ── Pick status (D-742; owner on the card mock, Tue 24 Nov: no counts, no glow). Hub's data sets data-pick on each All
    games card and Home tile; these styles are shared so Home uses the same look. ── */

@@ -184,15 +184,68 @@ test("send errors in plain words: never the raw error text (Repo Lens 4, L-2)", 
   for (const x of ["a", "insufficient rc", "nonce", "Failed to fetch", raw]) assert.equal(D.hasBannedWords(D.plainError(x, "40")), false);
 });
 
-test("D-1095: each card says how long its game is open (start, length in blocks and hours, lock, result)", () => {
+test("D-1095 + PR C: each card says how long its game is open, in two short lines", () => {
   const fmt = (t) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET";
   const start = Date.UTC(2026, 11, 2, 5, 30), end = start + 12 * 3600000;   // 12:30 AM ET to 12:30 PM ET
   const now = start - 5 * 60000 - 66 * 60000 + 20000;                        // 1 h 05 min 40 s before the lock: rounds up to 1 h 06
-  assert.equal(D.openForLine({ start, end, blocks: 14400, locksAt: start - 5 * 60000, now }, fmt),
-    "Runs 12:30 AM ET to 12:30 PM ET (14,400 blocks, about 12 hours) · picks lock 12:25 AM ET (in 1 h 06 min) · result soon after 12:30 PM ET.");
-  assert.match(D.openForLine({ start, end, blocks: 14400, locksAt: start - 300000, now: start - 290000 }, fmt), /picks are locked/);
+  assert.deepEqual(D.openForLines({ start, end, locksAt: start - 5 * 60000, now }, fmt),
+    ["Locks in 1 h 06 min (12:25 AM ET).", "Runs 12 hours, result about 12:30 PM ET."]);
+  assert.equal(D.openForLines({ start, end, locksAt: start - 300000, now: start - 290000 }, fmt)[0], "Locked.");
   assert.equal(D.lockWords(25 * 60000), "25 min");
   assert.equal(D.lockWords(30000), "1 min");
   assert.equal(D.lockWords(0), "under a minute");
-  assert.equal(D.hasBannedWords(D.openForLine({ start, end, blocks: 14400, locksAt: start - 300000, now }, fmt)), false);
+  assert.equal(D.emptyLine("7:00 PM ET"), "No call is open right now. The next one opens at 7:00 PM ET. Play Block X meanwhile.");
+  for (const t of [...D.openForLines({ start, end, locksAt: start - 300000, now }, fmt), D.emptyLine("7:00 PM ET")]) assert.equal(D.hasBannedWords(t), false);
+});
+
+test("the reset time is worked out from 00:00 UTC: 7 PM ET in winter, 8 PM ET in summer (Repo Lens 5, Low 1)", () => {
+  assert.equal(D.resetET(MON30), "7 PM ET");
+  assert.equal(D.resetET(Date.UTC(2027, 2, 14, 12)), "8 PM ET", "Sun 14 Mar 2027, after the clocks change");
+  assert.equal(D.resetET(Date.UTC(2027, 2, 13, 12)), "7 PM ET");
+  assert.equal(D.meterLine("28", "40", "8 PM ET"), "28 of 40 free Mana left · resets 8 PM ET");
+  assert.equal(D.manaCap("40", "8 PM ET"), "You've used today's 40 free first-pick Mana. New first picks open at 8 PM ET. Nothing else was sent.");
+  assert.match(D.plainError("insufficient rc", null, "8 PM ET"), /after 8 PM ET/);
+});
+
+test("one send holds at most 4 games; staked games go first; the rest wait, nothing dropped (RL5 Low 3)", () => {
+  const r = (game, mins, key) => ({ game, key, locksAt: MON30 + mins * 60000 });
+  const rows = [r(7, 10, "race"), r(12, 20, "bx"), r(16, 30, "ou"), r(13, 40, "ln"), r(1, 50, "q"), r(16, 60, "ou2")];
+  const a = D.capGames(rows);
+  assert.deepEqual(a.now.map((x) => x.key), ["race", "bx", "ou", "ln", "ou2"]);
+  assert.deepEqual(a.later.map((x) => x.key), ["q"]);
+  const b = D.capGames(rows, new Set([1]));
+  assert.equal(b.now[0].key, "q", "a game with the player's stake goes first");
+  assert.deepEqual(b.later.map((x) => x.key), ["ln"]);
+  assert.equal(a.now.length + a.later.length, rows.length);
+  assert.equal(D.laterLine(1), "1 more call goes in a second send. It stays chosen on the card.");
+  assert.equal(D.hasBannedWords(D.laterLine(3)), false);
+});
+
+test("the chain's 50-a-day limit reads as the owner's words (D-1096)", () => {
+  assert.equal(D.plainError(new Error("PICKS: today's picks for this game are used up")), "Daily limit reached, next picks at 7 PM ET.");
+  assert.equal(D.plainError("PICKS: today's picks for this game are used up", null, "8 PM ET"), "Daily limit reached, next picks at 8 PM ET.");
+});
+
+test("F1: the wallet's own Mana sentence is shown as it is; other rc errors keep the plain line", () => {
+  const f1 = "Your wallet has about 2.0 Mana and this needs about 2.9. Nothing was sent.";
+  assert.equal(D.plainError(new Error(f1)), f1);
+  assert.match(D.plainError(new Error("insufficient rc")), /^Not sent: not enough Mana\./);
+  assert.match(D.plainError(new Error("Your wallet has about <b>x</b> Mana")), /^Not sent: not enough Mana\./);
+});
+
+test("PR C: the game-length chip keeps the length in view", () => {
+  const fmt = (t) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET";
+  const start = Date.UTC(2026, 11, 2, 5, 30);
+  assert.equal(D.lengthChip({ start, end: start + 12 * 3600000 }, fmt), "12-hour game · ends 12:30 PM ET");
+  assert.equal(D.lengthChip({ start, end: start + 45 * 60000 }, fmt), "45-min game · ends 1:15 AM ET");
+  assert.equal(D.lengthChip({ start, end: start + 90 * 60000 }, fmt), "1.5-hour game · ends 2:00 AM ET");
+  assert.equal(D.hasBannedWords(D.lengthChip({ start, end: start + 3600000 }, fmt)), false);
+});
+
+test("F1 (Hub #294): the wallet's own plain sentences pass through as they are", () => {
+  const low = Object.assign(new Error("Your own Mana is too low to send 6 picks together (about 2.9 Mana needed, you have 2.0). Nothing was sent and your picks are still here. Send fewer picks, or try again when your Mana has refilled."), { lowOwnMana: true });
+  assert.equal(D.plainError(low), low.message);
+  const ran = Object.assign(new Error("This send needed more Mana than the paying wallet had at that moment. Nothing was sent and your picks are still here. Try again in a few minutes, or send fewer picks at once."), { manaRanOut: true });
+  assert.equal(D.plainError(ran), ran.message);
+  assert.match(D.plainError(new Error("insufficient rc")), /^Not sent: not enough Mana\./, "a raw error still gets the plain line");
 });

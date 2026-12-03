@@ -74,14 +74,20 @@ export type Fallback = (why: string) => Promise<void>;
 export const FALLBACK_GRACE_MS = 48 * 3_600_000;
 /** K1 (Survivor): a season game's (game.json seasonWeeks) scoring context. seasonStaked: the wallets with a counted
  *  stake in this game (peak stake at least the week's minimum, not voided: the vault's rule) in ANY week of the season
- *  so far, this week included. Earlier weeks come only from their final week files, so nothing is guessed. */
-export type SeasonCtx = { seasonStaked: Set<string>; seasonStart: number; seasonWeek: number };
+ *  so far, this week included. Earlier weeks come only from their final week files, so nothing is guessed.
+ *  AB-070 (D-1015): "counted" here ignores voided (a mid-season withdrawal keeps the board; it still isn't paid). */
+/** B3 (K1b, D-212): firstStaked: the wallets with a counted stake in the season's FIRST week (equal to seasonStaked in
+ *  the first week); in later weeks only they can be paid. */
+export type SeasonCtx = { seasonStaked: Set<string>; firstStaked: Set<string>; seasonStart: number; seasonWeek: number };
+/** B3 (K9, J12-2; season games only): each of the season's published rounds by id, decided with its ruler "card" or by
+ *  the game's "fallback" (K8): the season's earlier week files and this week's published copy. */
+export type Decided = Map<string, "card" | "fallback">;
 /** schedule (rolling games only): this round's published schedule file body (who plays, the line). A rolling round is
  *  only ever decided with its schedule file; one without it by its cancel time is cancelled by the kit (void). */
 /** picks (game.json "resultNeedsPicks", card mode): this round's picks, sorted by wallet, as the kit already read them
  *  on both nodes. Only a game that declares it gets them; its result may then depend on who picked (per-player cards). */
-export type ResultCtx = { vhp?: VhpCtx; blockAt?: BlockAt; fallback?: Fallback; schedule?: any; picks?: Pick[] };
-export type ReadCtx<I = unknown> = RoundCtx<I> & { read: NodeReader };
+export type ResultCtx = { vhp?: VhpCtx; blockAt?: BlockAt; fallback?: Fallback; schedule?: any; decided?: Decided; picks?: Pick[] };
+export type ReadCtx<I = unknown> = RoundCtx<I> & { read: NodeReader; decided?: Decided };
 
 export type PicksSource = { source: "picks-contract" | "race-picks" | "vault-answers" | "none"; gameId?: number };
 /** A wallet's carried game state (Fantasy: its team). JSON only; at most 4 KB each (MAX_STATE_BYTES). */
@@ -155,6 +161,8 @@ export type SourceRead<P = unknown, I = unknown> = {
   /** Extra sources' picks: gameId → Picks round → picks. */
   extra?: Map<number, Map<number, Pick<P>[]>>;
   stakes: Map<Wallet, StakeView>;
+  /** B3: an open copy's stakes weren't read (all zero; the file says stakesUnread). */
+  unread?: boolean;
   min: string;
   inputs?: I;
 };

@@ -12,6 +12,13 @@
  *
  * Each game has a list of changes. `from` is the first vault week it applies to, `set` when it was made. A change only
  * counts if it was made before week `from` started, so a change never reaches the week in progress or a past week.
+ *
+ * SEC-05 / AB-077 (Vault): `set` is written by whoever pushes the file, so it can be backdated. The hourly vault bot
+ * therefore also records, in its sealed state (game-data/bot-state.json, `prizeSeen`), the first time it SAW each change.
+ * A change counts only if it was also first seen before its week started (plus SEEN_GRACE_MS, one missed hourly run).
+ * The changes published before this rule (TRUSTED, read from the branch on 1 Dec 2026) count by `set` alone. So a push
+ * during a week can never switch that week's free prize off, whatever its `set` says. Publish a change by Sunday 22:00
+ * UTC (5 PM ET) so the bot sees it before Monday 00:00 UTC.
  * A game with no change that counts follows its vault registration (free prize allowed = on). No file at all (the
  * branch doesn't exist yet): every game follows its registration, as before the switch existed.
  *
@@ -47,7 +54,8 @@ export function nearWeekEdge(now: number, genesis = GENESIS_MS, weekLen = WEEK_M
   return into < QUIET_MS || weekLen - into < QUIET_MS;
 }
 
-export type Change = { from: number; on: boolean; set: string };
+/** `seen` is never in the file (checkSwitches refuses it): the bot adds it in memory from its own state (withSeen). */
+export type Change = { from: number; on: boolean; set: string; seen?: number };
 export type Switches = { v: 1; games: Record<string, Change[]> };
 
 export const weekOf = (t: number, genesis = GENESIS_MS, weekLen = WEEK_MS) => (t < genesis ? 0 : Math.floor((t - genesis) / weekLen));
@@ -62,6 +70,8 @@ export function checkSwitches(s: any): string {
     if (!Array.isArray(list) || list.length > MAX_CHANGES) return `game ${id}: changes must be a list (at most ${MAX_CHANGES})`;
     let last = -1;
     for (const c of list as any[]) {
+      // SEC-05: only these three fields; a file can't carry its own `seen`.
+      if (c && typeof c === "object" && Object.keys(c).some((k) => k !== "from" && k !== "on" && k !== "set")) return `game ${id}: a change may only have from, on and set`;
       // Repo Lens FP-7: `set` is a strict UTC ISO time (read the same everywhere).
       if (!c || !Number.isInteger(c.from) || c.from < 0 || typeof c.on !== "boolean" || typeof c.set !== "string" || !ISO_UTC.test(c.set) || !Number.isFinite(Date.parse(c.set)))
         return `game ${id}: each change needs from (a week), on (true/false) and set (a time)`;
@@ -80,8 +90,53 @@ export function switchFor(s: Switches | null, game: number, w: number, genesis =
   const list = s?.games?.[String(game)];
   if (!Array.isArray(list)) return null;
   let on: boolean | null = null;
-  for (const c of list) if (c.from <= w && Date.parse(c.set) < weekStart(c.from, genesis, weekLen)) on = c.on;
+  for (const c of list) {
+    const start = weekStart(c.from, genesis, weekLen);
+    if (c.from <= w && Date.parse(c.set) < start && (c.seen === undefined || c.seen < start + SEEN_GRACE_MS)) on = c.on;
+  }
   return on;
+}
+
+// ═══════════════ SEC-05 / AB-077: when the bot first saw each change ═══════════════
+/** One missed hourly run: a change the bot first sees up to 2 h after its week starts still counts. */
+export const SEEN_GRACE_MS = 2 * 3_600_000;
+export const changeKey = (game: string | number, c: { from: number; on: boolean; set: string }) => `${game}:${c.from}:${c.on}:${c.set}`;
+/** The changes on prize-settings before SEC-05 (read from the branch, Tue 1 Dec 2026; Vault checked each against the
+ *  owner's own steps). They count by `set` alone. Never add to this list: a new change is trusted by the bot's own clock. */
+export const TRUSTED: ReadonlySet<string> = new Set([
+  "1:4:true:2026-11-11T04:00:46.745Z",
+  "3:3:false:2026-11-03T21:33:32.417Z",
+  "4:3:false:2026-11-03T21:34:26.331Z",
+  "6:3:false:2026-11-03T21:35:39.874Z",
+  "8:3:false:2026-11-03T21:37:47.808Z",
+  "9:4:false:2026-11-11T04:00:52.037Z",
+  "9:5:true:2026-11-16T00:52:12.095Z",
+  "13:3:false:2026-11-03T21:38:35.875Z",
+  "13:7:true:2026-11-30T23:08:29.276Z",
+  "16:6:false:2026-11-23T14:43:18.929Z",
+]);
+
+/**
+ * The switches with each change's first-seen time attached, from the bot's own state `seen` (key → chain time, ms).
+ * A change not in `seen` yet is recorded as seen `now`. Keys no longer in the file are dropped from `seen`. A TRUSTED
+ * change gets no `seen` (it counts by `set`). Returns a new object; the file is never changed.
+ */
+export function withSeen(s: Switches | null, seen: Record<string, number>, now: number): Switches | null {
+  if (!s) return s;
+  const live = new Set<string>();
+  const games: Record<string, Change[]> = {};
+  for (const [id, list] of Object.entries(s.games)) {
+    games[id] = list.map((c) => {
+      const key = changeKey(id, c);
+      live.add(key);
+      const base = { from: c.from, on: c.on, set: c.set };
+      if (TRUSTED.has(key)) return base;
+      if (typeof seen[key] !== "number") seen[key] = now;
+      return { ...base, seen: seen[key] };
+    });
+  }
+  for (const k of Object.keys(seen)) if (!live.has(k)) delete seen[k];
+  return { v: 1, games };
 }
 
 /**

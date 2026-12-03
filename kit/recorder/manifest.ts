@@ -74,6 +74,7 @@ export function kitConfig(m: any, dep = readDeployment()): KitGameCfg {
     ...(m.seasonWeeks > 1 ? { seasonWeeks: m.seasonWeeks } : {}),
     ...(m.parts !== undefined ? { parts: m.parts } : {}),
     ...(m.firstWeek !== undefined ? { firstWeek: m.firstWeek } : {}),
+    ...(m.freshnessHours !== undefined ? { freshnessHours: m.freshnessHours } : {}),
     ...(m.rolling !== undefined ? { rolling: m.rolling } : {}),
   };
 }

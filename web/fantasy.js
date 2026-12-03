@@ -37,9 +37,16 @@ function start() {
   const fmt = (n, d = 0) => (n == null || !Number.isFinite(Number(n)) ? "–" : Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }));
   const pts = (h) => (h == null ? null : h / 100);                       // hundredths → points
   const when = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
-  const hm = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  /** Clock time in ET, as every lock line on the site (RL6, #325): "6:55 PM ET". */
+  const hm = (t) => { try { return new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET"; } catch { return new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); } };
   const dur = (ms) => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
-  const clock = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`; };
+  /** Time to a lock in the site's one countdown wording and clock (owner bot review bug 2: one countdown for every game):
+   *  "28 min", "1 h 5 min", "under a minute", "Wed 7:00 PM ET". Falls back to this page's own wording if countdown.js is missing. */
+  const left = (lockMs) => {
+    const K = window.KCountdown;
+    if (K && typeof K.text === "function") { const t = K.text(lockMs, K.now()); return t ? t.replace(/^(in|on) /, "") : "Locked"; }
+    return dur(lockMs - Date.now());
+  };
   const say = (t) => { $("status").textContent = t; $("status").hidden = !t; };
   const same = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
   /** The week players see on the Fantasy page is the platform's real (vault) week, the same number as the week files and
@@ -81,10 +88,14 @@ function start() {
 
   // ── network and wallet ──
   let provider = null, W = null, picks = null, PICKS = null;
+  // RL6 audit item 7: when the game's files can't be read, the page shows only the "Couldn't load" line, never
+  // "Teams open when the Picks games are live" (that is only true when the Picks games really aren't set up).
+  let depFailed = false, filesFailed = false;
+  const failedRead = (e) => (e == null ? false : window.KDataNote && typeof window.KDataNote.failed === "function" ? !!window.KDataNote.failed(e) : true);
   const me = () => (W && W.address) || null;
   async function setupNet() {
     let dep = null, gd = null;
-    try { dep = await fetchJson(new URL("picks-data/deployment.json", ROOT)); } catch { /* not live yet */ }
+    try { dep = await fetchJson(new URL("picks-data/deployment.json", ROOT)); } catch (e) { depFailed = failedRead(e); /* else: not live yet */ }
     try { gd = await fetchJson(new URL("game-data/deployment.json", ROOT)); } catch { /* defaults */ }
     if (gd && Number(gd.genesisTime) > 0) GENESIS = Number(gd.genesisTime);
     if (gd && Number(gd.weekLength) > 0) WEEK = Number(gd.weekLength);
@@ -110,6 +121,7 @@ function start() {
     const [board, alltime] = await Promise.all([get("board.json"), get("alltime.json")]);
     files.board = board && board.v === 1 ? board : null;
     // UI Hub: "Couldn't load" line, in the team card (the league card sits inside two closed folds, where nobody would see it)
+    filesFailed = failedRead(boardErr);
     if (window.KDataNote) window.KDataNote.set($("sheet"), !window.KDataNote.failed(boardErr), () => loadFiles().then(refreshMine));
     files.alltime = alltime && alltime.v === 1 ? alltime : null;
     await Promise.all([wNow - 1, wNow, wNow + 1].filter((w) => w >= 0).map(async (w) => {
@@ -268,12 +280,16 @@ function start() {
       el("span", { class: "d", text: dayLabel(d) }), el("span", { class: "s", text: mine.planned && mine.planned.has(d) ? "team set" : d === mine.td ? "next up" : "not set" }))));
   }
   function renderRule() {
-    const r = $("fx-rule"), l = listOf(mine.tw);
+    const r = $("fx-rule"), l = listOf(mine.tw), fill = $("fx-fill-line");
+    // "Fill my five" only when any five may be saved (a new week, or a first team): never on a one-change day.
+    if (fill) fill.hidden = !l || !me() || !(mine.monday || !mine.inForce) || !F.suggestTeam(l);
     r.className = "fx-rule";
     if (!l || !me()) { r.hidden = true; return; }
     r.hidden = false;
     if (mine.monday || !mine.inForce) { r.replaceChildren(el("b", { text: mine.monday ? "New week: free changes." : "First team: free changes." }), " Pick any five that fit the budget. After this, it's one change a day."); return; }
-    const n = draft.length === F.TEAM ? F.changes(mine.inForce, draft) : Math.min(2, F.TEAM - draft.filter((a) => mine.inForce.includes(a)).length);
+    // Bot review bug 4: an empty or part-filled team is not "2 changes". Until all five are in, count only the
+    // producers brought in that weren't in yesterday's team (empty slots may still be filled with the same ones).
+    const n = draft.length === F.TEAM ? F.changes(mine.inForce, draft) : Math.min(2, draft.filter((a) => !mine.inForce.includes(a)).length);
     if (n > 1) r.classList.add("bad");
     r.replaceChildren(el("span", { class: "fx-pips", "aria-hidden": "true" }, el("i", { class: n >= 1 ? "on" : "" })),
       el("b", { text: n === 0 ? "1 change left" : n === 1 ? "Change used" : `${n} changes: 1 too many` }), " for this day. A change is swapping one producer, or moving the C (a producer you bring in may take the C as part of its swap).");
@@ -282,7 +298,7 @@ function start() {
     const l = listOf(mine.tw), now = Date.now(), lock = lockOfDay(mine.sd);
     renderPlan();
     $("fx-for").replaceChildren(`Team for ${when(dayStart(mine.sd))}`, el("span", { class: "fx-for-s", text: `${WL(mine.tw)}${mine.sd !== mine.td ? " · planning ahead" : ""}` }));
-    $("fx-lock").replaceChildren(el("span", { text: "Locks in" }), el("b", { text: dur(lock - now) }), el("span", { text: `at ${hm(lock)}, plays from ${hm(dayStart(mine.sd))}` }));
+    $("fx-lock").replaceChildren(el("span", { text: lock - now > 864e5 ? "Locks" : "Locks in" }), el("b", { text: left(lock) }), el("span", { text: lock - now > 864e5 ? `plays from ${hm(dayStart(mine.sd))}` : `at ${hm(lock)}, plays from ${hm(dayStart(mine.sd))}` }));
     renderRule();
     const price = priceMap(l);
     $("fx-slots").replaceChildren(...Array.from({ length: F.TEAM }, (_, i) => {
@@ -606,10 +622,12 @@ function start() {
   // ── the hero and the rest ──
   function renderHero() {
     const now = Date.now(), lock = lockOfDay(mine.td), l = listOf(mine.tw), v = verdict();
-    $("fx-kick").textContent = clock(lock - now);
+    $("fx-kick").textContent = left(lock);
     $("fx-kick-s").textContent = `at ${hm(lock)}. The day starts ${hm(dayStart(mine.td))}.`;
     $("fx-weekline").textContent = `Fantasy Producers · ${WL(weekOf(now))}`;
     let step, act = null;
+    if (!picks && (depFailed || filesFailed)) { $("fx-next").replaceChildren(); $("fx-next").hidden = true; return; }   // only the failure line shows
+    $("fx-next").hidden = false;
     if (!picks) step = "Teams open when the Picks games are live. You can look around meanwhile.";
     else if (!me()) step = "Connect a wallet to pick your team.";
     else if (!l) step = sheetWait();
@@ -634,9 +652,10 @@ function start() {
   }
 
   (async () => {
-    try { await setupNet(); } catch { say("Couldn't load the game settings."); }
+    try { await setupNet(); } catch { depFailed = true; say("Couldn't load the game settings."); }
     $("fx-save").addEventListener("click", saveTeam);
     $("fx-reset").addEventListener("click", () => { draft = [...(mine.saved || mine.inForce || [])]; render(); });
+    $("fx-fill").addEventListener("click", () => { const t = F.suggestTeam(listOf(mine.tw)); if (t) { draft = t; render(); } });
     $("fx-share").addEventListener("click", shareTeam);
     $("fx-rival-send").addEventListener("click", sendRival);
     $("fx-q").addEventListener("input", renderPool);
@@ -646,10 +665,10 @@ function start() {
     if (W && W.subscribe) W.subscribe(() => { draftFor = null; refreshMine(); });
     await loadFiles();
     mine.td = targetDay(); mine.sd = mine.td; mine.tw = weekOf(dayStart(mine.td)); mine.rw = rivalWeek();
-    say(!PICKS ? "Teams open when the Knode Games Picks games are live. Until then you can watch the price list and the league." : "");
+    if (!depFailed && !filesFailed) say(!PICKS ? "Teams open when the Knode Games Picks games are live. Until then you can watch the price list and the league." : "");
     await refreshMine();
     setInterval(() => { if (!document.hidden) renderSheet(); }, 15000);
-    setInterval(() => { if (!document.hidden && mine.td != null) $("fx-kick").textContent = clock(lockOfDay(mine.td) - Date.now()); }, 1000);
+    setInterval(() => { if (!document.hidden && mine.td != null) $("fx-kick").textContent = left(lockOfDay(mine.td)); }, 15000);   // same 15 s beat as countdown.js
     setInterval(() => { if (!document.hidden) loadFiles().then(refreshMine); }, 300000);
     setInterval(() => { if (!document.hidden && mine.td !== targetDay()) { draftFor = null; refreshMine(); } }, 20000);
   })();

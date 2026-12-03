@@ -41,14 +41,16 @@ test("render: kit games live in kit-games.yml; games.yml holds no kit block and 
   assert.equal(host!.want, now, "rendering leaves games.yml's hand-written lines exactly as they are");
 });
 
-test("render: kit-games.yml runs twice an hour (:27 and :57) and never beside the host (the host's concurrency group)", () => {
+test("render: kit-games.yml runs twice an hour (:27 and :57) in its own queue (M-950, AB-072: a long kit run never delays the host)", () => {
   const host = YAML.parse(fs.readFileSync(path.join(ROOT, ".github/workflows/games.yml"), "utf8"));
   const kit = YAML.parse(fs.readFileSync(path.join(ROOT, ".github/workflows/kit-games.yml"), "utf8"), { uniqueKeys: true });
   assert.deepEqual(kit.on, { schedule: [{ cron: KIT_CRON }], workflow_dispatch: {} }, "its own hour; no workflow_run (audit L-9)");
   assert.equal(KIT_CRON, "27,57 * * * *");
   assert.deepEqual(host.on.schedule, [{ cron: "47 * * * *" }], "ten minutes after the host");
   assert.equal(kit.name, `${host.name} (kit games)`);
-  assert.deepEqual(kit.concurrency, host.concurrency, "the same concurrency group as the host");
+  assert.deepEqual(kit.concurrency, { group: `${host.concurrency.group}-kit`, "cancel-in-progress": false }, "its own queue, named after the host's");
+  // ...which is safe because both publish jobs retry a refused push on the new tip (#164 kit, #165 games.yml)
+  assert.match(fs.readFileSync(path.join(ROOT, ".github/workflows/games.yml"), "utf8"), /for try in 1 2 3; do/);
   assert.equal(kit.concurrency["cancel-in-progress"], false);
   assert.deepEqual(kit.permissions, { contents: "read" });
   assert.deepEqual(Object.keys(kit.jobs).sort(), ["kit-alerts", "publish-kit", "record-fantasy", "record-overunder", "record-survivor", "record-vs"]);

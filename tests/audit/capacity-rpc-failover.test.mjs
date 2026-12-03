@@ -69,3 +69,51 @@ test("RPC-4 every page whose CSP allows Armana also allows koinosblocks, and loa
     if (kl >= 0) assert.ok(ds >= 0 && ds < kl, `${f}: data-source.js must load before koilib`);
   }
 });
+
+// RL6 audit #3 (owner 2:45 PM, Wed 2 Dec): a node that never answers is a refusal after 8 s; both silent = a plain error.
+function loadTimed(answer) {
+  const seen = [], timers = [];
+  const never = () => new Promise(() => {});
+  const window = { fetch: (u, init) => { seen.push([String(u), init && init.signal ? "signal" : "none"]); return answer(String(u), init, never); } };
+  const D = function () {}; D.now = () => 1e12;
+  const setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+  const clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1].fn = null; };
+  class AbortController { constructor() { this.signal = { aborted: false }; } abort() { this.signal.aborted = true; } }
+  vm.runInNewContext(SRC, { window, Date: D, Promise, Number, JSON, String, Object, setTimeout, clearTimeout, AbortController });
+  const fire = () => { for (const t of timers) if (t.fn) { const f = t.fn; t.fn = null; assert.equal(t.ms, 8000); f(); return true; } return false; };
+  return { window, seen, fire };
+}
+const tick = () => new Promise((r) => setImmediate(r));
+
+test("RPC-4 Armana silent: after 8 s koinosblocks is asked; its answer is the read's answer", async () => {
+  const t = loadTimed((u, _i, never) => (u.startsWith(A) ? never() : Promise.resolve(resp(200))));
+  const p = t.window.fetch(A, read());
+  await tick();
+  assert.deepEqual(t.seen.map((x) => x[0]), [A]);
+  assert.ok(t.fire(), "the 8 s timer fires");
+  assert.equal((await p).status, 200);
+  assert.deepEqual(t.seen.map((x) => x[0]), [A, K]);
+  assert.equal(t.seen[0][1], "signal", "the silent request is given an abort signal");
+});
+
+test("RPC-5 both silent: the read rejects with RPC_TIMEOUT and a plain sentence; a send is never timed", async () => {
+  const t = loadTimed((_u, _i, never) => never());
+  const p = t.window.fetch(A, read());
+  await tick(); t.fire(); await tick(); await tick(); t.fire();
+  await assert.rejects(p, (e) => e.code === "RPC_TIMEOUT" && /Couldn't reach the Koinos network \(no answer in 8 s\)/.test(e.message));
+  const s = loadTimed((_u, _i, never) => never());
+  s.window.fetch(A, read("chain.submit_transaction"));
+  await tick();
+  assert.equal(s.fire(), false, "no timer for a send");
+  assert.equal(s.seen[0][1], "none");
+});
+
+test("RPC-6 a fast answer clears the timer; a page's own abort signal is left alone", async () => {
+  const t = loadTimed(() => Promise.resolve(resp(200)));
+  assert.equal((await t.window.fetch(A, read())).status, 200);
+  assert.equal(t.fire(), false, "timer cleared");
+  const own = { aborted: false };
+  const u = loadTimed(() => Promise.resolve(resp(200)));
+  await u.window.fetch(A, { ...read(), signal: own });
+  assert.equal(u.fire(), false, "the page's own signal: no timer added");
+});
