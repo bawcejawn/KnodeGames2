@@ -80,7 +80,7 @@ test("F1: a raw insufficient-rc revert becomes a plain sentence; after a partial
 });
 
 test("F1: every send (a Combo card, one pick) goes through plainSendError, so a raw insufficient rc never shows", () => {
-  const sendFn = wallet.slice(wallet.indexOf("  async function send(label, ops, opts = {})"), s0);
+  const sendFn = wallet.slice(wallet.indexOf("  async function sendInner(label, ops, opts = {})"), s0);
   assert.match(sendFn, /catch \(e\) \{ throw plainSendError\(e\); \}/);
   const w = world();
   const e = w.ctx.plainSendError(new Error("transaction reverted: insufficient rc"));
