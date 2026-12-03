@@ -85,6 +85,7 @@
     .ss-big { font-size: clamp(24px, 7vw, 32px) !important; line-height: 1.2; }
     .ss-confirm ul { padding-left: 20px; font-size: 17px; }
     .ss-confirm li { margin: 8px 0; }
+    .ss-who { font-size: 15px; color: var(--ink); margin: 6px 0; }
   </style>
 
   <link rel="stylesheet" href="page-box.css">
@@ -196,6 +197,7 @@
     <section class="card ss-step ss-confirm" id="ss-confirm" hidden aria-labelledby="ss-confirm-h">
       <h2 id="ss-confirm-h" class="ss-big">You are DONATING</h2>
       <ul id="ss-confirm-list"></ul>
+      <p class="ss-who" id="ss-confirm-who"></p>
       <p class="ss-err" id="ss-confirm-err" role="alert"></p>
       <div class="ss-row"><button type="button" class="ss-btn" id="ss-confirm-back">Back</button><button type="button" class="ss-btn ss-main" id="ss-confirm-go">Confirm</button></div>
     </section>
