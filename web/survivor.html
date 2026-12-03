@@ -140,6 +140,14 @@
     .sv-now-next { margin: 0; }
     .sv-ahead { margin-top: 10px; }
     .sv-ahead > .bx-list { margin-top: 8px; }
+    .sv-basket { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--violet, #5a43e6); border-radius: 14px; background: var(--surface, #fff); }
+    .sv-basket-what { margin: 0 0 4px; font-weight: 700; }
+    .sv-basket-note { margin: 0 0 8px; }
+    .sv-basket-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+    .sv-basket-acts .btn { min-height: 44px; }
+    .sv-basket-acts .btn-primary { flex: 1 1 auto; font-weight: 700; }
+    .bx-row.drafted { outline: 2px dashed var(--violet, #5a43e6); outline-offset: -2px; }
+    @media (max-width: 760px) { .sv-basket { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 35; margin: 0; border-radius: 0; box-shadow: var(--shadow); } main { padding-bottom: 190px; } }
   </style>
   <link rel="stylesheet" href="page-box.css">
   <link rel="stylesheet" href="hub-ui.css">
@@ -216,6 +224,11 @@
       <p class="note" style="margin-top:0" id="picks-who"></p>
       <div class="bx-list" id="days"></div>
       <details class="fold sv-ahead" id="ahead" hidden><summary id="ahead-sum">Pick ahead</summary><div class="bx-list" id="days-ahead"></div></details>
+      <div class="sv-basket" id="basket" hidden role="region" aria-label="Your basket">
+        <p class="sv-basket-what" id="basket-what"></p>
+        <p class="note sv-basket-note" id="basket-note"></p>
+        <div class="sv-basket-acts"><button class="btn btn-primary" type="button" id="basket-send">Send my picks</button><button class="btn" type="button" id="basket-clear">Clear</button></div>
+      </div>
       <p class="note" id="me-line"></p>
     </section>
 
@@ -249,7 +262,7 @@
       <p id="prize-on" hidden><b>Prizes.</b> Free players: up to 4 VHP for 1st and 2 VHP for 2nd each season, paid by the Knode Games vault from its prize money (every game's prizes shrink by the same share in a week it runs short), in a season with at least 3 free players who could win and made 2 or more valid picks. A player knocked out by a pick that couldn't count (a missed pick, a producer not in the field, or one already used) can't win a prize; only an out-zone knockout keeps you eligible. You need at least 1 VHP in your wallet (or at least 1 VHP staked in Knode) at every daily check while you're in, so empty wallets can't farm the prize.</p>
       <p><b>Knode's own producers.</b> Knode runs two producers (the Knode pool and Knode Swap nodes). They're in the field like any other, so you can pick them. If one of them has a bad day, it lands in the out-zone like anyone else's would.</p>
       <p><b>Fair checks.</b> Results come from irreversible blocks that match on two independent nodes, and the scoring code is public: the page and the recorder run the same file.</p>
-      <p><b>Picking.</b> One pick per day, open 7 days ahead. A day locks at 23:55 UTC the night before, so every pick is in before any of its blocks. Change a pick until then, up to 5 times. Up to 20 picks a day (changes count). A first pick is free: Knode's Mana sponsor pays, unless your wallet has enough Mana of its own (then it uses yours). Each change uses your own Mana, so a guest wallet can't change a pick.</p>
+      <p><b>Picking.</b> One pick per day, open 7 days ahead. A day locks at 6:55 PM ET the evening before (7:55 PM ET in summer), so every pick is in before any of its blocks. Choose producers for as many open days as you like: they wait in your basket (kept on this device), and "Send my picks" sends them together with one signature, up to 10 at a time. Change a pick until then, up to 5 times. Up to 20 picks a day (changes count). A first pick is free: Knode's Mana sponsor pays, unless your wallet has enough Mana of its own (then it uses yours). Each change uses your own Mana, so a guest wallet can't change a pick.</p>
       <p><b>Results.</b> Each day's result is published the morning after (UTC), once the day's VHP ruler card is made from irreversible blocks that match on two independent nodes. The week's results are final from Monday.</p>
       <p><b>Standings.</b> Ranked by how long you last, then lives left, then the total score of your picks. Staking in Survivor opens when Survivor joins the vault. Until then everyone plays on the Free play board. The Free play board pays no VHP for now: it ranks players only (see Prizes below). Each week's results are final from Monday, after Sunday's review.</p>
     </details>
@@ -324,6 +337,7 @@
   <script src="send-progress.js"></script>
   <script src="chain-blocks.js"></script>
   <script src="stake-panel.js"></script>
+  <script src="lib-check.js"></script>
   <script type="module" src="survivor.js"></script>
   <script src="who-pays.js"></script>
   <script src="vendor/posthog-1.438.13.js"></script>
