@@ -8,3 +8,6 @@
 *.wasm binary
 *.png binary
 *.ico binary
+# tests/fast-list.txt (D-1031) is one test file per line, and new tests go at the end. Two PRs that both add a line
+# there used to conflict; "union" keeps both sides' lines, so a re-merge of main needs no hand fix.
+tests/fast-list.txt merge=union

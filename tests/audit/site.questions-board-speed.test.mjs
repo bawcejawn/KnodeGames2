@@ -35,7 +35,10 @@ fs.writeFileSync(path.join(SITE, "game-data/index.json"), JSON.stringify({ days:
 
 async function openPage() {
   const html = fs.readFileSync(path.join(SITE, "index.html"), "utf8");
-  const reads = [];   // get_question ids, in order
+  const reads = [];   // get_question ids, in order (counted when asked)
+  // Older weeks' reads are held until the test lets them go, so the order is proven by the gate, not by timing
+  // (Speed, M-1037: the old version raced the clock and could fail on a busy machine).
+  let release; const olderGate = new Promise((r) => { release = r; });
   const dom = new JSDOM(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ""), { url: "https://knodegames.com/index.html#leaderboard", runScripts: "outside-only", pretendToBeVisual: true });
   const w = dom.window;
   w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = function () {};
@@ -59,6 +62,7 @@ async function openPage() {
         if (name === "list_players") return { result: { rows: a.start ? [] : players } };
         if (name === "get_question") {
           reads.push(Number(a.id));
+          if (byWeek[3].includes(Number(a.id))) await olderGate;
           return { result: { question: { params_hash: "0x" + "11".repeat(32), outcome: String(1 + (Number(a.id) % 3)), lock_time: String(Date.now() - 86400000), window_start: "1", window_end: String(HEIGHT), k: "4", data_hash: "" } } };
         }
         return { result: {} };
@@ -79,23 +83,27 @@ async function openPage() {
     try { w.eval(fs.readFileSync(path.join(SITE, m[1]), "utf8")); } catch { /* a page part this stub doesn't need */ }
   }
   w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
-  return { w, reads };
+  return { w, reads, release };
 }
 const boardDrawn = (w) => { const tb = w.document.querySelector("#board tbody"); return !!tb && tb.children.length > 0 && !/Loading/.test(tb.textContent); };
-const until = async (ok, ms) => { const t = Date.now(); while (!ok() && Date.now() - t < ms) await new Promise((r) => setTimeout(r, 20)); return ok(); };
+// Generous limits: these only stop a broken page from hanging the run; nothing below depends on how fast it is.
+const until = async (ok, ms = 60000) => { const t = Date.now(); while (!ok() && Date.now() - t < ms) await new Promise((r) => setTimeout(r, 20)); return ok(); };
 
 test("the site builds", () => assert.equal(built.status, 0, built.stderr));
 
 test("the board shows after this week's questions only, each read once; older weeks are checked after it", async () => {
-  const { w, reads } = await openPage();
+  const { w, reads, release } = await openPage();
   try {
-    assert.ok(await until(() => boardDrawn(w), 20000), "board drawn");
-    const before = [...reads];
-    // Before the first row: only this week's questions, each once (the board reuses those reads).
-    assert.deepEqual([...new Set(before)].sort((a, b) => a - b), [...byWeek[WEEK]].sort((a, b) => a - b), "only this week's questions before the board");
-    assert.equal(before.length, byWeek[WEEK].length, "no question read twice before the board");
+    // The board is drawn while every older week's read is still held: it never waits for them.
+    assert.ok(await until(() => boardDrawn(w)), "board drawn while the older weeks are still held");
+    const cur = reads.filter((q) => byWeek[WEEK].includes(q));
+    // This week's questions: each read once (the board reuses the file check's read).
+    assert.deepEqual([...new Set(cur)].sort((a, b) => a - b), [...byWeek[WEEK]].sort((a, b) => a - b), "every question of this week read");
+    assert.equal(cur.length, byWeek[WEEK].length, "no question of this week read twice");
+    assert.ok(reads.every((q) => byWeek[WEEK].includes(q) || byWeek[3].includes(q)), "nothing else read");
     // Then the older weeks follow in the background, as before (every file of the last 42 is still checked).
-    assert.ok(await until(() => byWeek[3].every((q) => reads.includes(q)), 20000), "older weeks checked after the board");
+    release();
+    assert.ok(await until(() => byWeek[3].every((q) => reads.includes(q))), "older weeks checked after the board");
     // The board shows each player's points from the chain's outcomes: answers option i%2, outcome 1+(id%3) → option index id%3.
     const pts = (i) => byWeek[WEEK].filter((q) => q % 3 === i % 2).length;
     const text = w.document.querySelector("#board tbody").textContent;
