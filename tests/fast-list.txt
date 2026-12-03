@@ -77,3 +77,4 @@ tests/audit/site.daily-card.test.mjs
 tests/audit/ci-fast-list-d1031.test.mjs
 tests/audit/site.results-last-length.test.mjs
 tests/audit/site.top-scope.test.mjs
+tests/audit/ci-web-parse.test.mjs
