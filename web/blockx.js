@@ -235,17 +235,21 @@
   }
   async function loadMine() {
     if (!picksContract || !head) { renderTargets(true); return; }
-    const who = me();
+    // RL4 C-2: read into local maps for the kind asked; a load that finishes after a tab switch writes nothing.
+    const who = me(), k = pickKind, g = pickGame(), mine = new Map();
+    let use = null;
     myPicks = new Map(); usage = null;
     if (who) {
       const rounds = G.openRounds(head.height).filter(inPlay);
       try {
-        const got = await Promise.all(rounds.map((r) => picksContract.functions.get_pick({ game: pickGame(), round: String(r), player: who })
+        const got = await Promise.all(rounds.map((r) => picksContract.functions.get_pick({ game: g, round: String(r), player: who })
           .then((x) => [r, x.result && x.result.pick && Array.isArray(x.result.pick.producers) ? x.result.pick : null])));
-        for (const [r, p] of got) if (p) myPicks.set(r, p);
-        usage = (await picksContract.functions.get_usage({ game: pickGame(), player: who })).result || null;
+        for (const [r, p] of got) if (p) mine.set(r, p);
+        use = (await picksContract.functions.get_usage({ game: g, player: who })).result || null;
       } catch { /* shown as unknown */ }
     }
+    if (k !== pickKind) return;   // the kind changed while reading: that tab's own load fills the page
+    myPicks = mine; usage = use;
     renderTargets(true);
   }
 
@@ -421,7 +425,7 @@
     // D-743: a change is never in a batch, so only a first pick can be added to "Send my picks".
     const add = batchOn() && !mineP ? el("button", { class: "btn ghost", type: "button", onclick: () => { queue.set(r, a); closeModal(); renderQueue(); } }, "Add to my picks") : null;
     pickModal("info", `${nameOf(a)} for block ${fmt(h)}?`, [
-      el("p", {}, "About ", el("b", { text: dayTime(about(h)) }), ` · ${multText(mult)} if right`),
+      el("p", {}, "About ", el("b", { text: dayTime(about(h)) }), pickKind ? ` · Within ${pickKind}: right if ${nameOf(a)} signs it or one of the next ${pickKind - 1} blocks` : ` · ${multText(mult)} if right`),
       ...(mineP ? [`Your pick now: ${nameOf(mineP)}. You can change it ${changesWord()}, with your own Mana, until it locks.`] : []),
     ], add ? [pick, add, other] : [pick, other]);
     // The ✕ in the corner, as well as a tap outside, closes it to choose another.
@@ -724,7 +728,7 @@
       : W.kind === "guest" ? "Free: the Knode Mana sponsor pays the Mana."
       : W.kind === "vault" ? "KOIN Vault chooses who pays the Mana for this pick."
       : "Free when the Knode Mana sponsor can pay; if it can't, your wallet asks to use your own Mana.";
-    pickModal("busy", W.kind === "guest" || W.kind === "test" ? "Sending your pick…" : `Confirm in ${wallet}`, [what, `${fmt(mult, 2)} points if right.`, change ? "A change: your own Mana pays. Approve it in your wallet." : mana]);
+    pickModal("busy", W.kind === "guest" || W.kind === "test" ? "Sending your pick…" : `Confirm in ${wallet}`, [what, pickKind ? `Within ${pickKind}: right if ${nameOf(producer)} signs block ${fmt(h)} or one of the next ${pickKind - 1}.` : `${fmt(mult, 2)} points if right.`, change ? "A change: your own Mana pays. Approve it in your wallet." : mana]);
     try {
       const { operation } = await picksContract.functions.pick({ player: who, game: pickGame(), round: String(r), producers: [producer], number: "0" }, { onlyOperation: true });
       const id = await W.send(`${change ? "change your pick to" : "pick"} ${nameOf(producer)} for block ${fmt(h)}`, [operation], change ? { noSponsor: true } : {});

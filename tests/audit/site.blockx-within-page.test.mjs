@@ -13,7 +13,10 @@ test("every Picks call uses the chosen kind's game; only get_game keeps this gam
   assert.match(js, /const WITHIN_GAME = \{ 5: 18, 10: 19 \};/);
   assert.match(js, /const pickGame = \(\) => \(pickKind \? WITHIN_GAME\[pickKind\] : G\.GAME_ID\);/);
   assert.equal((js.match(/game: G\.GAME_ID/g) || []).length, 1, "only get_game reads the page's own game");
-  for (const f of ["get_pick", "get_usage", "pick"]) assert.match(js, new RegExp(`functions\\.${f}\\(\\{ (player: who, )?game: pickGame\\(\\)`), f);
+  assert.match(js, /functions\.pick\(\{ player: who, game: pickGame\(\),/);
+  const lm = js.slice(js.indexOf("async function loadMine() {"), js.indexOf("// ── the stage"));
+  assert.match(lm, /const who = me\(\), k = pickKind, g = pickGame\(\), mine = new Map\(\);/);
+  assert.match(lm, /functions\.get_pick\(\{ game: g,/); assert.match(lm, /functions\.get_usage\(\{ game: g,/);
 });
 test("the choice shows only while Within is on (index.json), on the hourly game, for targets at or after the start", () => {
   assert.match(js, /const withinOpen = \(r\) => G\.GAME_ID === X\.MAINNET_HOURLY\.id && withinIdx\.from !== null && G\.target\(r\) >= withinIdx\.from;/);
@@ -38,4 +41,14 @@ test("each kind has its own Send my picks list; switching reloads that game's pi
 });
 test("the tabs are 44 px touch targets in site colours", () => {
   assert.match(css, /\.bx-kind \{ min-height: 44px;[^}]*var\(--line\)[^}]*var\(--surface\)/);
+});
+
+// RL4 C-1 / C-2 (Thu 3 Dec 1:36 AM): Within confirm words never show the exact game's points; a load that finishes after a
+// tab switch writes nothing (no other game's picks shown as "Yours").
+test("Within confirm boxes say the Within rule, not the exact points; a stale load after a tab switch is dropped", () => {
+  assert.match(js, /pickKind \? ` · Within \$\{pickKind\}: right if \$\{nameOf\(a\)\} signs it or one of the next \$\{pickKind - 1\} blocks` : ` · \$\{multText\(mult\)\} if right`/);
+  assert.match(js, /pickKind \? `Within \$\{pickKind\}: right if \$\{nameOf\(producer\)\} signs block \$\{fmt\(h\)\} or one of the next \$\{pickKind - 1\}\.` : `\$\{fmt\(mult, 2\)\} points if right\.`/);
+  const lm = js.slice(js.indexOf("async function loadMine() {"), js.indexOf("// ── the stage"));
+  assert.ok(lm.indexOf("if (k !== pickKind) return;") > lm.indexOf("await") && lm.indexOf("if (k !== pickKind) return;") < lm.indexOf("myPicks = mine; usage = use;"));
+  assert.doesNotMatch(lm.slice(0, lm.indexOf("if (k !== pickKind) return;")), /myPicks\.set\(/);
 });
