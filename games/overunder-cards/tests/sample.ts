@@ -69,7 +69,7 @@ export function sample(): Sample {
     nodes: (t) => { now.t = t; return [fakeNode("a", w), fakeNode("b", w)]; },
     vhpLedger: ledger(EXTRA),
     checkAt: chain(1),
-    undecided: [`c${R1}`, `c${R1 + 1}`],
+    undecided: [],                                       // the direct checks run after the week, when both cards are decided
     hours: { chain, job: (i) => chain(i) + 5 * 60000, count: 6, decideAfter: 2, decide: () => { decided = true; } },
   };
 }
