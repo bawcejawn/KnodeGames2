@@ -231,7 +231,7 @@ function fetchStep(branch, slug, dest = "prev", label = `Take ${slug}'s last fil
           P="$RUNNER_TEMP/${dest}"; mkdir -p "$P/vault" "$P/inputs" "$P/schedule"
           if git fetch -q --depth 1 "https://github.com/\${GITHUB_REPOSITORY}.git" ${branch} 2>/dev/null; then
             { git ls-tree --name-only FETCH_HEAD:${slug} 2>/dev/null || true; } | while IFS= read -r f; do
-              if [[ "$f" =~ ^(board|alltime|${WEEK_SH})\\.json$ ]]; then git show "FETCH_HEAD:${slug}/$f" > "$P/$f"; fi
+              if [[ "$f" =~ ^(board|alltime|health|${WEEK_SH})\\.json$ ]]; then git show "FETCH_HEAD:${slug}/$f" > "$P/$f"; fi
               # KG parts v1: a parts week's folder (manifest, parts, p/ shards)
               if [[ "$f" =~ ^${WEEK_SH}$ ]]; then
                 mkdir -p "$P/$f/p"
@@ -524,7 +524,7 @@ ${releaseEnv}
             for g in ${games.map((g) => g.slug).join(" ")}; do
               mkdir -p "$PUB/$g/vault" "$PUB/$g/inputs" "$PUB/$g/schedule"
               { git ls-tree --name-only "$parent:$g" 2>/dev/null || true; } | while IFS= read -r f; do
-                if [[ "$f" =~ ^(board|alltime|${WEEK_SH})\\.json$ ]]; then git show "$parent:$g/$f" > "$PUB/$g/$f"; fi
+                if [[ "$f" =~ ^(board|alltime|health|${WEEK_SH})\\.json$ ]]; then git show "$parent:$g/$f" > "$PUB/$g/$f"; fi
                 if [[ "$f" =~ ^${WEEK_SH}$ ]]; then
                   mkdir -p "$PUB/$g/$f/p"
                   { git ls-tree -r --name-only "$parent:$g/$f" 2>/dev/null || true; } | while IFS= read -r x; do
@@ -564,7 +564,7 @@ ${ind(script, 10).replace(/\n$/, "")}
             git ls-files -z -- "$dir" | xargs -0 -r git update-index --force-remove --
           done
           while IFS= read -r name; do
-            [[ "$name" =~ ^[a-z][a-z0-9-]{1,23}/((board|live|alltime|${WEEK_SH})|vault/(HOLD-|RELEASE-)?W(0|[1-9][0-9]{0,3})|inputs/W(0|[1-9][0-9]{0,3})|schedule/r[0-9]{5}|${WEEK_SH}/(manifest|(wk|d[1-7]|r[0-9]{3,5})[.][0-9a-f]{12}|p/[0-9a-f]{1,2}[.][0-9a-f]{12}))\\.json$ ]] || { echo "::error::bad name from the check: $name"; exit 1; }
+            [[ "$name" =~ ^[a-z][a-z0-9-]{1,23}/((board|live|alltime|health|${WEEK_SH})|vault/(HOLD-|RELEASE-)?W(0|[1-9][0-9]{0,3})|inputs/W(0|[1-9][0-9]{0,3})|schedule/r[0-9]{5}|${WEEK_SH}/(manifest|(wk|d[1-7]|r[0-9]{3,5})[.][0-9a-f]{12}|p/[0-9a-f]{1,2}[.][0-9a-f]{12}))\\.json$ ]] || { echo "::error::bad name from the check: $name"; exit 1; }
             h=$(git hash-object -w "$IN/$name")
             git update-index --add --cacheinfo "100644,$h,$name"
           done < "$LIST"

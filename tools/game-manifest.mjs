@@ -75,7 +75,7 @@ export function validateManifest(m, opts = {}) {
   return p;
 }
 
-export const KIT_FIELDS = ["payoutRule", "vaultValues", "minPts", "rowCap", "entry", "budgets", "liveWeek", "liveBoard", "roundsCorrectable", "maxRoundPoints", "inputsFile", "inputsLeadHours", "published", "vhpData", "cardPerRound", "parts", "firstWeek", "rolling"];
+export const KIT_FIELDS = ["payoutRule", "vaultValues", "minPts", "rowCap", "entry", "budgets", "liveWeek", "liveBoard", "roundsCorrectable", "maxRoundPoints", "inputsFile", "inputsLeadHours", "published", "vhpData", "cardPerRound", "parts", "firstWeek", "rolling", "freshnessHours"];
 /** Budget ceilings: a game's whole run must fit its own record job (25 min, KC-4). */
 export const BUDGET_MAX = { reads: 200000, ms: 20 * 60000, atOnce: 16, tries: 6 };
 /** A game's name is rendered into its workflow: one plain line (KC-14). */
@@ -105,6 +105,7 @@ function checkKitFields(m, need) {
   // KG parts v1 (Capacity): the week file is written as a folder of parts, one per UTC day ("d") or per round ("r").
   if (m.parts !== undefined) need(m.parts === "d" || m.parts === "r", 'parts: "d" (one part per UTC day) or "r" (one part per round)');
   // The first vault week the kit records (Fantasy, 14 Nov): earlier weeks are never read, recorded or alerted on.
+  if (m.freshnessHours !== undefined) need(typeof m.freshnessHours === "number" && m.freshnessHours >= 0.5 && m.freshnessHours <= 48, "freshnessHours: the recorder health target, 0.5–48 hours (a blocking warning older than this emails)");
   if (m.firstWeek !== undefined) need(Number.isInteger(m.firstWeek) && m.firstWeek >= 0 && m.firstWeek <= 9999, "firstWeek: the first vault week the kit records, a whole number 0–9999");
   // Rolling rounds (Over/Under, D-342 to D-370): a new round every roundMin on the vault's grid, write-once schedule
   // files between scheduleFromMin and scheduleToMin before each start, cancelled without one by cancelAfterMin.

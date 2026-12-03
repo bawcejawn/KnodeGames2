@@ -135,7 +135,7 @@ test("GAME-PAGE-STANDARD (M-607): box first, the scorecard open, then one links 
   const rules = main.slice(main.indexOf('id="rules"'));
   for (const s of [/Block Golf is free to play\.<\/b> No staking and no prizes/, /Points = 7 for each counted hole, minus your strokes/, /Sunday is review day/]) assert.match(rules, s);
   assert.match(js, /a link to something inside a closed fold-out \(Rules, the Clubhouse\) opens that row/);
-  assert.match(js, /\$\("curious"\)\.hidden = \$\("todo-box"\)\.hidden && \$\("clubhouse"\)\.hidden;/, "#R3-29: no empty For the curious row");
+  assert.match(js, /\$\("curious"\)\.hidden = \$\("todo-box"\)\.hidden && \$\("clubhouse"\)\.hidden && \$\("record"\)\.hidden;/, "#R3-29: no empty For the curious row (now with Your record)");
 });
 
 test("Golf's words agree everywhere: the lowest score tops the board, nothing is won (M-772, M-1013)", () => {
@@ -211,4 +211,18 @@ test("Golf IDEAS A1 \"This hole needs you\": a live hole with too few scorers sa
   assert.match(fn, /`\$\{h\.field\} of \$\{need\} players have scored: \$\{more === 1 \? "one more" : more \+ " more"\} and this hole counts\$\{mine \? " \(you've scored\)" : ""\}`/);
   assert.match(fn, /r\[0\] === who && r\[2\] === 1/, "\"you've scored\" only for a wallet that scored, not one that only played");
   assert.match(js, /el\("span", \{ class: "gf-name", text: needLine\(h, wf\) \}\)/);
+});
+
+test("Golf \"Your record\" (owner 5:07 PM; bots asked for a record across all games): per game, weeks played, best place, this week", () => {
+  const js = read("web/golf.js");
+  assert.match(html, /<section class="gf-todo" id="record" hidden aria-labelledby="record-title">/);
+  assert.match(html, /<th scope="col" class="num">Weeks played<\/th><th scope="col" class="num">Best place<\/th><th scope="col">This week<\/th>/);
+  assert.ok(html.indexOf('id="record"') > html.indexOf('id="clubhouse"'), "inside the same fold, after the Clubhouse");
+  const fn = js.slice(js.indexOf("function drawRecord()"), js.indexOf("// GAME-PAGE-STANDARD (M-607): the board lives"));
+  assert.match(fn, /box\.hidden = !who \|\| !all\.length;/, "a guest sees no record");
+  assert.match(fn, /if \(h\.id === G\.CLUBHOUSE\) continue;/, "game holes only (the Clubhouse has its own box)");
+  assert.match(fn, /"Played, not counted yet" : "Not played yet"/);
+  assert.doesNotMatch(fn, /innerHTML/);
+  assert.match(js, /const older = list\.slice\(-12, -2\);/, "at most 12 weeks, the older ones after the first screen");
+  assert.match(js, /drawCard\(\); drawNext\(\); drawTodo\(\); drawClub\(\); drawRecord\(\);/);
 });
