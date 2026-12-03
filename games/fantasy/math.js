@@ -157,6 +157,28 @@ export function nextTeam(cur, pick, pl, first) {
   return { team: [...pick] };
 }
 
+/** A week's teams, day by day (Monday to Saturday), from that week's day picks: the rule nextTeam applies, the same one
+ *  the recorder's nextState and the page use. picks: up to PLAY_DAYS entries, each a day's pick as read from Picks
+ *  game 4 (an address list, captain first) or null for no pick that day. carried: the team carried into Monday (or
+ *  null). Returns { teams, notes }: teams[i] = the team in force at the end of play day i (null = no team);
+ *  notes[i] = why that day's pick was ignored, if it was. Read-only: sends nothing (Daily Card, Tue 1 Dec). */
+export function weekTeams(picks, pl, carried = null) {
+  const teams = [], notes = [];
+  let cur = Array.isArray(carried) ? [...carried] : null;
+  for (let i = 0; i < PLAY_DAYS; i++) {
+    const r = nextTeam(cur, Array.isArray(picks) ? picks[i] ?? null : null, pl, i === 0);
+    cur = r.team ? [...r.team] : null;
+    teams.push(cur); notes.push(r.note ?? null);
+  }
+  return { teams, notes };
+}
+/** The team that plays on play day i (0 = Monday … 5 = Saturday) of a week: the Daily Card's read-only "Already set
+ *  this week" line. Same arguments as weekTeams. null when there is no team (or i is not a play day). */
+export function teamFor(i, picks, pl, carried = null) {
+  if (!Number.isInteger(i) || i < 0 || i >= PLAY_DAYS) return null;
+  return weekTeams(picks, pl, carried).teams[i];
+}
+
 // ── Weekly Rival (records only) ──
 /** At most MAX_RIVAL of the week's matches (records only), and how many were left out (#G-52 G52-4: never silently):
  *  the matches with the most points between the two players are kept, ties by address; the kept ones stay sorted by
