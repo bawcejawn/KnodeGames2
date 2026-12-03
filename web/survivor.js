@@ -217,9 +217,10 @@ function start() {
   const fmt = (n, d = 0) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   const dayName = (day) => new Date(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   const addrLink = (a) => el("a", { href: EXPLORER + a, target: "_blank", rel: "noopener noreferrer", text: nameOf(a) });
-  const localTime = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
   /** Owner standard: times players read are in ET (RL6, #296). 23:55 UTC is 6:55 PM ET in winter, 7:55 PM in summer. */
   const etTime = (t) => `${new Date(t).toLocaleString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`;
+  /** A day and time in ET for player text (RL6, #329): "Wed 6:55 PM ET". */
+  const etWhen = (t) => `${new Date(t).toLocaleDateString("en-US", { weekday: "short", timeZone: "America/New_York" })} ${etTime(t)}`;
   const nextReset = () => (S.dayNo(now()) + 1) * S.DAY;   // the contract's day counter resets at 00:00 UTC
   const dur = (ms) => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 1440 ? `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h` : m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
   const hearts = (n) => "♥".repeat(Math.max(0, n)) + "♡".repeat(Math.max(0, S.LIVES - n));
@@ -429,7 +430,7 @@ function start() {
     const first = S.weekStart(S.FIRST_WEEK);
     $("season-line").textContent = t < first ? `Season 1 starts ${dayName(first)} (practice: nothing is paid). Picks for its day 1 open ${dayName(first - S.AHEAD_MS)}.`
       : !s ? "" : mine ? (mine.outN === null ? `Season ${s.season}: you're in, ${hearts(mine.lives)} (${mine.lives} ${mine.lives === 1 ? "life" : "lives"} left).` : `Season ${s.season}: you went out on day ${mine.outN}. Season ${s.season + 1} starts ${dayName(S.weekStart(s.startWeek + S.SEASON_WEEKS))}.`)
-      : `Season ${s.season}. Join season ${s.season + 1} by picking for its day 1, ${dayName(S.weekStart(s.startWeek + S.SEASON_WEEKS))}.`;
+      : `Season ${s.season}. Join Season ${s.season + 1} by picking for its day 1, ${dayName(S.weekStart(s.startWeek + S.SEASON_WEEKS))}.`;
     const max = usage ? Number(usage.max_picks_per_day) || PICKS_PER_DAY : PICKS_PER_DAY, used = usage ? Number(usage.picks_today) || 0 : 0;
     $("picks-left").textContent = usage && max - used <= 5 ? `${Math.max(0, max - used)} of ${max} picks left today` : "";
     const dbl = doubles();
@@ -441,7 +442,7 @@ function start() {
       const when = el("div", { class: "bx-when" },
         el("b", { text: dayName(d) }),
         el("span", { class: "bx-eta", text: `Season ${sd.season} · day ${sd.n} of ${S.SEASON_DAYS}` }),
-        el("span", { class: "bx-eta", "data-lock": String(S.lockTime(d)), text: `locks ${localTime(S.lockTime(d))} · in ${dur(S.lockTime(d) - t)}` }));
+        el("span", { class: "bx-eta", "data-lock": String(S.lockTime(d)), text: `locks ${etWhen(S.lockTime(d))} · in ${dur(S.lockTime(d) - t)}` }));
       let cell;
       if (!picksContract || gameChanged) cell = el("div", { class: "bx-now", text: "Picks open soon" });
       else if (who && !mineOk) cell = el("div", { class: "bx-now", text: "Couldn't read your picks from the chain yet; retrying every minute." });
@@ -480,7 +481,7 @@ function start() {
       }
       rows.push(el("div", { class: `bx-row${mineP ? " mine" : ""}${drafts.has(d) ? " drafted" : ""}`, "data-day": String(d) }, when, cell));
     }
-    if (!rows.length) rows.push(el("div", { class: "bx-now", text: t < first ? `No play day is open yet. The first opens ${localTime(first - S.AHEAD_MS)}.` : "No play day is open right now (Sundays rest, and a new season opens 7 days ahead)." }));
+    if (!rows.length) rows.push(el("div", { class: "bx-now", text: t < first ? `No play day is open yet. The first opens ${etWhen(first - S.AHEAD_MS)}.` : "No play day is open right now (Sundays rest, and a new season opens 7 days ahead)." }));
     // D-1081: the next day stays open; the days after it fold under "Pick ahead".
     list.replaceChildren(rows[0]);
     const ahead = rows.slice(1);
@@ -499,7 +500,7 @@ function start() {
     const alive = ps.filter((x) => x.outN === null).length;
     $("now-season").textContent = t < first ? `Season 1 starts ${dayName(first)}. It's practice: free, nothing is paid.`
       : !s ? "Between seasons."
-      : `Season ${s.season} is on.`;
+      : `Season ${s.season} is on${!picksContract || gameChanged ? ", but picks aren't open yet" : ""}.`;
     const btn = $("now-btn");
     const show = (text, onclick) => { btn.textContent = text; btn.onclick = onclick; btn.hidden = false; };
     btn.hidden = true;
@@ -511,8 +512,8 @@ function start() {
     else if (mine && mine.outN !== null) you = s ? `You're out of season ${s.season} (day ${mine.outN}). Season ${s.season + 1} starts ${dayName(S.weekStart(s.startWeek + S.SEASON_WEEKS))}: pick for its day 1 to join.` : "You're out this season.";
     else if (!d0) you = "No pick is open right now. Sundays rest.";
     else if (!canPickDay(d0)) you = `You're not in this season. Join the next one by picking for its day 1.`;
-    else if (mineP0) { you = `${mine ? `${hearts(mine.lives)} ` : ""}Your pick for ${dayName(d0)}: ${nameOf(mineP0)}. You can change it until ${localTime(S.lockTime(d0))}.`; if (days.length > 1) show("Pick ahead", () => { $("ahead").open = true; $("ahead").scrollIntoView({ block: "start" }); }); }
-    else { you = `${mine ? `${hearts(mine.lives)} ` : ""}Next: pick a producer for ${dayName(d0)} before ${localTime(S.lockTime(d0))}.`; show(`Pick for ${dayName(d0)}`, focusDay); }
+    else if (mineP0) { you = `${mine ? `${hearts(mine.lives)} ` : ""}Your pick for ${dayName(d0)}: ${nameOf(mineP0)}. You can change it until ${etWhen(S.lockTime(d0))}.`; if (days.length > 1) show("Pick ahead", () => { $("ahead").open = true; $("ahead").scrollIntoView({ block: "start" }); }); }
+    else { you = `${mine ? `${hearts(mine.lives)} ` : ""}Next: pick a producer for ${dayName(d0)} before ${etWhen(S.lockTime(d0))}.`; show(`Pick for ${dayName(d0)}`, focusDay); }
     // F4 hero: three numbers, big (UI Hub plan): your lives, players still in, the next lock (ET).
     $("stat-lives").textContent = mine ? (mine.outN === null ? hearts(mine.lives) : "Out") : "♥♥";
     $("stat-lives-l").textContent = mine ? (mine.outN === null ? `${mine.lives} ${mine.lives === 1 ? "life" : "lives"} left` : `out on day ${mine.outN}`) : "2 lives to start";
@@ -550,7 +551,7 @@ function start() {
     else if (!who && W) { btn.textContent = "Get a wallet ready"; btn.onclick = () => W.connect(); btn.hidden = false; }
   }
   function updateTimes() {
-    document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${localTime(t)} · in ${dur(t - now())}`; });
+    document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${etWhen(t)} · in ${dur(t - now())}`; });
   }
 
   // ── the pick pop-up: wallet → sent → confirmed on the chain ──

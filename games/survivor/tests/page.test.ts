@@ -264,3 +264,11 @@ test("Owner bot review: a newcomer sees when to join the next season (day 1 open
   assert.ok(/id="join-card" hidden/.test(html) && /id="join-btn" hidden/.test(html) && /function renderJoin\(/.test(js));
   assert.ok(!/win|prize|paid/i.test(html.slice(html.indexOf('id="join-card"'), html.indexOf("</div>", html.indexOf('id="join-card"')))), "no prize promise in the join card");
 });
+
+test("RL6 #329: every time a player reads is in ET (no device-time helper left), one capital-S 'Season', and no 'Season is on' while picks aren't open", () => {
+  const js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(!/localTime\(/.test(js), "no device-time helper");
+  assert.ok(/`locks \$\{etWhen\(S\.lockTime\(d\)\)\} · in/.test(js) && /`locks \$\{etWhen\(t\)\} · in/.test(js), "day rows and their ticking countdown in ET");
+  assert.ok(!/Join season/.test(js), "Season with a capital S");
+  assert.ok(js.includes(`is on\${!picksContract || gameChanged ? ", but picks aren't open yet" : ""}.`));
+});
