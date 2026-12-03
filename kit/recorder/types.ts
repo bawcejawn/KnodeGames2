@@ -55,6 +55,9 @@ export type VhpCtx = {
    *  Both throw NotYet past the data's last block (the round stays PENDING, never a guess). */
   signer(h: number): string;
   signedCount(producer: string, H0: number, H1: number): number;
+  /** The Ruler's producers file of block-hour n (vhp-data p/h/<n>.json), parsed; NotYet until past due, then null if
+   *  still missing (void "no data", never a guess). See sources/vhp-ruler.ts. */
+  producersAt(n: number): any | null;
 };
 /** G7: the first IRREVERSIBLE block whose time is at or after a UTC time (ms), on the node this call reads; the kit
  *  pins both nodes to the same last irreversible block and compares the answers like any read. Throws NotYet while
