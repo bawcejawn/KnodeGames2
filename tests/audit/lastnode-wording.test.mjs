@@ -157,5 +157,6 @@ test("IDEAS A2 (3 Dec): last race, hour by hour, from its own cuts", async () =>
   assert.match(L.raceStory(cuts, "w", name, null)[0], /^Hour 1: /, "no clock: just the hour");
   for (const w of ["bet", "odds", "wager", "pot", "prize"]) assert.doesNotMatch(L.raceStory.toString(), new RegExp(`\\b${w}\\b`));
   assert.match(html, /id="story-box" hidden/, "folded and hidden until a finished race is loaded");
-  assert.match(js, /L\.raceStory\(r\.cuts, r\.winner, nameOf,/);
+  assert.match(js, /L\.raceStory\(r\.cuts, r\.winner, nameOf, \(at\) => etClock\(/, "story times in ET (RL6)");
+  assert.match(js, /const etClock = \(t\) => `\$\{new Date\(t\)\.toLocaleTimeString\("en-US", \{ hour: "numeric", minute: "2-digit", timeZone: ET \}\)\} ET`/);
 });
