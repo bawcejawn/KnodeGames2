@@ -39,6 +39,30 @@ function get(url, hops = 0) {
   });
 }
 
+// GitHub's download server sometimes refuses a release file (CI saw "HTTP 618" on #243 and #245). Two changes, and the
+// sha256 check below is unchanged, so neither can let a different protoc in:
+//  1. One checked copy of the zip is kept in the temp folder and reused, so the five contract builds download it once.
+//     A copy whose sha256 is wrong is ignored and downloaded again.
+//  2. A refused or broken download is tried again: 4 tries, waiting 3, 10 and 30 seconds.
+const WAITS_MS = [3000, 10000, 30000];
+const cacheFile = (name) => path.join(os.tmpdir(), `knode-${name}.zip`);
+const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+async function fetchZip(url, name, want, { getter = get, waits = WAITS_MS, cache = cacheFile(name) } = {}) {
+  try { const c = fs.readFileSync(cache); if (sha256(c) === want) return c; } catch { /* no copy yet */ }
+  for (let i = 0; ; i++) {
+    try {
+      const zip = await getter(url);
+      if (sha256(zip) === want) { try { fs.writeFileSync(cache, zip); } catch { /* a copy is only a speed-up */ } }
+      return zip; // the caller checks the sha256 again and refuses a wrong file
+    } catch (e) {
+      if (i >= waits.length) throw e;
+      console.error(`protoc-pin: download try ${i + 1} failed (${e.message}); trying again in ${waits[i] / 1000} s`);
+      await new Promise((r) => setTimeout(r, waits[i]));
+    }
+  }
+}
+module.exports.fetchZip = fetchZip;
+
 async function main(cwd = process.cwd()) {
   const pkg = path.join(cwd, "node_modules", "@roamin", "protoc");
   if (!fs.existsSync(pkg)) return;                         // this folder doesn't build with @roamin/protoc
@@ -50,7 +74,7 @@ async function main(cwd = process.cwd()) {
   if (fs.existsSync(exe) && fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8").trim() === ZIP_SHA256[b]) return;
   fs.rmSync(dir, { recursive: true, force: true });
   const url = `https://github.com/protocolbuffers/protobuf/releases/download/v${VERSION}/${name}.zip`;
-  const zip = await get(url);
+  const zip = await fetchZip(url, name, ZIP_SHA256[b]);
   const h = crypto.createHash("sha256").update(zip).digest("hex");
   if (h !== ZIP_SHA256[b]) throw new Error(`protoc-pin: ${name}.zip has sha256 ${h}, expected ${ZIP_SHA256[b]}. Not installed.`);
   const { unzip } = require(path.join(pkg, "util.js"));

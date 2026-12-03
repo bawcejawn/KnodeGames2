@@ -115,6 +115,8 @@ function checkKitFields(m, need) {
     need(m.parts === undefined || m.parts === "r", 'rolling: parts, if used, must be "r" (one part per round)');
   }
   // Phase 1 item 6: other kit games whose published final weeks this game reads (ctx.published.games).
+  // KIT-MIGRATION-PLAN §3 (part 2): a shadow game records as usual but publishes only to the kit-shadow branch.
+  if (m.shadow !== undefined) need(m.shadow === true || m.shadow === false, "shadow: true or false (true = publish only to the kit-shadow branch, for the two shadow weeks)");
   if (m.published !== undefined) need(Array.isArray(m.published) && m.published.length <= 4 && m.published.every((x) => typeof x === "string" && /^[a-z][a-z0-9-]{1,23}$/.test(x) && x !== m.slug) && new Set(m.published).size === m.published.length, "published: up to 4 other kit games' slugs");
 }
 

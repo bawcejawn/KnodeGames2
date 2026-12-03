@@ -81,10 +81,14 @@ function start() {
 
   // ── network and wallet ──
   let provider = null, W = null, picks = null, PICKS = null;
+  // RL6 audit item 7: when the game's files can't be read, the page shows only the "Couldn't load" line, never
+  // "Teams open when the Picks games are live" (that is only true when the Picks games really aren't set up).
+  let depFailed = false, filesFailed = false;
+  const failedRead = (e) => (e == null ? false : window.KDataNote && typeof window.KDataNote.failed === "function" ? !!window.KDataNote.failed(e) : true);
   const me = () => (W && W.address) || null;
   async function setupNet() {
     let dep = null, gd = null;
-    try { dep = await fetchJson(new URL("picks-data/deployment.json", ROOT)); } catch { /* not live yet */ }
+    try { dep = await fetchJson(new URL("picks-data/deployment.json", ROOT)); } catch (e) { depFailed = failedRead(e); /* else: not live yet */ }
     try { gd = await fetchJson(new URL("game-data/deployment.json", ROOT)); } catch { /* defaults */ }
     if (gd && Number(gd.genesisTime) > 0) GENESIS = Number(gd.genesisTime);
     if (gd && Number(gd.weekLength) > 0) WEEK = Number(gd.weekLength);
@@ -110,6 +114,7 @@ function start() {
     const [board, alltime] = await Promise.all([get("board.json"), get("alltime.json")]);
     files.board = board && board.v === 1 ? board : null;
     // UI Hub: "Couldn't load" line, in the team card (the league card sits inside two closed folds, where nobody would see it)
+    filesFailed = failedRead(boardErr);
     if (window.KDataNote) window.KDataNote.set($("sheet"), !window.KDataNote.failed(boardErr), () => loadFiles().then(refreshMine));
     files.alltime = alltime && alltime.v === 1 ? alltime : null;
     await Promise.all([wNow - 1, wNow, wNow + 1].filter((w) => w >= 0).map(async (w) => {
@@ -268,12 +273,16 @@ function start() {
       el("span", { class: "d", text: dayLabel(d) }), el("span", { class: "s", text: mine.planned && mine.planned.has(d) ? "team set" : d === mine.td ? "next up" : "not set" }))));
   }
   function renderRule() {
-    const r = $("fx-rule"), l = listOf(mine.tw);
+    const r = $("fx-rule"), l = listOf(mine.tw), fill = $("fx-fill-line");
+    // "Fill my five" only when any five may be saved (a new week, or a first team): never on a one-change day.
+    if (fill) fill.hidden = !l || !me() || !(mine.monday || !mine.inForce) || !F.suggestTeam(l);
     r.className = "fx-rule";
     if (!l || !me()) { r.hidden = true; return; }
     r.hidden = false;
     if (mine.monday || !mine.inForce) { r.replaceChildren(el("b", { text: mine.monday ? "New week: free changes." : "First team: free changes." }), " Pick any five that fit the budget. After this, it's one change a day."); return; }
-    const n = draft.length === F.TEAM ? F.changes(mine.inForce, draft) : Math.min(2, F.TEAM - draft.filter((a) => mine.inForce.includes(a)).length);
+    // Bot review bug 4: an empty or part-filled team is not "2 changes". Until all five are in, count only the
+    // producers brought in that weren't in yesterday's team (empty slots may still be filled with the same ones).
+    const n = draft.length === F.TEAM ? F.changes(mine.inForce, draft) : Math.min(2, draft.filter((a) => !mine.inForce.includes(a)).length);
     if (n > 1) r.classList.add("bad");
     r.replaceChildren(el("span", { class: "fx-pips", "aria-hidden": "true" }, el("i", { class: n >= 1 ? "on" : "" })),
       el("b", { text: n === 0 ? "1 change left" : n === 1 ? "Change used" : `${n} changes: 1 too many` }), " for this day. A change is swapping one producer, or moving the C (a producer you bring in may take the C as part of its swap).");
@@ -610,6 +619,8 @@ function start() {
     $("fx-kick-s").textContent = `at ${hm(lock)}. The day starts ${hm(dayStart(mine.td))}.`;
     $("fx-weekline").textContent = `Fantasy Producers · ${WL(weekOf(now))}`;
     let step, act = null;
+    if (!picks && (depFailed || filesFailed)) { $("fx-next").replaceChildren(); $("fx-next").hidden = true; return; }   // only the failure line shows
+    $("fx-next").hidden = false;
     if (!picks) step = "Teams open when the Picks games are live. You can look around meanwhile.";
     else if (!me()) step = "Connect a wallet to pick your team.";
     else if (!l) step = sheetWait();
@@ -634,9 +645,10 @@ function start() {
   }
 
   (async () => {
-    try { await setupNet(); } catch { say("Couldn't load the game settings."); }
+    try { await setupNet(); } catch { depFailed = true; say("Couldn't load the game settings."); }
     $("fx-save").addEventListener("click", saveTeam);
     $("fx-reset").addEventListener("click", () => { draft = [...(mine.saved || mine.inForce || [])]; render(); });
+    $("fx-fill").addEventListener("click", () => { const t = F.suggestTeam(listOf(mine.tw)); if (t) { draft = t; render(); } });
     $("fx-share").addEventListener("click", shareTeam);
     $("fx-rival-send").addEventListener("click", sendRival);
     $("fx-q").addEventListener("input", renderPool);
@@ -646,7 +658,7 @@ function start() {
     if (W && W.subscribe) W.subscribe(() => { draftFor = null; refreshMine(); });
     await loadFiles();
     mine.td = targetDay(); mine.sd = mine.td; mine.tw = weekOf(dayStart(mine.td)); mine.rw = rivalWeek();
-    say(!PICKS ? "Teams open when the Knode Games Picks games are live. Until then you can watch the price list and the league." : "");
+    if (!depFailed && !filesFailed) say(!PICKS ? "Teams open when the Knode Games Picks games are live. Until then you can watch the price list and the league." : "");
     await refreshMine();
     setInterval(() => { if (!document.hidden) renderSheet(); }, 15000);
     setInterval(() => { if (!document.hidden && mine.td != null) $("fx-kick").textContent = clock(lockOfDay(mine.td) - Date.now()); }, 1000);

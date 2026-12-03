@@ -567,7 +567,13 @@ import * as SP from "./js/lib/send-picks.js";
       if (!mineOk) parts.push(el("p", { class: "note", style: "margin:0", text: mineErr ? "Couldn't read your picks. Retrying…" : "Reading your picks…" }));
       else if (!st || !st.entered) parts.push(el("p", { class: "note", style: "margin:0", text: `You're not in the ${clock(ev.start)} event. Get in the next one below.` }));
       else if (st.out) parts.push(runCard(st, df, res), shareRow(st, ev), el("p", { class: "note", style: "margin:0", text: `You're out: your node was cut at cut ${st.out}${st.backup && !st.jumped ? ` and your backup ${nameOf(st.backup)} was already out` : ""}. Points this event: ${st.points}.` }));
-      else parts.push(runCard(st, df, res));
+      else {
+        parts.push(runCard(st, df, res));
+        // IDEAS 2: where your node stands right now, on the arena's own luck order (ruler races only).
+        const V = RULER ? rulerView(df, now) : null;
+        const line = V ? L.whereNow(V.standing.map((x) => x.a), st.node, nameOf, { wouldGo: V.wouldGo, backup: st.backup, jumped: st.jumped, measured: V.luck.size > 0 }) : "";
+        if (line) parts.push(el("p", { class: "ln-where", role: "status", text: line }));
+      }
     } else if (df && df.field && res && res.done && st && st.entered) parts.push(runCard(st, df, res), shareRow(st, ev));
     // The pick for the next event that is still open: your start node and an optional backup, sent together.
     const mineNext = myPicks.get(nx.round) || null;
