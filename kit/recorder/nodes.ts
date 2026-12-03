@@ -18,6 +18,17 @@ export interface KitNode {
   /** G7: the time (ms) of block `height` (block_store.get_blocks_by_height, one block). Optional: nodes without it can't
    *  serve ctx.blockAt. */
   blockTime?(height: number): Promise<number>;
+  /** Card mode: the id of block `height` as 0x-hex (same read as blockTime). Optional: nodes without it can't serve
+   *  ctx.blockIdAt. */
+  blockId?(height: number): Promise<string>;
+}
+
+/** A Koinos block id from the node (0x-hex, or base64/base64url multihash) as lowercase 0x-hex. */
+export function hexId(id: unknown): string {
+  const s = String(id ?? "");
+  if (/^0x[0-9a-fA-F]+$/.test(s)) return s.toLowerCase();
+  if (/^[A-Za-z0-9+/_-]+={0,2}$/.test(s) && s.length >= 8) return "0x" + Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("hex");
+  throw new Error(`not a block id: ${s.slice(0, 20)}`);
 }
 
 export class ReadFailed extends Error {
@@ -163,6 +174,13 @@ export async function koinosNode(label: string, rpc: string, ids: { vault: strin
       const t = Number(it.block?.header?.timestamp);
       if (!Number.isSafeInteger(t) || t <= 0) throw new Error(`block ${height} has no time`);
       return t;
+    },
+    async blockId(height: number) {
+      const h: any = await withRetries(`${label} head`, () => provider.getHeadInfo(), tries);
+      const r: any = await withRetries(`${label} block ${height}`, () => provider.call("block_store.get_blocks_by_height", { head_block_id: h.head_topology?.id, ancestor_start_height: String(height), num_blocks: 1, return_block: false, return_receipt: false }), tries);
+      const it = r?.block_items?.[0];
+      if (!it || Number(it.block_height) !== height) throw new Error(`block ${height} not returned`);
+      return hexId(it.block_id);
     },
   };
 }

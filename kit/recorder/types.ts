@@ -89,7 +89,12 @@ export type Decided = Map<string, "card" | "fallback">;
  *  only ever decided with its schedule file; one without it by its cancel time is cancelled by the kit (void). */
 /** picks (game.json "resultNeedsPicks", card mode): this round's picks, sorted by wallet, as the kit already read them
  *  on both nodes. Only a game that declares it gets them; its result may then depend on who picked (per-player cards). */
-export type ResultCtx = { vhp?: VhpCtx; blockAt?: BlockAt; fallback?: Fallback; schedule?: any; decided?: Decided; picks?: Pick[] };
+export type ResultCtx = { vhp?: VhpCtx; blockAt?: BlockAt; fallback?: Fallback; schedule?: any; decided?: Decided; picks?: Pick[];
+  /** Card mode (resultNeedsPicks): copies of any round's picks this run already read (sorted by wallet; [] if none). */
+  picksOf?: (roundId: string) => Pick[];
+  /** Card mode: the id (0x-hex) of an IRREVERSIBLE block, read on both nodes and compared (a Disagree: pending + alert);
+   *  NotYet above the two nodes' lower last irreversible block. */
+  blockIdAt?: (height: number) => Promise<string> };
 export type ReadCtx<I = unknown> = RoundCtx<I> & { read: NodeReader; decided?: Decided };
 
 export type PicksSource = { source: "picks-contract" | "race-picks" | "vault-answers" | "none"; gameId?: number };
