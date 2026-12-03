@@ -247,6 +247,14 @@ function start() {
   // The chain's clock decides the lock: the page keeps the largest forward difference it has seen (Repo Lens SV-A21, S3-12).
   let skew = 0;
   const now = () => Date.now() + skew;
+  /** IDEAS A5 / owner bot review bug 2 (one countdown for every game): time to a lock in the site's shared wording and
+   *  rounding (countdown.js KCountdown.text, as Fantasy): "· in 28 min", "· in 3 h 40 min". A lock more than a day away
+   *  shows only its ET day and time (already in the row). Falls back to this page's own wording if countdown.js is missing. */
+  const lockLeft = (lockMs) => {
+    const K = window.KCountdown;
+    if (K && typeof K.text === "function") { const t = K.text(lockMs, now()); return !t ? " · locked" : /^in /.test(t) ? ` · ${t}` : ""; }
+    return ` · in ${dur(lockMs - now())}`;
+  };
 
   let view = null;                 // seasonView of the current (or last) season
   let viewSeason = null;           // its number
@@ -376,6 +384,8 @@ function start() {
         const h = await provider.getHeadInfo();
         const t = Number(h && h.head_block_time);
         if (t > 0 && t - Date.now() > 30000) skew = Math.max(skew, t - Date.now());
+        // The shared countdown uses the same clock as this page (the chain's, when it runs ahead of the device).
+        if (window.KCountdown && typeof window.KCountdown.setChainOffset === "function") window.KCountdown.setChainOffset(Date.now() + skew, Date.now());
       } catch { /* the viewer's clock */ }
     }
     renderDays(true); renderStandings(); renderMine();
@@ -457,7 +467,7 @@ function start() {
       const when = el("div", { class: "bx-when" },
         el("b", { text: dayName(d) }),
         el("span", { class: "bx-eta", text: `Season ${sd.season} · day ${sd.n} of ${S.SEASON_DAYS}` }),
-        el("span", { class: "bx-eta", "data-lock": String(S.lockTime(d)), text: `locks ${etWhen(S.lockTime(d))} · in ${dur(S.lockTime(d) - t)}` }));
+        el("span", { class: "bx-eta", "data-lock": String(S.lockTime(d)), text: `locks ${etWhen(S.lockTime(d))}${lockLeft(S.lockTime(d))}` }));
       let cell;
       if (!picksContract || gameChanged) cell = el("div", { class: "bx-now", text: "Picks open soon" });
       else if (who && !mineOk) cell = el("div", { class: "bx-now", text: "Couldn't read your picks from the chain yet; retrying every minute." });
@@ -575,7 +585,7 @@ function start() {
     else if (!who && W) { btn.textContent = "Get a wallet ready"; btn.onclick = () => W.connect(); btn.hidden = false; }
   }
   function updateTimes() {
-    document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${etWhen(t)} · in ${dur(t - now())}`; });
+    document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${etWhen(t)}${lockLeft(t)}`; });
   }
 
   // ── the pick pop-up: wallet → sent → confirmed on the chain ──
