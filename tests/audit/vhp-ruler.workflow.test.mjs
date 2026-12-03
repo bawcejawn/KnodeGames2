@@ -248,19 +248,19 @@ function inject(files) {   // put files straight onto vhp-data (a published stat
   execFileSync("git", ["-C", w, "push", "-q", "origin", "vhp-data"]);
 }
 
-test("publish: p/h/<n>.json goes with p/producers.json (same bytes, named by its block-hour); 48 block-hours kept", async () => {
+test("publish: p/h/<n>.json goes with p/producers.json (same bytes, named by its block-hour); 360 block-hours kept (15 days)", async () => {
   let i = newestHour() + 1 - 33480;
   assert.ok(i + 3 < g.texts.length, "the fixture has hours left");
   const prev = JSON.parse(show("p/producers.json"));
   let L = ledgerWith(hf(i));
   const n = Math.floor(L.to / 1200);
-  inject({ [`p/h/${n - 60}.json`]: "old", [`p/h/${n - 48}.json`]: "edge", [`p/h/${n - 10}.json`]: "recent" });
-  // 1. right: published, and only block-hours older than n - 48 are dropped
+  inject({ [`p/h/${n - 361}.json`]: "old", [`p/h/${n - 360}.json`]: "edge", [`p/h/${n - 200}.json`]: "last week", [`p/h/${n - 10}.json`]: "recent" });
+  // 1. right: published, and only block-hours older than n - 360 are dropped
   const text = R.producersFile(L, prev.week, prev.weekFromBlock);
   let r = await publish({ ...hf(i), "p/producers.json": text, [`p/h/${n}.json`]: text }); assert.equal(r.ok, true, r.out);
   assert.equal(show(`p/h/${n}.json`), text); assert.equal(show("p/producers.json"), text);
   const kept = branch().filter((f) => f.startsWith("p/h/")).sort();
-  assert.deepEqual(kept, [`p/h/${n - 10}.json`, `p/h/${n - 48}.json`, `p/h/${n}.json`].sort());
+  assert.deepEqual(kept, [`p/h/${n - 10}.json`, `p/h/${n - 200}.json`, `p/h/${n - 360}.json`, `p/h/${n}.json`].sort());
   // 2. named for another block-hour: the hour file is held back, the rest goes
   i++; L = ledgerWith(hf(i));
   const t2 = R.producersFile(L, prev.week, prev.weekFromBlock), n2 = Math.floor(L.to / 1200);

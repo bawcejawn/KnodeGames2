@@ -246,10 +246,10 @@ ${body}          PY
           for d in h d; do if [ -d "$IN/$d" ]; then mkdir -p "tree/$d"; cp "$IN/$d/"*.json "tree/$d/"; fi; done
           if [ -f "$IN/p/producers.json" ]; then mkdir -p tree/p; cp "$IN/p/producers.json" tree/p/producers.json; fi
           for f in "$IN"/p/h/*.json; do if [ -f "$f" ]; then mkdir -p tree/p/h; cp "$f" tree/p/h/; fi; done
-          # keep the producers file of the last 48 block-hours only (cards pin one by block-hour; about 2 days)
+          # keep the producers file of the last 360 block-hours (15 days: the kit re-reads this week and all of last week)
           if [ -d tree/p/h ]; then
             newest=$(ls tree/p/h | sed -n 's/^\\([0-9][0-9]*\\)\\.json$/\\1/p' | sort -n | tail -1)
-            for f in tree/p/h/*.json; do [ -f "$f" ] || continue; n=$(basename "$f" .json); if [ -n "$newest" ] && [ "$n" -lt $((newest - 48)) ]; then rm -f "$f"; fi; done
+            for f in tree/p/h/*.json; do [ -f "$f" ] || continue; n=$(basename "$f" .json); if [ -n "$newest" ] && [ "$n" -lt $((newest - 360)) ]; then rm -f "$f"; fi; done
           fi
           if [ -f "$IN/remove.txt" ]; then while IFS= read -r f || [ -n "$f" ]; do [ -n "$f" ] && rm -f "tree/$f"; done < "$IN/remove.txt"; fi
           cd tree

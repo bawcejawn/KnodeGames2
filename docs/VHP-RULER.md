@@ -39,7 +39,8 @@ any other producer (D-1096). Sorted by VHP, then address; no names; big numbers 
 - **Kept by block-hour (`p/h/<n>.json`, #314):** the same bytes are also written as `p/h/<n>.json`, n = asOfBlock ÷ 1,200
   (rounded down), so a More or Fewer card can pin the exact file it was built from: a card of hour h uses block-hour
   n(h) = floor(seed block height ÷ 1,200) − 2 and is void if that file is missing. The publish job checks the name and
-  the bytes (a wrong one is held back alone) and keeps the last 48 block-hours (about 2 days).
+  the bytes (a wrong one is held back alone) and keeps the last 360 block-hours (15 days), because the kit re-decides every round of this week and all of last
+  week on each run; a card must still find its file then. About 40 KB a file, so about 15 MB in all.
 
 ## Turning it on (owner, after Repo Lens review 2)
 1. Merge the PR (the owner merges).
