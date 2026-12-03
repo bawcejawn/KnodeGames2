@@ -14,7 +14,7 @@
     "test": "node tools/ci/run-list.mjs tests/fast-list.txt",
     "lint": "node tools/ci/lint.mjs",
     "site": "node tools/ci/assemble-site.mjs",
-    "test:daily-card": "node --import tsx --test tests/audit/daily-card-math.test.mjs tests/audit/site.daily-card.test.mjs",
+    "test:daily-card": "node --import tsx --test tests/audit/daily-card-math.test.mjs tests/audit/site.daily-card.test.mjs tests/audit/pick-basket.test.mjs",
     "test:lastnode": "node --import tsx --test tests/audit/lastnode-*.test.mjs tests/audit/repolens-lastnode*.test.mjs tests/audit/site.lastnode.test.mjs",
     "test:vault": "node tools/ci/run-no-skip.mjs bot/vault.test.ts bot/vault-fuzz.test.ts bot/free-prizes.test.ts bot/chain-keyorder.test.ts",
     "test:contracts": "npm --prefix contracts/vault test && npm --prefix contracts/desk test && npm --prefix contracts/sponsor test && npm --prefix contracts/picks test && npm --prefix contracts/race test",

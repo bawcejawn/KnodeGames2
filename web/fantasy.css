@@ -170,6 +170,10 @@
 .fx-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; padding: 10px 0; }
 .fx-search input:focus-visible { outline: 0; }
 .fx-search:focus-within { outline: 3px solid var(--gold); outline-offset: 1px; }
+.fx-next[hidden] { display: none; }   /* RL6 audit 7: hidden when the game's files fail */
+/* Season so far (IDEAS #7) */
+.fx-season { margin: 10px 0 0; font-size: 13px; color: var(--navy-muted); }
+.fx-season[hidden] { display: none; }
 /* Price movers (IDEAS #5): change from last week's price */
 .fx-move { display: block; font-size: 11px; font-weight: 700; line-height: 1.1; margin-top: 2px; white-space: nowrap; }
 .fx-move.up { color: var(--rose); }

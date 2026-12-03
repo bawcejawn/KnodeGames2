@@ -45,10 +45,10 @@ test("DoD-4 share: 'Copy my race' text once a run is over, nothing while it runs
 test("DoD-4 standard page (1 Dec): Your run under the title, reference parts folded and closed", () => {
   const i = (s) => html.indexOf(s);
   assert.ok(i('id="event-box"') < i('id="me-box"') && i('id="me-box"') < i('id="arena"'), "Your run sits between the title and the arena");
-  assert.match(html, /<details class="ln-panel ln-fold" id="field-box">/, "the Scouting report is a fold-out, closed");
-  assert.match(html, /<details class="ln-panel explain ln-fold" id="how"[^>]*>/, "How it works is a fold-out, closed");
+  assert.match(html, /<details class="ln-panel ln-fold kg-more" id="field-box">/, "the Scouting report is a fold-out, closed");
+  assert.match(html, /<details class="ln-panel explain ln-fold kg-more" id="how"[^>]*>/, "How it works is a fold-out, closed");
   assert.doesNotMatch(html, /<details[^>]*\bopen\b[^>]*id="(field-box|how)"/);
-  assert.match(html, /<details class="ln-fold-note"><summary>How points and the two boards work<\/summary>/);
+  assert.match(html, /<details class="ln-fold-note kg-more"><summary>How points and the two boards work<\/summary>/);
   assert.doesNotMatch(html, /ln-grid2/);
   for (const id of ["field-rows", "field-sub", "me", "me-who", "track", "ln-board", "board-box", "lastnode-stake"]) assert.ok(html.includes(`id="${id}"`), id);
 });
@@ -75,4 +75,33 @@ test("Last Node doc: week-7 rule, free-prize switch, hold gap and runbook", () =
   assert.match(doc, /## If something goes wrong \(runbook\)/);
   assert.match(doc, /npm run prizes -- on 13 --send --from <week>/);
   assert.doesNotMatch(doc, /Paused \(D-113\)/);
+});
+
+test("follow-up to #269 (UI Hub, RL6): kit folds, short waiting line, no 'ruler' above the folds", () => {
+  assert.equal((html.match(/<details class="[^"]*\bkg-more\b[^"]*"/g) || []).length, 3, "the three folds use the kit's More row");
+  assert.doesNotMatch(css, /content: "Show"|content: "Hide"/, "the kit's › replaces Show / Hide");
+  assert.match(html, /id="picks-soon">Picks open soon\. Watch the race meanwhile\.</);
+  assert.doesNotMatch(js, /VHP ruler's field card/);
+  assert.match(js, /nodes, from the field list \(VHP as of/);
+});
+
+test("owner F3 (2 Dec): a wallet with a nickname shows the nickname alone; others a short address (3 named + 2 unnamed)", () => {
+  const a = js.indexOf("  const shortAddr = "), b = js.indexOf("\n", js.indexOf("  const nameOf = ", a)) + 1;
+  const isAddr = (x) => typeof x === "string" && /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(x);
+  const NAMES = { "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "KnodeGames pool" };
+  const nicks = { "1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW": "@jgapool", "15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ": "Armana", "1DAHmrA2Sg5PRCm6vuHYnDiJdcH3cobBrd": "@bawcejawn" };
+  const KNames = { name: (x) => nicks[x] || "", short: (x) => x.slice(0, 6) + "…" + x.slice(-4), of: () => { throw new Error("KNames.of must not be used"); } };
+  const make = (w) => new Function("window", "isAddr", "NAMES", `${js.slice(a, b)}\nreturn nameOf;`)(w, isAddr, NAMES);
+  const nameOf = make({ KNames });
+  assert.equal(nameOf("1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW"), "@jgapool");
+  assert.equal(nameOf("15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ"), "Armana");
+  assert.equal(nameOf("1DAHmrA2Sg5PRCm6vuHYnDiJdcH3cobBrd"), "@bawcejawn");
+  assert.equal(nameOf("1J5njvXdSUYhZ8c9sQ3pLmKx7aT4qRrMuE"), "1J5njv…rMuE", "unnamed: short address");
+  assert.equal(nameOf("12QQJvA8kLm3NpQr7sTuVwXyZ2b4c6aj9i"), "12QQJv…aj9i", "unnamed: short address");
+  assert.equal(nameOf("1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr"), "KnodeGames pool", "built-in name when names.js has none");
+  assert.equal(nameOf("not an address"), "–");
+  assert.equal(make({})("1J5njvXdSUYhZ8c9sQ3pLmKx7aT4qRrMuE"), "1J5njv…rMuE", "names.js not loaded yet");
+  for (const v of ["1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW", "15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ"]) assert.doesNotMatch(nameOf(v), / · /, "never 'nickname · address'");
+  assert.doesNotMatch(js, /KNames\.of\(/);
+  assert.match(js, /name: nameOf, link:/, "the leaderboard uses the same names");
 });

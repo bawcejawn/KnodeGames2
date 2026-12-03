@@ -242,6 +242,7 @@
 .kg-flow-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 14px; }
 .kg-flow-bar .btn { min-height: 48px; }
 .kg-flow-mana { color: var(--muted); font-size: .85rem; }
+.kg-flow-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: .8rem; margin: 0 0 8px; }   /* game length on a card, e.g. "12-hour game · ends 12:30 PM ET" (Daily Card ask) */
 .kg-flow-bar-full .btn { box-shadow: 0 0 0 3px var(--violet-soft); }
 /* phones: pinned just above the bottom menu (nav.tabbar, 66 px, shown at 760 px and below) */
 @media (max-width: 760px) {
@@ -285,3 +286,11 @@
 #lb-weeks:empty, #lb-kind:empty { min-height: 40px; }
 #lb-me:empty { min-height: 1.4em; }
 @media (max-width: 640px) { #band:empty { min-height: 150px; } #open-questions:empty { min-height: 260px; } }
+
+/* Every page: the main area is at least one screen tall, so the footer starts below the first screen and doesn't jump
+   while boxes fill in (layout shift; Speed, layout-jump PR). */
+main { min-height: 100vh; min-height: 100svh; }
+/* Games page: while the list still shows only "Loading the games…", keep a screen of space for it. */
+#g-live:has(> .note:only-child) { min-height: 100vh; min-height: 100svh; }
+/* Fantasy on a phone: the five team slots and the "Your move" line keep their space until they fill in. */
+@media (max-width: 640px) { #fx-slots:empty { min-height: 380px; } #fx-next:empty { min-height: 76px; } }
