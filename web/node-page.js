@@ -557,7 +557,7 @@
   function go() {
     const a = $("addr").value.trim(), m = $("win").value;
     if (!isAddr(a)) return say("That doesn't look like a Koinos address (it starts with 1 and has 26–35 characters).");
-    remember("nd-addr", a); remember("nd-win", m);
+    remember("nd-addr", a);   // the window is not remembered: opening the page always starts at the last 24 hours (owner, 2 Dec)
     const b = $("cmp-addr").value.trim();
     history.replaceState(null, "", `?a=${a}&w=${m}${isAddr(b) && b !== a ? `&b=${b}` : ""}`);
     olderAsked = false; show(a, m);
@@ -569,7 +569,7 @@
   $("quick").replaceChildren(el("span", {}, "Try:"), ...QUICK.map(([label, a]) => { const b = el("button", { type: "button" }, label); b.onclick = () => { $("addr").value = a; go(); }; return b; }));
   setInterval(() => { if (current && !document.hidden) show(current.addr, current.mode, true); }, 300000);
   const q = new URLSearchParams(location.search);
-  const a0 = q.get("a") || recall("nd-addr") || QUICK[0][1], w0 = q.get("w") || recall("nd-win");
+  const a0 = q.get("a") || recall("nd-addr") || QUICK[0][1], w0 = q.get("w");   // only a link that names a window (a shared link) changes the default
   if (w0 && [...$("win").options].some((o) => o.value === w0)) $("win").value = w0;
   const b0 = q.get("b"); if (b0 && isAddr(b0)) $("cmp-addr").value = b0;
   $("addr").value = a0; go();
