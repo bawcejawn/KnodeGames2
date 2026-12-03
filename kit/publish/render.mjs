@@ -347,6 +347,7 @@ ${recordJobs}
     needs: [${games.map(job).join(", ")}]
     if: \${{ always() && github.ref == 'refs/heads/main' && (${ran}) }}
     runs-on: ubuntu-latest
+    environment: seal           # SEC-01: RESULTS_SEAL_KEY lives in the "seal" environment, which only main may use
     timeout-minutes: ${PUBLISH_KIT_TIMEOUT_MIN}
     permissions:
       contents: write         # push the ${branch} branch (never main)
