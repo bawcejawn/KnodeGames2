@@ -10,16 +10,21 @@
 
   /** The two sentences for a wallet kind and the sponsor's state ("ok" | "low" | "used" | "off" | "unknown"). Pure. */
   function words(kind, state) {
-    const who = kind === "guest" ? "Free: Knode Games' Mana sponsor pays for your plays."
-      : kind === "vault" ? "KOIN Vault chooses who pays the Mana for each play."
-      : kind === "kondor" ? "Free when Knode Games' Mana sponsor can pay. If it can't, your wallet asks to use your own Mana."
-      : "Free to play: Knode Games' Mana sponsor pays the Mana. Connect a wallet or play as a guest.";
-    const now = state === "ok" ? "Free plays are available right now."
-      : state === "low" ? "Free plays are running low today."
-      : state === "used" ? "Free plays are used up for today. They come back at 00:00 UTC. " + (kind === "kondor" || kind === "vault" ? "Your own Mana still works." : "Connect a wallet to keep playing.")
-      : state === "off" ? "The free plays are switched off right now, so your wallet pays with its own Mana."
+    // RL6 audit #8 (owner 2:45 PM, 2 Dec): one short line under the title, not a box that pushes the game down.
+    // The full "who pays" detail is shown next to Send on every page (INBOX rule 16).
+    const who = kind === "vault" ? "KOIN Vault chooses who pays the Mana."
+      : kind === "kondor" ? "Free while Knode Games' free Mana lasts, then your own Mana (a wallet with 25+ Mana of its own pays first)."
+      : "Free to play. Mana paid by Knode Games.";
+    const now = state === "low" ? "Free Mana is running low today."
+      : state === "used" ? "Free Mana is used up until " + resetTime() + "." + (kind === "kondor" || kind === "vault" ? " Your own Mana still works." : " Connect a wallet to keep playing.")
+      : state === "off" ? "Free Mana is off right now, so your own Mana pays."
       : "";
     return { who, now };
+  }
+  /** When the sponsor's day starts again (00:00 UTC), in ET, e.g. "7:00 PM ET" (8:00 PM ET in summer). */
+  function resetTime(now) {
+    const d = new Date(now == null ? Date.now() : now); d.setUTCHours(24, 0, 0, 0);
+    try { return d.toLocaleString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET"; } catch (e) { return "7:00 PM ET"; }
   }
   /** The sponsor's state from its settings and today's use (all base units as strings). Free-pool wallets (guests) use the free budget too. */
   function stateOf(cfg, total, free, kind, today) {
@@ -32,12 +37,12 @@
     for (const [cap, u] of checks) { if (cap <= 0n) continue; if (u >= cap) return "used"; if (Number((u * 1000n) / cap) / 1000 >= LOW) low = true; }
     return low ? "low" : "ok";
   }
-  if (typeof window === "undefined" || typeof document === "undefined") { if (typeof module !== "undefined") module.exports = { words, stateOf }; return; }
-  window.KWhoPays = { words, stateOf };
+  if (typeof window === "undefined" || typeof document === "undefined") { if (typeof module !== "undefined") module.exports = { words, stateOf, resetTime }; return; }
+  window.KWhoPays = { words, stateOf, resetTime };
   if (!document.querySelector("main")) return;
 
   const W = window.KWallet, lib = window.koilib || window.koinos;
-  let state = "unknown", box = null, inBox = false;
+  let state = "unknown", box = null;
   const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (v == null) continue; if (k === "text") e.textContent = v; else e.setAttribute(k, v); } for (const c of kids) if (c) e.append(c); return e; };
 
   function paint() {
@@ -45,21 +50,20 @@
     if (!box) {
       if (!document.getElementById("wp-css")) {
         const s = document.createElement("style"); s.id = "wp-css";
-        s.textContent = ".wp{margin:10px 0;padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--mint);border-radius:var(--r-sm);background:var(--surface);font-size:14px}"
-          + ".wp{min-height:110px}.wp.low{border-left-color:var(--sun)}.wp.used,.wp.off{border-left-color:var(--rose)}.wp b{display:block}"
-          // D-1026: inside the game page's one notice box, the line is a second paragraph under a thin rule, not a second box.
-          + ".wp-in{margin:8px 0 0;padding:8px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;min-height:44px;font-size:14px}"
-          + ".wp-in.low{border-top-color:var(--sun)}.wp-in.used,.wp-in.off{border-top-color:var(--rose)}";
+        // RL6 audit #8: one quiet line right under the title (site variables only); a small dot shows low / used / off.
+        s.textContent = ".wp{margin:2px 0 12px;font-size:14px;color:var(--muted);min-height:22px;line-height:1.5}.wp b{font-weight:600}"
+          + ".wp::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint);margin-right:8px;vertical-align:middle}"
+          + ".wp.low::before{background:var(--sun)}.wp.used::before,.wp.off::before{background:var(--rose)}";
         document.head.append(s);
       }
-      box = el("div", { class: "wp", role: "status", "aria-live": "polite" });
-      const anchor = document.querySelector("main .page-box") || document.querySelector("main h1");
-      if (anchor && anchor.tagName === "ASIDE" && anchor.append) { inBox = true; anchor.append(box); }   // D-1026: one notice box above the game
-      else if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
+      box = el("p", { class: "wp", role: "status", "aria-live": "polite" });
+      // RL6 audit #8: always right under the page title (replaces D-1026's second paragraph in the notice box).
+      const anchor = document.querySelector("main h1");
+      if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
       else document.querySelector("main").prepend(box);
     }
-    box.className = inBox ? `wp-in ${state}` : `wp ${state}`;
-    box.replaceChildren(...[el("b", { text: w.who }), w.now ? el("span", { text: w.now }) : null].filter(Boolean));   // R4-93: a null child would show the word "null"
+    box.className = `wp ${state}`;
+    box.replaceChildren(...[el("b", { text: w.who }), w.now ? el("span", { text: " " + w.now })   /* RL3 nit: a space between the two sentences */ : null].filter(Boolean));   // R4-93: a null child would show the word "null"
   }
 
   async function read() {

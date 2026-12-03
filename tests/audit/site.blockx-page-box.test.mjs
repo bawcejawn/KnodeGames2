@@ -24,7 +24,7 @@ test("Block X: exactly one box, first in <main>, with that sentence", () => {
 test("Block X: the page's own intro paragraph and three steps are gone; the title keeps Rules and Ruler links", () => {
   assert.doesNotMatch(html, /class="bx-steps"/, "the three-step box moved out (its facts are in How it works)");
   assert.doesNotMatch(html, /Guess which producer signs it\. Smaller producers score more/, "the long intro moved out");
-  assert.match(html, /<div class="bx-intro">\s*<h1>Who Signs Block X<\/h1>\s*<p class="bx-links"><a href="#how" id="rules-link">Rules<\/a> · <a href="ruler\.html">Ruler<\/a><\/p>\s*<\/div>/);
+  assert.match(html, /<div class="bx-intro">\s*<h1>Who Signs Block X<\/h1>\s*<p class="bx-links"><a href="#how" id="rules-link">Rules<\/a> · <a href="ruler\.html">Block count<\/a><\/p>\s*<\/div>/);
   assert.match(js, /\$\("rules-link"\)[\s\S]{0,200}\.open = true/, "the Rules link opens the How it works fold-out");
 });
 
