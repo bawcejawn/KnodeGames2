@@ -50,6 +50,7 @@ import { pobAbi } from "./token-abi.ts";
 import { formatProduction, loadSigners, signerFromBlockItem, type SignedBlock } from "./production.ts";
 import { contractManaVerdict } from "./mana.ts";
 import { contractMetadata, checkMeta, sha256OfMeta, type Check } from "./chaincheck.ts";
+import { watchedContracts, codeWatch } from "./code-watch.ts";
 import { vaultView, vaultResultsPass, vaultFinalizePass, vaultAlerts, recentGameWeeks, vaultStatus, sharedRulesWeek, questionWeekShared, testWeeks, type VaultCtx, type VaultMemo, type SendResult } from "./vault.ts";
 import { writeSummary } from "./alert-summary.mjs";
 
@@ -203,6 +204,8 @@ type BotState = {
   /** For each open question (by paramsHash): how many VHP readings the bot has recorded and the newest one's height.
    *  An older, validly sealed list put back in the question file is noticed against this (audit F-02). */
   vhpLists?: Record<string, { n: number; last: number }>;
+  /** Audit AB-057: the authorize switches of Race picks, Picks and the Mana sponsor as last seen (bot/code-watch.ts). */
+  codeFlags?: Record<string, string>;
   /** The Desk as last seen (audit D1-04): its settings, KOIN balance and total KOIN paid out by swaps. */
   desk?: { settings: string; koin: string; koinOut: string; at: number };
   /** The vault's game list as last seen (v6): a change is reported once. */
@@ -629,6 +632,13 @@ async function healthPass(ctx: Ctx, bs: BotState) {
     if (o !== 0 && o !== 1000) ownerAlert(`orphan-outcome:${id}:${o}:${q?.data_hash ?? ""}`, `Orphan question #${id} (it matches no question file) has outcome ${o} on chain, not VOID. Only the operator key or the owner key can set that: if you did not, a key may be compromised. The owner can void it with correct_question.`);
   }
   if (ctx.desk) await deskHealth(ctx, bs, ownerAlert);
+  // Audit AB-057: Race picks, Picks and the Mana sponsor take new code from their own key, two of them at once, so their
+  // code is checked hourly too (bot/code-watch.ts), against the wasmSha256 each deployment file on main records.
+  if (ctx.metadata && ctx.chain.kind === "koinos") {
+    const w = watchedContracts((f) => { try { return readJson(f, null); } catch { return null; } });
+    if (w.missing.length) ownerAlert(`code-watch-files:${w.missing.join(",")}`, `The code watch can't check ${w.missing.join(", ")}: no contract address or wasmSha256 in the file (audit AB-057).`);
+    bs.codeFlags = await codeWatch(w.list, ctx.metadata, bs.codeFlags ?? {}, ownerAlert, (t) => log(t));
+  }
   // v6: game announcements, changes to the game list, owner corrections and voided game weeks.
   const view = await vaultView(ctx.chain);
   if (view) bs.games = vaultAlerts(view, st, await recentGameWeeks(ctx.chain, view, st.weeksClosed, st.c), ownerAlert, bs.games);
@@ -2174,12 +2184,15 @@ export function generatorRunner(dir: string, extra: string[] = []) {
   };
 }
 
-/** For the website's producer lookup: the last two days of blocks (signer, time, transaction count) as one compact
- *  file, so a visitor's browser reads one file instead of ~144 requests to the public node. The bot holds no push
+/** For the website's producer lookup: the last seven days of blocks plus 2 hours (signer, time, transaction count) as
+ *  one compact file, so a visitor's browser reads one file instead of up to ~1,000 requests to the public node. Owner
+ *  7:05 PM, 2 Dec: "Last 3 days" / "Last 7 days" were slow because the old 2-day file didn't reach back far enough, so
+ *  the page read everything from the chain. 7 days = 201,600 blocks (the page's MAX_BLOCKS); the extra 2,400 cover the
+ *  bot's hour of lag behind the chain top. About 1.8 MB (about 0.5 MB gzipped). The bot holds no push
  *  token (audit H-1): it writes the file to SNAPSHOT_OUT, and the workflow's publish job checks its shape and puts it
  *  on the branch "blocks-data" as a single commit that is replaced every run (no history piles up). Display only:
  *  the page spot-checks it against the chain and falls back to reading blocks itself if anything differs. */
-const SNAPSHOT_BLOCKS = 57_600;
+export const SNAPSHOT_BLOCKS = 204_000;
 export function publishBlockSnapshot(P: Paths) {
   const out = E.SNAPSHOT_OUT;
   if (!out) return;
