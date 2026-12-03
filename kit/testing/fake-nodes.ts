@@ -20,6 +20,8 @@ export type World = {
   /** G7: block times for blockTime(h). Default: block h at blockT0 + h × 3 s (blockT0 default: the world's time − lib × 3 s). */
   blockTimes?: (h: number) => number;
   blockT0?: number;
+  /** Card mode: block ids for blockId(h). Default: 0x + 64 hex from h (the same on every honest node). */
+  blockIds?: (h: number) => string;
   /** The vault's game registrations (FC-26). Missing: every game is registered and earns from week 0. */
   games?: Record<number, { from_week: number; last_week_plus_one?: number; closed?: number[] } | null>;
 };
@@ -94,6 +96,14 @@ export function fakeNode(label: string, w: () => World, f: Faults = {}): KitNode
       if (!Number.isSafeInteger(h) || h < 1 || h > lib) throw new Error(`${label}: block ${h} isn't there`);
       const t = wd.blockTimes ? wd.blockTimes(h) : (wd.blockT0 ?? wd.time - lib * 3000) + h * 3000;
       return f.tweak ? f.tweak("blockTime", { h }, t) : t;
+    },
+    async blockId(h: number) {
+      const wd = w(), lib = wd.lib ?? 1000;
+      f.calls?.push(`${label}:blockId`);
+      if (fails.has("blockId")) throw new Error(`${label}: node down (blockId)`);
+      if (!Number.isSafeInteger(h) || h < 1 || h > lib) throw new Error(`${label}: block ${h} isn't there`);
+      const id = wd.blockIds ? wd.blockIds(h) : "0x" + h.toString(16).padStart(64, "0");
+      return f.tweak ? f.tweak("blockId", { h }, id) : id;
     },
   };
 }

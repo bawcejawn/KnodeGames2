@@ -55,6 +55,9 @@ export type VhpCtx = {
    *  Both throw NotYet past the data's last block (the round stays PENDING, never a guess). */
   signer(h: number): string;
   signedCount(producer: string, H0: number, H1: number): number;
+  /** The Ruler's producers file of block-hour n (vhp-data p/h/<n>.json), parsed; NotYet until past due, then null if
+   *  still missing (void "no data", never a guess). See sources/vhp-ruler.ts. */
+  producersAt(n: number): any | null;
 };
 /** G7: the first IRREVERSIBLE block whose time is at or after a UTC time (ms), on the node this call reads; the kit
  *  pins both nodes to the same last irreversible block and compares the answers like any read. Throws NotYet while
@@ -86,7 +89,12 @@ export type Decided = Map<string, "card" | "fallback">;
  *  only ever decided with its schedule file; one without it by its cancel time is cancelled by the kit (void). */
 /** picks (game.json "resultNeedsPicks", card mode): this round's picks, sorted by wallet, as the kit already read them
  *  on both nodes. Only a game that declares it gets them; its result may then depend on who picked (per-player cards). */
-export type ResultCtx = { vhp?: VhpCtx; blockAt?: BlockAt; fallback?: Fallback; schedule?: any; decided?: Decided; picks?: Pick[] };
+export type ResultCtx = { vhp?: VhpCtx; blockAt?: BlockAt; fallback?: Fallback; schedule?: any; decided?: Decided; picks?: Pick[];
+  /** Card mode (resultNeedsPicks): copies of any round's picks this run already read (sorted by wallet; [] if none). */
+  picksOf?: (roundId: string) => Pick[];
+  /** Card mode: the id (0x-hex) of an IRREVERSIBLE block, read on both nodes and compared (a Disagree: pending + alert);
+   *  NotYet above the two nodes' lower last irreversible block. */
+  blockIdAt?: (height: number) => Promise<string> };
 export type ReadCtx<I = unknown> = RoundCtx<I> & { read: NodeReader; decided?: Decided };
 
 export type PicksSource = { source: "picks-contract" | "race-picks" | "vault-answers" | "none"; gameId?: number };
