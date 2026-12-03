@@ -108,7 +108,34 @@
           "seal": "6bf2ada23c9b5d0bac1e21462d81534a8a9eb6bf06ff92ac050238035bf56dd0"
         }
       ],
-      "vhpSeal": "824b2dbf0ee3ba18b2e1a4f4a8094f9552a2054246f52fe4c54463851b271bde"
+      "vhpSeal": "824b2dbf0ee3ba18b2e1a4f4a8094f9552a2054246f52fe4c54463851b271bde",
+      "result": {
+        "void": false,
+        "option": 2,
+        "value": "98.8%",
+        "dataHash": "c042ffdd031e16119c7c203da55b6f65e2a6e3e867f9dc20e98efa97f8801392",
+        "resolvedAt": "2026-12-03T17:31:59.240Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41586050,
+          "decidedHeight": 41606051,
+          "readings": [
+            41601717,
+            41603196,
+            41604401,
+            41605624
+          ],
+          "readingsInWindow": 4,
+          "values": {
+            "network": {
+              "release": "2295848607526566",
+              "end": "2297764597771967",
+              "change": "+0.08%",
+              "height": 41601717
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D4-00-2",
@@ -213,7 +240,34 @@
           "seal": "a6fe1b3b4714707db778316d0f5677136ac1902ec9584b1122f7593320a2ea32"
         }
       ],
-      "vhpSeal": "747cb036667322343f1cf427da7f75d06ef43c76354ffa4438942bd5e0093dc8"
+      "vhpSeal": "747cb036667322343f1cf427da7f75d06ef43c76354ffa4438942bd5e0093dc8",
+      "result": {
+        "void": false,
+        "option": 1,
+        "value": "58",
+        "dataHash": "c042ffdd031e16119c7c203da55b6f65e2a6e3e867f9dc20e98efa97f8801392",
+        "resolvedAt": "2026-12-03T17:31:59.240Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41586050,
+          "decidedHeight": 41606055,
+          "readings": [
+            41601717,
+            41603196,
+            41604401,
+            41605624
+          ],
+          "readingsInWindow": 4,
+          "values": {
+            "network": {
+              "release": "2295848607526566",
+              "end": "2297764597771967",
+              "change": "+0.08%",
+              "height": 41601717
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D4-00-3",
@@ -323,9 +377,17 @@
             "1DAHmrQJMAbn4FmMMrew78wPUizjVdbBrd": "86847460327306"
           },
           "seal": "298c0ad811efaccd7c1ac0afe2017833e14f8e34a28eaaa7bbcd1a583c2ba769"
+        },
+        {
+          "height": 41606769,
+          "readAt": "2026-12-03T18:08:29.673Z",
+          "values": {
+            "1DAHmrQJMAbn4FmMMrew78wPUizjVdbBrd": "86812625289835"
+          },
+          "seal": "5d6747d0bff59fd59d7da39b9601338471b1e37089160eae745c607c4fb2f338"
         }
       ],
-      "vhpSeal": "653e52b8c74a9530fc8f86278bf0c9ea0a0c62f8289039ba31b8c3297e16aafe"
+      "vhpSeal": "253fa00d3c7d4a4b8632178c343ec3c248d75e4040fa08b2367565ce05749761"
     },
     {
       "id": "W006-D4-00-4",
@@ -422,7 +484,34 @@
           "seal": "114b565189ba8275befa9ee63d815e73725912b75ea0cd2df994442b29366046"
         }
       ],
-      "vhpSeal": "a8151ab8515ffeaf1910a2f093284ab9361a51906d47ab17ce2ecbd9ed37df8c"
+      "vhpSeal": "a8151ab8515ffeaf1910a2f093284ab9361a51906d47ab17ce2ecbd9ed37df8c",
+      "result": {
+        "void": false,
+        "option": 1,
+        "value": "28.140 s",
+        "dataHash": "c042ffdd031e16119c7c203da55b6f65e2a6e3e867f9dc20e98efa97f8801392",
+        "resolvedAt": "2026-12-03T17:31:59.240Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41586050,
+          "decidedHeight": 41606055,
+          "readings": [
+            41601717,
+            41603196,
+            41604401,
+            41605624
+          ],
+          "readingsInWindow": 4,
+          "values": {
+            "network": {
+              "release": "2295848607526566",
+              "end": "2297764597771967",
+              "change": "+0.08%",
+              "height": 41601717
+            }
+          }
+        }
+      }
     }
   ],
   "daySeal": "6cc41f09d5f8f488e20ea7d282263fba3b4a205d203a170c5a92aa6b976952c9"
