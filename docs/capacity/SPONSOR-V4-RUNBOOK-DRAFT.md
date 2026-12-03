@@ -10,6 +10,43 @@ DRAFT (Seed Sponsor, Wed 2 Dec 2026, 5:00 AM ET; exact testnet lines 10:30 AM; f
 - **Fail:** (a) refused with any chain error. Then v4 drops the self-pay rule; the other rules read only the sponsor's own Mana (checked by (c)).
 - **(c):** with `--pace 10` on, a pick is paid, so the sponsor can read its own Mana in `authorize`.
 
+## UPDATE Thu 3 Dec: the testnet is stalled, so use the private TEST CHAIN instead (D-1102)
+The Koinos Foundation testnet has made no block since 23 Nov (Library, 10:50 AM). Do NOT run the testnet lines below. The same question is answered on Architecture's private test chain (#363, runbook `claude/architecture/TESTCHAIN-RUNBOOK-2026-12-03.md`). That chain has its own throwaway keys, and its Mana comes from KOIN like mainnet.
+
+**When:** after #363 is merged and the test chain is started (its runbook steps 0–3, about 20 minutes the first time).
+
+**Owner lines (PowerShell; the TEST chain only; nothing touches mainnet):**
+1. Get this branch and build the v4 trial:
+   ```powershell
+   cd C:\knodegames2
+   git fetch origin seedsponsor/sponsor-v4
+   git switch seedsponsor/sponsor-v4
+   cd contracts\sponsor; npm ci --ignore-scripts; npm test; npm run check; cd ..\..
+   ```
+   Must show: `236 passed` (or more), then `All offline checks passed.`
+2. Dry run (reads only):
+   ```powershell
+   npx tsx tools/sponsor-testchain.ts C:\kg-testchain
+   ```
+   Must show: `RPC http://127.0.0.1:8180  chain id … (test chain, not mainnet)`, `OK    build is the v4 trial (d079d3399ef9…)`, the three wallets' Mana (sponsor about 100, rich about 1000, poor about 10), then `Dry run only`.
+3. Run it on the test chain:
+   ```powershell
+   npx tsx tools/sponsor-testchain.ts C:\kg-testchain --send
+   ```
+   Must show these lines, then `ALL PASS`:
+   - `OK    sponsor v4 uploaded on the spare wallet`
+   - `OK    settings: …`
+   - `PASS  would_pay rich (1000 Mana): "this wallet has its own Mana, so it pays for itself"`
+   - `PASS  would_pay poor (10 Mana): "the sponsor's Mana is at its reserve, so only withdrawals are paid now"`
+   - `PASS  rich sends with the sponsor as payer: refused: … has its own Mana, so it pays for itself …`
+   
+   Paste everything from `TEST-CHAIN CHECK` down to Seed Sponsor. No key ever appears in it.
+4. Back to main: `git switch main`.
+
+**If the last line says CHECK, not PASS:** the send was refused, but the node's error text doesn't name the reason. Seed Sponsor reads the pasted error. Either rule holds:
+- A refusal with no "insufficient"/"privilege" error means authorize ran and refused. The would_pay PASS lines show it's the own-Mana rule.
+- An error saying the call isn't allowed means get_account_rc can't run inside authorize. Then v4 uploads with self-pay OFF (`self_pay_mana = 0`), per Vault.
+
 ## Blockers
 1. ~~The testnet addresses~~ **RESOLVED (Wed 2 Dec 8:15 AM):** they are in the repo, `ops/testnet/config/sponsor.json` (game = the Vault v6 test copy `1MXay5…`, Picks `12xNet…`, VHP, KOIN, chain id, rpc). The tool looked in the old repo's `testnet/sponsor.json`, so every `--testnet` sponsor command failed. Fixed on the v4 branch (TESTNET_SPONSOR). `keys --testnet` still exists (it writes a new test sponsor wallet into `.env.testnet`, never printed).
 2. **The testnet page:** `ops/testnet/blockx-testnet.html` + `testnet-wallet.js` already ask the sponsor named in `ops/testnet/config/blockx.json` (`"sponsor"`) to pay for picks, with a fallback to the wallet's own Mana. `upload --testnet --send` writes that address in. To do: the open-and-click steps (how the owner serves the page locally), by Wed 9 PM.
