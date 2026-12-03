@@ -222,6 +222,7 @@
           <summary>Games</summary>
           <div class="dd-menu">
             <a href="games.html">All games</a>
+            <a href="daily-card.html"><span class="mi gi acc-sun" aria-hidden="true">🌙</span>Tonight's card</a>
             <a href="index.html#play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span>Daily Questions</a>
             <a href="race.html"><span class="mi gi acc-blue" aria-hidden="true">🏇</span>Producer Race</a>
             <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span>Who Signs Block X</a>
@@ -314,7 +315,7 @@
         <p class="note" id="bk-ruler" hidden></p>
         <h3>How to play</h3><p><b>1. Pick every winner</b> by Monday night. <b>2. One round a day</b> through Saturday, on real blocks. <b>3. Score points</b> for every right pick. Block producers go head to head, March Madness style.</p>
         <h3>The leaderboard</h3><p>Ranked by points; ties go to a right champion, then more right picks, then whoever sent their bracket first (the time of its last change). Brackets sent in the same block share a place, so a copy sent in the same block as the original ties it. The all-time board shares ties. Two boards: <b>Staked</b> (wallets with at least the vault's minimum stake, 1 VHP today, in the Bracket for the week; a wallet that withdrew during the week stays on this board but gets no share) and <b>Free play</b> (everyone else, guests too). The week's rewards go to the Staked board by the standard Knode Games rules: the top 30% with at least 1 point. On the Free play board, 1st and 2nd at the end of the week win 2 and 1 VHP, with at least 1 point; ties share the place.</p>
-        <h3>The week</h3><p>Sunday is review day: results are checked and paid from Monday. Seeding on Sunday 00:00 UTC, picks until Monday 23:55 UTC, one round a day, the final on Saturday. Sunday is the review day: the week's results are checked on chain and go final from Monday 00:00 UTC, and rewards can be claimed from Monday evening (Pacific time).</p>
+        <h3>The week</h3><p>Sunday is review day: the week's results are checked on chain and go final from Monday 00:00 UTC. Rewards can be collected by Thursday, once the vault has closed the week. Seeding on Sunday 00:00 UTC, picks until Monday 23:55 UTC, one round a day, the final on Saturday.</p>
         <h3>The field</h3><p>At seeding, every producer's exact VHP is averaged over the day before (about 28,800 blocks), read from the chain on two nodes. A producer's seeding VHP is the lower of that average and its average at the last seeding (a producer that wasn't there counts zero), so VHP lent to a producer, or moved to a new address, for one day buys nothing. The producers expected to sign at least 10 blocks in a 6-hour race make the field, biggest first. The bracket is the largest of 8, 16 or 32 that fits: 32 or more play Tuesday to Saturday, 16 to 31 Wednesday to Saturday, 8 to 15 Thursday to Saturday. Under 8, there is no bracket that week.</p>
         <h3>Your pick</h3><p>Fill in every winner, from the first round to the champion, between Sunday 00:00 and Monday 23:55 UTC. The whole bracket goes to the chain as one number in one transaction; you can change it until the lock.</p>
         <h3>A matchup</h3><p>Each round is played on one UTC day. A producer's index is the blocks it signed that day ÷ the blocks it was expected to sign from the effective VHP it held as the day began, rebuilt exactly from the chain's own VHP records. Koinos picks each block's signer in proportion to VHP, so a producer that keeps its VHP and signs its fair share scores about 100% whatever its size: a small producer can beat a big one. A block signed while holding more than the starting VHP counts for less, in proportion, so VHP added during the day neither helps nor hurts. The higher index goes through; an exact tie goes to the lower seed.</p>
@@ -338,6 +339,7 @@
   <div class="more-sheet" id="more-sheet" hidden>
     <nav class="more-panel" aria-label="More pages">
       <p class="ms-h">Play</p>
+      <a href="daily-card.html"><span class="mi gi acc-sun" aria-hidden="true">🌙</span><span>Tonight's card</span></a>
       <a href="index.html#play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span><span>Daily Questions</span></a>
       <a href="race.html"><span class="mi gi acc-blue" aria-hidden="true">🏇</span><span>Producer Race</span></a>
       <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span><span>Who Signs Block X</span></a>
@@ -378,7 +380,7 @@
       <p class="foot-node"><b>Run your own node:</b> <a href="https://www.koinosai.com/" target="_blank" rel="noopener">Koinos AI, your own AI and node</a> · <a href="run-node.html">Step by step with PowerShell and Docker</a></p>
       <div class="foot-row">
         <span>Knode Games runs fully on Koinos. Source-available.</span>
-        <span class="foot-links"><a href="index.html#welcome">New here? Quick tour</a> · <a href="trust.html">Trust</a> · <a href="fairness.html">Fairness</a> · <a href="terms.html">Terms &amp; risks</a> · <a href="install.html">Install app</a> · <a href="https://github.com/bawcejawn/KnodeGames2" target="_blank" rel="noopener">Source code</a></span>
+        <span class="foot-links"><a href="index.html#welcome">New here? Quick tour</a> · <a href="trust.html">Trust</a> · <a href="fairness.html">Fairness</a> · <a href="terms.html">Terms &amp; risks</a> · <a href="install.html">Install app</a> · <a href="https://x.com/KnodeGames" target="_blank" rel="noopener">Knode Games on X</a> · <a href="https://github.com/bawcejawn/KnodeGames2" target="_blank" rel="noopener">Source code</a></span>
       </div>
     </div>
   </footer>

@@ -56,7 +56,7 @@ test("a game card gives the game's length in blocks and roughly in time (14,400 
   assert.ok(js.includes('" in its next 14,400 blocks (about 12 hours)"'));
 });
 
-test("the look (D-730, D-732): one short box with Rules and Ruler links, 'the number', ▲ More / ▼ Fewer, a calm flash, a sticky Send bar", () => {
+test("the look (D-730, D-732): one short box with Rules and Ruler links, 'the number', ▲ More / ▼ Fewer, a calm flash, a Send bar fixed above the tab bar", () => {
   const css = read("overunder.css");
   const box = JSON.parse(fs.readFileSync(new URL("../../../tools/page-box.json", import.meta.url), "utf8"))["overunder.html"][1];
   assert.equal(box, "Free test game, no prizes yet. Pick a producer and call whether it signs more or fewer blocks than the number shown. A new game starts every 30 minutes.", "Marketing's box text (M-491), in the shared box (#94)");
@@ -66,7 +66,9 @@ test("the look (D-730, D-732): one short box with Rules and Ruler links, 'the nu
   assert.match(code, /\$\("help"\)\.open = true/, "the Rules link opens the rules box");
   assert.ok(js.includes('"The number"') && js.includes('"▲ More"') && js.includes('"▼ Fewer"'));
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.ou-g\.sent \{ animation: none; \}/, "no flash for people who ask for less motion");
-  assert.match(css, /\.ou-actions\.ready \{ position: sticky;/);
+  // RL3 (Wed 2 Dec): sticky can't leave its section, so on a phone the bar is fixed above the tab bar and main gets room
+  assert.match(css, /\.ou-actions\.ready \{ position: fixed; left: 0; right: 0; bottom: calc\(var\(--ou-tabbar-h\) \+ env\(safe-area-inset-bottom, 0px\)\);/);
+  assert.match(css, /main \{ padding-bottom: calc\(var\(--ou-tabbar-h\) \+ 84px\); \}/);
 });
 
 test("declutter (page standard, owner M-703): cancelled starts are hidden, the small print lives in Rules, the result time is said", () => {

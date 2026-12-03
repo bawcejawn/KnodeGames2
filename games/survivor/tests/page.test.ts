@@ -162,3 +162,14 @@ test("page source: built with textContent (no HTML strings), the rules come from
   assert.ok(/https:\/\/raw\.githubusercontent\.com\/bawcejawn\/KnodeGames2\/games-data\//.test(html), "the CSP allows the games-data branch");
   assert.ok(/<details class="fold" id="curious" hidden>/.test(html) && /c\.hidden = \$\("mine-box"\)\.hidden && \$\("standings-box"\)\.hidden/.test(js), "an empty For the curious row stays hidden (Repo Lens #R3-30)");
 });
+
+test("D-1081 clarity: one plain sentence, a top box with one button, later days folded under \"Pick ahead\"", () => {
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.ok(html.includes("Pick one block producer each day. If yours is one of the day's unluckiest, you lose a life. Lose both lives and you're out. The last players still in top the season."), "the game in one sentence, no prize promise");
+  assert.ok(!/players standing win/.test(html) && html.includes("Play days are Monday to Saturday. Results show the morning after."), "Vault and RL6 words");
+  assert.ok(/id="now-box"/.test(html) && /<button class="btn btn-primary sv-now-btn" type="button" id="now-btn" hidden>/.test(html), "the top box and its one button");
+  assert.ok(/<details class="fold sv-ahead" id="ahead" hidden>/.test(html), "later days fold");
+  assert.ok(/function renderNow\(\)/.test(js) && /list\.replaceChildren\(rows\[0\]\)/.test(js), "the next day stays open, the rest fold");
+  assert.ok(!/out-zone\?/.test(js), "no jargon in the picker");
+  assert.ok(js.includes('document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]")'), "lock countdowns tick in the folded days too (RL7)");
+});
