@@ -98,6 +98,7 @@
 
     <section class="card dc-calls" id="dc-calls" aria-labelledby="dc-calls-h">
       <h2 id="dc-calls-h">Today's calls</h2>
+      <div id="dc-flow"></div>
       <div id="dc-rows" aria-live="polite"></div>
       <p class="dc-small" id="dc-sunday" hidden>Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday).</p>
     </section>
@@ -116,15 +117,11 @@
 
     <section class="dc-rest" id="dc-rest" hidden aria-labelledby="dc-rest-h">
       <h2 id="dc-rest-h">Play the rest</h2>
-      <p>Your streak is already safe today. These are optional first picks, still paid by the sponsor while your free picks for today last.</p>
+      <p>Your streak is already safe today. These are optional first picks, still paid by the sponsor while today's free Mana lasts.</p>
       <p class="dc-strip" id="dc-rest-meter"></p>
       <ul class="dc-rest-list" id="dc-rest-list"></ul>
     </section>
 
-    <div class="dc-bar" id="dc-bar">
-      <button type="button" class="btn btn-primary" id="dc-send" disabled>Send my picks</button>
-      <p class="dc-small" id="dc-hint">A first pick is free: Knode's Mana sponsor pays. Changes aren't sponsored, and they aren't made from this card.</p>
-    </div>
     <p class="dc-small dc-rest-under"><a href="#dc-rest" id="dc-rest-link">Play the rest</a> — More Block X blocks and the full game pages. Optional. Your streak is safe either way.</p>
 
     <div class="dc-pop" id="dc-pop" role="alertdialog" aria-modal="true" aria-labelledby="dc-pop-h" hidden></div>
@@ -206,6 +203,7 @@
   <script src="send-progress.js"></script>
   <script src="names.js"></script>
   <script src="weeks.js"></script>
+  <script src="card-flow.js"></script>
   <script type="module" src="daily-card.js"></script>
   <script src="vendor/posthog-1.438.13.js"></script>
   <script src="analytics.js"></script>

@@ -149,9 +149,15 @@ test("safety net, per board: nobody safe on a board saves that board's out-zone 
   const r2 = play(days, { [W[0]]: [P[0]], [W[1]]: [P[15]] });
   assert.equal(r2.players.get(W[0]).log, "v");
   assert.equal(r2.players.get(W[1]).log, "f"); assert.equal(r2.players.get(W[1]).lives, 1);
-  // a void pick isn't a loss, so it switches the net off for the others on its board
+  // AB-071 (owner D1, option B): a void pick costs its picker no life, but it isn't a safe pick, so it doesn't switch the
+  // net off: with no safe pick on the board, the out-zone pick is saved and the void pick still costs nothing.
   const r3 = play([field10(1, [P[0]], [P[5]])], { [W[0]]: [P[0]], [W[1]]: [P[5]] });
-  assert.equal(r3.players.get(W[0]).log, "o");
+  assert.equal(r3.players.get(W[0]).log, "v"); assert.equal(r3.players.get(W[0]).lives, 2);
+  assert.equal(r3.players.get(W[1]).log, "x"); assert.equal(r3.players.get(W[1]).lives, 2);
+  assert.deepEqual(r3.players.get(W[1]).used, [P[5]], "the void producer still counts as used");
+  // one real safe pick on the board still switches the net off, void or not
+  const r4 = play([field10(1, [P[0]], [P[5]])], { [W[0]]: [P[0]], [W[1]]: [P[5]], [W[2]]: [P[2]] });
+  assert.equal(r4.players.get(W[0]).log, "o"); assert.equal(r4.players.get(W[2]).log, "s");
 });
 
 test("board end: after the day that leaves 2 or fewer (if more than 2 started), or none, or after day 12", () => {

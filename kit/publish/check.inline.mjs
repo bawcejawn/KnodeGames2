@@ -191,7 +191,11 @@ export const STATES = ["open", "pending", "final"];
  *  week's start and after its last round, [[wallet, state], …] sorted (carried state, FC-5); extras: records-only JSON
  *  (Weekly Rival). None of these is recomputed here (the publish job runs no game code): the recorder's two-node
  *  reads, the stability wait and the HOLD on a changed final guard them, and the hash covers them. */
-export const WEEK_OPT_KEYS = ["inputs", "carry", "next", "extras", "cards", "fallbacks", "season"];
+//  B3 (K1b, D-212): firstStaked, a season game's later weeks: the season's first-week stakers (sorted addresses); only
+//  they can have staked rows or the staked board in the season (tally). stakesUnread (an open copy only): this run
+//  didn't read the week's stakes (the vault's are read only after the week ends, RECORDER §2.5), so every row shows
+//  as free play until the week's own run; nothing is paid from an open copy.
+export const WEEK_OPT_KEYS = ["inputs", "carry", "next", "extras", "cards", "fallbacks", "season", "firstStaked", "stakesUnread"];
 const FALLBACK_GRACE_MS = 48 * 3_600_000;
 /** Optional keys after those, NOT in the week hash: vhpTo, the last block of the ruler data the run used (#G-69 G69-1). */
 export const WEEK_META_KEYS = ["vhpTo"];
@@ -258,6 +262,18 @@ const isStateList = (xs) => {
   return true;
 };
 
+const isAddrList = (xs) => {
+  if (!Array.isArray(xs) || xs.length > MAX_PLAYERS) return false;
+  for (let i = 0; i < xs.length; i++) if (!isAddr(xs[i]) || (i > 0 && cmp(xs[i - 1], xs[i]) >= 0)) return false;
+  return true;
+};
+/** B3 (K1b, AB-070 D-1015): a week file's season stakers, sorted: peak at least the week's min, voided IGNORED. A week's
+ *  stake was in place when the week began (a deposit counts from the next week) and a withdrawal never lowers the peak,
+ *  so a wallet that withdraws mid-season keeps its season board. Payment is separate: tally still pays no voided row. */
+export function seasonStakers(j) {
+  const min = BigInt(j.min);
+  return j.players.filter((p) => BigInt(p[2]) >= min).map((p) => p[0]).sort(cmp);
+}
 /** "" when the week file is in the kit's shape for this game and name, else why not. */
 export function weekShape(j, name, cfg) {
   const k = weekClock(cfg);
@@ -274,6 +290,11 @@ export function weekShape(j, name, cfg) {
   // K1: a season game's week file names its season's first week (at most seasonWeeks − 1 weeks back).
   if (!!cfg.seasonWeeks !== (j.season !== undefined)) return cfg.seasonWeeks ? "a season game's week file must name its season" : "season in a game without seasons";
   if (j.season !== undefined && !(Number.isSafeInteger(j.season) && j.season >= 0 && j.season <= j.week && j.week - j.season < cfg.seasonWeeks)) return "bad season (its first week, at most seasonWeeks − 1 weeks back)";
+  // B3 (K1b): a season week after the season's first names the first week's stakers; no other week does.
+  const laterSeasonWeek = j.season !== undefined && j.season < j.week;
+  if (laterSeasonWeek !== (j.firstStaked !== undefined)) return laterSeasonWeek ? "a season's later week must name its first-week stakers (firstStaked, K1b)" : "firstStaked outside a season's later week";
+  if (j.firstStaked !== undefined && !isAddrList(j.firstStaked)) return `bad firstStaked (sorted wallet addresses, at most ${MAX_PLAYERS})`;
+  if (j.stakesUnread !== undefined && !(j.stakesUnread === true && j.state === "open")) return "stakesUnread is only an open copy's, and only true";
   if (j.vhpTo !== undefined && !(cfg.vhpData && Number.isSafeInteger(j.vhpTo) && j.vhpTo >= 0)) return cfg.vhpData ? "vhpTo must be a block number" : "vhpTo in a game without ruler data";
   if (j.cards !== undefined && !isCardList(j.cards)) return "bad cards (sorted [settings, sha256] pairs, no sha256 twice)";
   // #G-24 Info: a ruler game's decided rounds each come from a card (cardPerRound, on by default): at least as many
@@ -417,6 +438,7 @@ export function tally(j, cfg) {
   const min = BigInt(j.min);
   const minRounds = cfg.entry?.minRounds ?? 1, minPoints = Math.max(1, cfg.entry?.minPoints ?? 1), floor = Math.max(1, cfg.minPts ?? 0);
   const acc = j.players.map(() => ({ pts: 0, counted: 0, answers: 0, at: 0 }));
+  const firstSet = Array.isArray(j.firstStaked) ? new Set(j.firstStaked) : null;
   let complete = true;
   for (const [, , fun, st, rows] of j.rounds) {
     if (!fun && st === "p") complete = false;
@@ -436,9 +458,12 @@ export function tally(j, cfg) {
     const stake = voided ? 0n : BigInt(stakeS);
     const peak = BigInt(peakS) > stake ? BigInt(peakS) : stake;
     const ok = !voided && counted >= minRounds && pts >= minPoints;
-    const staked = ok && stake > 0n && stake >= min && pts >= floor;
+    // B3 (K1b, D-212): in a season's later weeks only the first week's stakers can be staked; a later-only staker's
+    // points stay on the free board (no staked row, and no free prize: its peak is still at least the min).
+    const inFirst = !firstSet || firstSet.has(a);
+    const staked = ok && inFirst && stake > 0n && stake >= min && pts >= floor;
     const free = ok && peak < min;
-    rows.push({ a, pts, counted, answers: x.answers, at: voided ? 0 : x.at, staked, free, ranked: staked, board: peak >= min && !voided ? "staked" : "free", place: 0 });
+    rows.push({ a, pts, counted, answers: x.answers, at: voided ? 0 : x.at, staked, free, ranked: staked, board: inFirst && peak >= min && !voided ? "staked" : "free", place: 0 });
   });
   const stakedRows = rows.filter((r) => r.staked).sort((u, v) => v.pts - u.pts || cmp(u.a, v.a));
   const paid = paidSet(stakedRows, cfg.payoutRule);
@@ -677,7 +702,7 @@ export function readWeekFolder(dir, cfg) {
   return { manifest: m, week: partsToWeek(parts, cfg) };
 }
 
-const NAMES = new RegExp(`^(board\\.json|live\\.json|alltime\\.json|W([0-9]{3}|[1-9][0-9]{3})\\.json|vault/(HOLD-|RELEASE-)?W${VNUM}\\.json|inputs/W${VNUM}\\.json|schedule/r[0-9]{5}\\.json)$`);
+const NAMES = new RegExp(`^(board\\.json|live\\.json|alltime\\.json|health\\.json|W([0-9]{3}|[1-9][0-9]{3})\\.json|vault/(HOLD-|RELEASE-)?W${VNUM}\\.json|inputs/W${VNUM}\\.json|schedule/r[0-9]{5}\\.json)$`);
 const ISO = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/;
 const same = (a, b) => a !== null && b !== null && Buffer.compare(a, b) === 0;
 const isHold = (h, cfg, w) => !!h && typeof h === "object" && Object.keys(h).join() === "game,week,reason" && h.game === cfg.game && h.week === w && typeof h.reason === "string" && h.reason.length > 0 && h.reason.length <= 300;
@@ -840,6 +865,13 @@ export function checkGame(cfg, inDir, pubDir, now, release = "", cardsOk = null,
       if (j.seen.at < now - FRESH_MS) { hold(f, "new content first read long before this run, by this job's clock"); continue; }
       if (j.state !== "open" && j.seen.at < j.end) { hold(f, "an ended week first read before its end"); continue; }
     }
+    // B3 (K1b): firstStaked is rebuilt from the season's first week file (published, or this run's): final, except
+    // under an open copy (display only), which may follow a pending first week.
+    if (j.firstStaked !== undefined) {
+      const fw = okWeeks.get(j.season) ?? pubWeek(j.season);
+      if (!fw || !(fw.state === "final" || (j.state === "open" && fw.state === "pending"))) { hold(f, `its season's first week (${j.season}) isn't ${j.state === "open" ? "published" : "final"}: firstStaked can't be checked (K1b)`); continue; }
+      if (JSON.stringify(seasonStakers(fw)) !== JSON.stringify(j.firstStaked)) { hold(f, `its firstStaked isn't week ${j.season}'s season stakers (K1b)`); continue; }
+    }
     if (j.state === "open") {
       if (!(cfg.liveWeek && w === cw)) { hold(f, "an open week other than this week, by this job's clock"); continue; }
     } else {
@@ -891,6 +923,20 @@ export function checkGame(cfg, inDir, pubDir, now, release = "", cardsOk = null,
     else if (lw.final !== false || lw.start !== k.start(cw) || !Array.isArray(lw.rows) || !lw.rows.every(rowOk)) hold("live.json", "not an open week's board rows");
     else if (Date.parse(b.updated) > now + FUTURE_SLACK_MS) hold("live.json", "updated in the future by this job's clock");
     else publish.push("live.json");
+  }
+
+  // Recorder health (claude/architecture/RECORDER-HEALTH-DESIGN-2026-12-02.md): health.json is for the owner's alerts
+  // and the watchdog; nothing is paid from it and no page reads it. Judged by its shape and clock only.
+  if (files.includes("health.json")) {
+    const p = parseCanon(readRaw(inDir, "health.json"));
+    const b = p.ok ? p.v : null, op = b?.open;
+    const entryOk = ([key, e]) => typeof key === "string" && key.length <= 120 && e && typeof e === "object" && !Array.isArray(e)
+      && Object.keys(e).join() === "first,text" && nat(e.first) && e.first <= b.at && typeof e.text === "string" && e.text.length <= 300;
+    if (!p.ok) hold("health.json", p.why);
+    else if (!b || Object.keys(b).join() !== "v,at,target,open" || b.v !== 1 || !nat(b.at) || !nat(b.target) || b.target < 1_800_000 || b.target > 172_800_000
+      || !op || typeof op !== "object" || Array.isArray(op) || Object.keys(op).length > 50 || !Object.entries(op).every(entryOk)) hold("health.json", "not the health file's shape");
+    else if (b.at > now + FUTURE_SLACK_MS) hold("health.json", "stamped in the future by this job's clock");
+    else publish.push("health.json");
   }
 
   // Vault files: HOLD only added; RELEASE only the owner's (KC-3); W<n> only for a final week, inside the vault's window,

@@ -108,6 +108,11 @@
       "name": "Last Node Standing",
       "results": "games-data:lastnode/vault",
       "boardCap": 2000
+    },
+    "16": {
+      "name": "More or Fewer",
+      "results": "games-data:overunder/vault",
+      "kit": { "payoutRule": "d152", "vaultValues": "dense255", "entry": { "minRounds": 1, "minPoints": 1 }, "sundayFunRound": false, "roundsCorrectable": false, "liveWeek": false, "rolling": { "roundMin": 30, "gameMin": 720, "leadMin": 5, "scheduleFromMin": 213, "scheduleToMin": 140, "cancelAfterMin": 135 } }
     }
   },
   "safeWasmSha256": "04c27c1acde570b97a430dea403d41aab47e083ae30115353ee5f89932dad0bb"

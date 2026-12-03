@@ -250,9 +250,10 @@ async function chainedHours(A: RulerNode, B: RulerNode, prevText: string, first:
   return texts;
 }
 /** One recorder run: the next irreversible block-hours after the newest published one (prevText), as hour texts. */
-export async function recordHours(A: RulerNode, B: RulerNode, prevText: string, opts: { maxHours?: number; maxChained?: number; waitMs?: number; pollMs?: number; rounds?: number; log?: (s: string) => void } = {}) {
+export async function recordHours(A: RulerNode, B: RulerNode, prevText: string, opts: { maxHours?: number; maxChained?: number; waitMs?: number; pollMs?: number; rounds?: number; nearBlocks?: number; nearWaitMs?: number; log?: (s: string) => void } = {}) {
   const log = opts.log || console.log, prev = JSON.parse(prevText);
-  const [ha, hb] = await Promise.all([A.head(), B.head()]), lib = Math.min(ha.lib, hb.lib);
+  const [ha, hb] = await Promise.all([A.head(), B.head()]);
+  let lib = Math.min(ha.lib, hb.lib);
   const first = prev.n + 1;
   if (lib - prev.to > BEHIND_ALERT) {
     const h = ((lib - prev.to) / 1200).toFixed(1);
@@ -266,6 +267,20 @@ export async function recordHours(A: RulerNode, B: RulerNode, prevText: string, 
   }
   let last = first - 1;
   while (last + 1 - first < (opts.maxHours ?? 6) && (last + 2) * D.HOUR - 1 <= lib) last++;
+  // D-921/D-922 (M-899): a near miss. If the next block-hour's last block is only a few blocks from irreversible
+  // (default 100 blocks, about 5 minutes), wait for it here instead of leaving it to the next start (30 to 60 minutes
+  // later). Same rule as always: the hour is recorded only once its last block is irreversible on BOTH nodes.
+  const end = (first + 1) * D.HOUR - 1, near = opts.nearBlocks ?? 100, nearWait = opts.nearWaitMs ?? 6 * 60000;
+  if (last < first && end - lib <= near && nearWait > 0) {
+    log(`block-hour ${first} ends at ${end}, irreversible is ${lib} (${end - lib} blocks short): waiting up to ${nearWait / 60000} minutes`);
+    const t0 = Date.now();
+    while (lib < end && Date.now() - t0 <= nearWait) {
+      await sleep(opts.pollMs ?? 15000);
+      const [a2, b2] = await Promise.all([A.head(), B.head()]);
+      lib = Math.min(a2.lib, b2.lib);
+    }
+    if (lib >= end) last = first;
+  }
   if (last < first) { log(`nothing to record: block-hour ${first} ends at ${(first + 1) * D.HOUR - 1}, irreversible is ${lib}`); return []; }
   const from = first * D.HOUR, to = (last + 1) * D.HOUR - 1;
   log(`recording block-hours ${first} … ${last} (blocks ${from} … ${to}) on ${A.name} and ${B.name}`);

@@ -68,6 +68,12 @@ jobs:
           WATCH_PRODUCER: ${{ vars.PERSONAL_PRODUCER }}
           WATCH_LABEL: personal node
           WATCH_MINUTES: "30"
+      # Recorder health, part 2 (claude/architecture/RECORDER-HEALTH-DESIGN-2026-12-02.md): a kit game with no finished
+      # run in 2 x its freshness target, or a game paid last week with no vault file 12 h before this week's results
+      # deadline, emails once (reminder every 12 h). Read-only: public data branches, no token.
+      - name: Check the recorders
+        if: ${{ always() }}
+        run: node bot/watch-recorders.mjs
       - run: test -f watch-state.json || echo '{}' > watch-state.json
         if: always()
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0

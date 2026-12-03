@@ -32,7 +32,7 @@ function run(loop, mine, otherPath) {
   return { r, mine: show(`${mine}/board.json`), other: show("lastnode/board.json") };
 }
 
-for (const [file, mine] of [["games.yml", "blockx"]]) {   // kit-games.yml has the same loop and its own test (#164, kit/tests/render.test.ts)
+for (const [file, mine] of [["games.yml", "blockx"], ["combo.yml", "combo"]]) {   // combo.yml: AB-072 part 2 (#199's condition)   // kit-games.yml has the same loop and its own test (#164, kit/tests/render.test.ts)
   test(`${file}: a refused games-data push is retried on the new tip; the other recorder's file is kept`, { skip: NO_BASH }, () => {
     const ok = run(retryLoop(file), mine, "lastnode/board.json");
     assert.equal(ok.r.status, 0, ok.r.stderr + ok.r.stdout);
@@ -46,3 +46,17 @@ for (const [file, mine] of [["games.yml", "blockx"]]) {   // kit-games.yml has t
     assert.equal(bad.mine, "x");
   });
 }
+
+// AB-072 part 2: combo.yml's checks also read blockx/ (Block X legs, FC2-1), so a Block X change meanwhile refuses too.
+test("combo.yml: if blockx changed meanwhile (its checks read it), nothing is pushed", { skip: NO_BASH }, () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "games-retry-"));
+  assert.equal(sh(d, "git init -q --bare r.git && git init -q s && cd s && mkdir -p combo blockx && echo 1 > combo/board.json && echo 1 > blockx/W006.json && git add . && git commit -qm i && git push -q ../r.git HEAD:refs/heads/games-data").status, 0);
+  const r = sh(d, `remote="file://${d}/r.git"; mkdir w && cd w && git init -q && git fetch -q --depth 1 "$remote" games-data && parent=$(git rev-parse FETCH_HEAD) && git read-tree "$parent"
+    echo 2 > ../new && git update-index --add --cacheinfo "100644,$(git hash-object -w ../new),combo/board.json"; tree=$(git write-tree); commit=$(git commit-tree "$tree" -p "$parent" -m mine)
+    (cd ../s && echo x > blockx/W006.json && git commit -qam other && git push -q ../r.git HEAD:refs/heads/games-data)
+    sleep() { :; }
+    ${retryLoop("combo.yml")}`);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /blockx changed on games-data while this run checked it/);
+  assert.equal(sh(d, "git --git-dir=r.git show games-data:combo/board.json").stdout.trim(), "1");
+});

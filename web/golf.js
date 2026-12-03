@@ -31,6 +31,7 @@
   let weeks = { this: null, last: null };
   let showing = "this";
   let club = null;
+  let history = [];   // "Your record" (owner 5:07 PM, bots' "my record across all games"): every published Golf week, oldest first
   let readFailed = false;   // the last read of the week files failed (not a 404): the card says nothing about the course
   const me = () => (window.KWallet && isAddr(window.KWallet.address) ? window.KWallet.address : "");
 
@@ -76,10 +77,16 @@
     }
     const { card, whose } = pick(wf, who);
     const live = wf.holes.filter((h) => h.status !== "skipped");
-    const counted = live.length >= 2 ? live.length - 1 : 0;
+    // Bug 1 (owner bots, 2 Dec): a live hole with too few scorers isn't on anyone's card yet, so it must not read
+    // "Didn't play · Lost ball". A hole counts when it is on the cards (every card has every counted hole); with no
+    // cards yet, a live hole counts unless the recorder gave a reason it doesn't.
+    const onCards = new Set(wf.cards.flatMap((c) => c.holes.map((x) => x[0])));
+    const counts = (h) => h.status !== "skipped" && (wf.cards.length ? onCards.has(h.id) : !h.why);
+    const scoring = live.filter(counts);
+    const counted = scoring.length >= 2 ? scoring.length - 1 : 0;
     const state = wf.final ? "final" : Date.now() >= wf.end ? "results being checked" : "in play";
     // D-1081 / UI Hub rule 3: numbers first, words short. "Free play" and "after the mulligan" live in the Rules fold.
-    $("card-sub").textContent = `${weekLabel(wf.week)} · ${state} · ${live.length} holes · par ${G.PAR * counted}`
+    $("card-sub").textContent = `${weekLabel(wf.week)} · ${state} · ${live.length} holes${scoring.length < live.length ? ` (${scoring.length} counting)` : ""} · par ${G.PAR * counted}`
       + (whose === "leader" ? " · the leader's card" : "");
     const byHole = new Map(card ? card.holes.map((x) => [x[0], x]) : []);
     let n = 0;
@@ -90,6 +97,12 @@
           el("td", { class: "num" }, el("span", { class: "gf-tag", text: "Skipped" }), el("span", { class: "gf-name", text: h.why || "" })));
       }
       n++;
+      if (!counts(h)) {
+        const game = gameCell(h.id, h.name);
+        return el("tr", { class: "gf-off" }, el("td", { class: "gf-hole", text: String(n) }), game,
+          el("td", { class: "hide-sm gf-place", text: "–" }), el("td", { class: "num", text: "–" }),
+          el("td", { class: "num" }, el("span", { class: "gf-tag", text: wf.final ? "Not counted" : "Not counted yet" }), el("span", { class: "gf-name", text: h.why || "" })));
+      }
       const x = byHole.get(h.id);
       const s = x ? x[1] : G.LOST;
       const dropped = card && card.mulligan === h.id;
@@ -128,6 +141,13 @@
 
   // "Your move" (D-1081, UI Hub rule 2): one sentence and one primary button. A guest is sent to the games list;
   // a wallet sees its round in one line and the next hole it can still play.
+  // The holes this wallet played: the ones on its card, plus a live hole not counted yet whose rows list it (bug 1).
+  function playedBy(wf, card, who) {
+    const out = new Set(card ? card.holes.filter((x) => x[2] !== null).map((x) => x[0]) : []);
+    for (const h of wf.holes) if (Array.isArray(h.rows) && h.rows.some((r) => Array.isArray(r) && r[0] === who)) out.add(h.id);
+    return out;
+  }
+
   function drawNext() {
     const wf = weeks.this, who = me(), t = $("next-t"), btn = $("next-btn");
     const go = (text, label, href) => { t.textContent = text; btn.textContent = label; btn.setAttribute("href", href); };
@@ -140,7 +160,7 @@
     if (!wf || !who) return go("No round yet: play any game this week to start one.", "Play a game", "games.html");
     const live = wf.holes.filter((h) => h.status !== "skipped");
     const card = wf.cards.find((c) => c.a === who);
-    const played = new Set(card ? card.holes.filter((x) => x[2] !== null).map((x) => x[0]) : []);
+    const played = playedBy(wf, card, who);
     const n = live.filter((h) => played.has(h.id)).length;
     const so = card ? ` · ${G.toParText(card.toPar)} so far` : "";
     const next = live.find((h) => h.id !== G.CLUBHOUSE && !played.has(h.id));
@@ -156,7 +176,7 @@
     const box = $("todo-box");
     if (!wf || !who || wf.final) { box.hidden = true; return; }
     const card = wf.cards.find((c) => c.a === who);
-    const played = new Set(card ? card.holes.filter((x) => x[2] !== null).map((x) => x[0]) : []);
+    const played = playedBy(wf, card, who);
     const todo = wf.holes.filter((h) => h.status !== "skipped" && !played.has(h.id));
     box.hidden = !todo.length;
     $("todo").replaceChildren(...todo.map((h) => {
@@ -184,12 +204,50 @@
       : `${n} feature${n === 1 ? "" : "s"} earned: ${G.NAMES[G.clubStrokes(n)]} on the Clubhouse hole. Each one is kept for good; doing it again adds nothing.`;
     $("club-list").replaceChildren(...all.map((f) => el("span", { class: mine[f] !== undefined ? "gf-club-on" : "gf-club-off", text: `${mine[f] !== undefined ? "✓" : "○"} ${nameOfF(f)}` })));
   }
+  // Your record: per game, the weeks this wallet played it, its best counted place and where it stands this week; plus
+  // its best Golf finish. From Golf's own week files (a few KB each), loaded after the first screen is drawn.
+  function drawRecord() {
+    const box = $("record"), who = me();
+    const all = history.length ? history : [weeks.last, weeks.this].filter(Boolean);
+    box.hidden = !who || !all.length;
+    if (box.hidden) return;
+    const per = new Map();   // id -> { name, played, best, bestWeek }
+    let rounds = 0, bestFinish = null;
+    for (const wf of all) {
+      const card = wf.cards.find((c) => c.a === who);
+      if (card) { rounds++; if (!bestFinish || card.place < bestFinish.place) bestFinish = { place: card.place, of: wf.cards.length, week: wf.week }; }
+      for (const h of wf.holes) {
+        if (h.id === G.CLUBHOUSE) continue;
+        const r = per.get(h.id) || { name: games.get(h.id)?.name || h.name, played: 0, best: null, bestWeek: null };
+        if (Array.isArray(h.rows) && h.rows.some((x) => Array.isArray(x) && x[0] === who)) r.played++;
+        const x = card && card.holes.find((y) => y[0] === h.id);
+        if (x && x[2] && (r.best === null || x[2] < r.best)) { r.best = x[2]; r.bestWeek = wf.week; }
+        per.set(h.id, r);
+      }
+    }
+    const now = weeks.this, mine = now && now.cards.find((c) => c.a === who);
+    const thisWeek = (id) => {
+      const h = now && now.holes.find((y) => y.id === id);
+      if (!h || h.status === "skipped") return "–";
+      const x = mine && mine.holes.find((y) => y[0] === id);
+      if (x && x[2]) return `${ord(x[2])} of ${x[3]}`;
+      return Array.isArray(h.rows) && h.rows.some((y) => Array.isArray(y) && y[0] === who) ? "Played, not counted yet" : "Not played yet";
+    };
+    $("record-sub").textContent = rounds
+      ? `${rounds} Block Golf week${rounds === 1 ? "" : "s"} on the scorecard · best finish ${ord(bestFinish.place)} of ${bestFinish.of} (${weekLabel(bestFinish.week)}).`
+      : "No Block Golf scorecard yet. Play any game this week to start one.";
+    const rows = [...per.entries()].filter(([, r]) => r.played || r.best).sort((a, b) => b[1].played - a[1].played || a[1].name.localeCompare(b[1].name));
+    $("record-rows").replaceChildren(...(rows.length ? rows.map(([id, r]) => el("tr", {}, gameCell(id, r.name), el("td", { class: "num", text: String(r.played) }),
+      el("td", { class: "num", text: r.best ? `${ord(r.best)} (${weekLabel(r.bestWeek)})` : "–" }), el("td", { text: thisWeek(id) })))
+      : [el("tr", {}, el("td", { colspan: "4", text: "No games played in Block Golf weeks yet." }))]));
+  }
+
   // GAME-PAGE-STANDARD (M-607): the board lives on the Leaderboards page (index.html#leaderboard/golf), not here.
   function drawAll() {
-    drawCard(); drawNext(); drawTodo(); drawClub();
+    drawCard(); drawNext(); drawTodo(); drawClub(); drawRecord();
     // Repo Lens #R3-29: the "For the curious" row shows only when something inside it does (not for a guest, a final
     // week, or before the Clubhouse is on the course).
-    $("curious").hidden = $("todo-box").hidden && $("clubhouse").hidden;
+    $("curious").hidden = $("todo-box").hidden && $("clubhouse").hidden && $("record").hidden;
   }
 
   $("wk-this").addEventListener("click", () => { showing = "this"; drawCard(); });
@@ -218,6 +276,12 @@
       const ok = files.filter((f) => f && f.v === 1 && Array.isArray(f.holes) && Array.isArray(f.cards));
       weeks.this = ok[ok.length - 1] || null;
       weeks.last = ok.length > 1 ? ok[ok.length - 2] : null;
+      // Your record: the older weeks load after the first screen (small files; at most 12 weeks).
+      const older = list.slice(-12, -2);
+      Promise.all(older.map((w) => fetchJson(DATA + wName(w)).catch(() => null))).then((more) => {
+        history = [...more, ...ok].filter((f) => f && f.v === 1 && Array.isArray(f.holes) && Array.isArray(f.cards));
+        drawRecord(); $("curious").hidden = $("todo-box").hidden && $("clubhouse").hidden && $("record").hidden;
+      });
       club = await fetchJson(DATA + "clubhouse.json").catch(() => null);
       say(weeks.this ? "" : "No Block Golf week yet.");
       readFailed = false;

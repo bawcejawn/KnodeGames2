@@ -231,3 +231,6 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
 /* RL3 + RL6 CHANGE on ef549988 (owner's complaint, D-1081): the Leaderboard's wallet names stay on one line too. */
 .ln #board-box td.mono { white-space: nowrap; }
 .ln #board-box .champ .mono { display: block; word-break: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* IDEAS 2 (2 Dec): "Your node right now", one line under the run card during a race. */
+.ln-where { margin: 6px 0 0; font-weight: 700; font-size: 15px; }
+.ln-recap { margin: 0 0 6px; padding: 8px 10px; border-radius: 10px; background: var(--ln-panel-2); border: 1px solid var(--ln-line); font-size: 15px; }
