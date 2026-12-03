@@ -3,7 +3,7 @@
   "orphans": [],
   "lastCompound": 41592767,
   "warnings": [],
-  "lastProduced": 41607797,
+  "lastProduced": 41608924,
   "producedByDay": {
     "1436": 53,
     "1437": 53,
@@ -13,27 +13,23 @@
     "1441": 54,
     "1442": 43,
     "1443": 59,
-    "1444": 28
+    "1444": 30
   },
-  "producerScannedTo": 41607936,
+  "producerScannedTo": 41608951,
   "settings": "{\"min_stake\":\"100000000\",\"min_stake_next\":\"0\",\"min_stake_next_week\":\"0\",\"max_sponsor_rc\":\"0\",\"min_sponsor_rc\":\"0\",\"paused\":false}",
-  "sealedAt": 41607874,
+  "sealedAt": 41608937,
   "desk": {
     "settings": "{\"fee_bps\":1000,\"min_swap\":\"100000000\",\"max_swap\":\"0\",\"paused\":false,\"timelock\":\"172800000\"}",
-    "koin": "27940149664",
+    "koin": "28791888669",
     "koinOut": "976228607899",
-    "at": 1796325126940
+    "at": 1796328561440
   },
   "deskProducerKey": "AzCYCDLDa49PPVHKk60xQbOErS6XY1TcEA8bkSo8Sk6E",
   "notified": [],
   "vhpLists": {
-    "1c8e7261474fcc669f6046928594383e6cce97eb348cbc9495c3d0c7dab8749f": {
-      "n": 17,
-      "last": 41606769
-    },
     "9cd13d5ff96ba1d97491cb4a42d9571462b0f6e2546591656cff1b68f105a2d3": {
-      "n": 6,
-      "last": 41607934
+      "n": 7,
+      "last": 41608997
     }
   },
   "manaByDay": {
@@ -174,5 +170,5 @@
     "Picks": "call=true tx=true upload=true",
     "Mana sponsor": "call=false tx=true upload=false"
   },
-  "seal": "656e7d738e893c8e12f210807b4bceada7b395396b9c5f22b008899597932b86"
+  "seal": "1f5fa1358d92bc82be8c71a206e093439a735be04d7e1f57f42f5124ae580e65"
 }

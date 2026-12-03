@@ -703,7 +703,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 4,
+      "chainDataHash": "0xc5481b65ed20810d1b9a552bd1ad1585fb651bbbb863ee8e1b466810b39091fb"
     }
   ],
   "daySeal": "f1b23e68d3313fa76d35b4064392d512759b2859eec30489ddf16f868a0eb20c"
