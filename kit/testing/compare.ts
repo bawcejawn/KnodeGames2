@@ -12,7 +12,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-export type CompareHook = { compare?: (oldFile: any, newFile: any, name: string) => string[]; files?: RegExp };
+// isFinal (Golf, #274): what "final" means for this game's files, for the shadow's finalOnly compare. Without it a file is
+// final when it says `state: "final"` (the kit's own week files). Golf's week files say `final: true` (D-1035).
+export type CompareHook = { compare?: (oldFile: any, newFile: any, name: string) => string[]; files?: RegExp; isFinal?: (json: any, name: string) => boolean };
 export type CompareReport = {
   slug: string;
   files: number;                       // files compared (present on both sides)
@@ -20,6 +22,7 @@ export type CompareReport = {
   agreed: { file: string; line: string }[];
   onlyLive: string[];                  // published by the old recorder, missing from the kit's output
   onlyKit: string[];                   // written by the kit, not published by the old recorder
+  notComparable: string[];             // finalOnly: files not final on both sides (a live week, or published only before the shadow began)
   same: boolean;                       // no unexplained difference and no file on one side only
 };
 
@@ -70,15 +73,52 @@ export function compareFile(liveRaw: string, kitRaw: string, name: string, hook:
 }
 
 /** Compares the live folder with the kit's folder for one game. */
-export function compareFolders(slug: string, liveDir: string, kitDir: string, hook: CompareHook = {}, agreedIn: string[] = []): CompareReport {
+/** A JSON file that says it is final (`state: "final"`). Files without a state (board.json, index.json) are not "final". */
+export function isFinal(raw: string, name = "", hook: CompareHook = {}): boolean {
+  try {
+    const j = JSON.parse(raw);
+    return hook.isFinal ? !!hook.isFinal(j, path.posix.basename(name)) : !!j && typeof j === "object" && j.state === "final";
+  } catch { return false; }
+}
+
+/** Compares the live folder with the kit's folder for one game.
+ *  finalOnly (the shadow job, part 2): only files final on BOTH sides are compared. A file final on one side only, or not
+ *  final anywhere, is listed as not comparable; a file the kit finalised that live never published is still a difference. */
+export function compareFolders(slug: string, liveDir: string, kitDir: string, hook: CompareHook = {}, agreedIn: string[] = [], opts: { finalOnly?: boolean } = {}): CompareReport {
   const want = (f: string) => (hook.files ? hook.files.test(path.posix.basename(f)) || hook.files.test(f) : f.endsWith(".json"));
   const live = listFiles(liveDir).filter(want), kit = listFiles(kitDir).filter(want);
   const kitSet = new Set(kit), liveSet = new Set(live);
   const rules = agreedIn.map(asRule);
-  const rep: CompareReport = { slug, files: 0, diffs: [], agreed: [], onlyLive: live.filter((f) => !kitSet.has(f)), onlyKit: kit.filter((f) => !liveSet.has(f)), same: false };
+  const rep: CompareReport = { slug, files: 0, diffs: [], agreed: [], onlyLive: live.filter((f) => !kitSet.has(f)), onlyKit: kit.filter((f) => !liveSet.has(f)), notComparable: [], same: false };
+  if (opts.finalOnly) {
+    // Published live before the shadow began (or a live week): nothing to compare yet.
+    rep.notComparable.push(...rep.onlyLive); rep.onlyLive = [];
+    // The kit finalised a week the old recorder never published: a real difference. Anything else: not comparable.
+    const kitOnly = rep.onlyKit; rep.onlyKit = [];
+    for (const f of kitOnly) (isFinal(fs.readFileSync(path.join(kitDir, f), "utf8"), f, hook) ? rep.onlyKit : rep.notComparable).push(f);
+    // RL1 (#274): a week final in live that the kit should have finalised by now is a difference (a kit that stops
+    // finalising can't pass the shadow weeks). "By now" = from the kit's first week up to, not including, its newest final week.
+    const wk = (f: string) => { const m = /W(\d{3,4})/.exec(f); return m ? Number(m[1]) : null; };
+    const kitWeeks = kit.map(wk).filter((w): w is number => w !== null);
+    const kitFinal = kit.filter((f) => isFinal(fs.readFileSync(path.join(kitDir, f), "utf8"), f, hook)).map(wk).filter((w): w is number => w !== null);
+    if (kitWeeks.length && kitFinal.length) {
+      const first = Math.min(...kitWeeks), newest = Math.max(...kitFinal);
+      for (const f of live) {
+        const w = wk(f);
+        if (w === null || w < first || w >= newest || !isFinal(fs.readFileSync(path.join(liveDir, f), "utf8"), f, hook)) continue;
+        if (!kitSet.has(f) || !isFinal(fs.readFileSync(path.join(kitDir, f), "utf8"), f, hook)) {
+          rep.notComparable = rep.notComparable.filter((x) => x !== f);
+          rep.diffs.push({ file: f, line: `${f}: final in live, not final in the kit` });
+        }
+      }
+    }
+  }
   for (const f of live.filter((x) => kitSet.has(x))) {
+    if (rep.diffs.some((d) => d.file === f)) continue;
+    const a = fs.readFileSync(path.join(liveDir, f), "utf8"), b = fs.readFileSync(path.join(kitDir, f), "utf8");
+    if (opts.finalOnly && !(isFinal(a, f, hook) && isFinal(b, f, hook))) { rep.notComparable.push(f); continue; }
     rep.files++;
-    for (const line of compareFile(fs.readFileSync(path.join(liveDir, f), "utf8"), fs.readFileSync(path.join(kitDir, f), "utf8"), f, hook))
+    for (const line of compareFile(a, b, f, hook))
       (matches(line, rules) ? rep.agreed : rep.diffs).push({ file: f, line });
   }
   for (const f of rep.onlyLive) { const line = `${f}: only in live`; if (matches(line, rules)) { rep.agreed.push({ file: f, line }); } }
@@ -86,7 +126,14 @@ export function compareFolders(slug: string, liveDir: string, kitDir: string, ho
   const agreedFiles = new Set(rep.agreed.filter((x) => /: only in (live|kit)$/.test(x.line)).map((x) => x.file));
   rep.onlyLive = rep.onlyLive.filter((f) => !agreedFiles.has(f));
   rep.onlyKit = rep.onlyKit.filter((f) => !agreedFiles.has(f));
-  rep.same = rep.diffs.length === 0 && rep.onlyLive.length === 0 && rep.onlyKit.length === 0;
+  // Golf (#274): no vacuous pass. In the shadow, comparing nothing (every file "not comparable") is not "the same"...
+  // RL1 (#274): ...but a game's first shadow week (the kit has only the week it started in) compares nothing and is not a
+  // failure. "Should have compared something" = both sides hold a week older than the newest week on either side.
+  const wkOf = (f: string) => { const m = /W(\d{3,4})/.exec(f); return m ? Number(m[1]) : null; };
+  const allWeeks = [...live, ...kit].map(wkOf).filter((w): w is number => w !== null);
+  const newestWeek = allWeeks.length ? Math.max(...allWeeks) : null;
+  const pastWeekOnBoth = newestWeek !== null && live.some((f) => kitSet.has(f) && wkOf(f) !== null && (wkOf(f) as number) < newestWeek);
+  rep.same = rep.diffs.length === 0 && rep.onlyLive.length === 0 && rep.onlyKit.length === 0 && (!opts.finalOnly || rep.files > 0 || !pastWeekOnBoth);
   return rep;
 }
 
@@ -96,7 +143,7 @@ export async function loadHook(slug: string, root = process.cwd()): Promise<Comp
   const f = path.join(root, "games", slug, "compare.ts");
   if (!fs.existsSync(f)) return {};
   const m = await import(pathToFileURL(f).href);
-  return { compare: m.compare, files: m.files };
+  return { compare: m.compare, files: m.files, isFinal: m.isFinal };
 }
 
 /** One alert line per difference, naming the game and the file (the shared compare job's alert). */
