@@ -194,7 +194,6 @@ function start() {
     card = all.filter((r) => r.locksAt - now >= D.LOCK_HIDE_MS || r.existing != null).sort((a, b) => a.locksAt - b.locksAt);
     rest = [];
     moveOldBasket();
-    await readMeter();
     loaded = true;
     const sig = `${me() || ""}|${card.map((r) => `${r.key}:${r.existing}:${r.unread}`).join(",")}`;
     const fresh = !flow;
@@ -205,6 +204,11 @@ function start() {
     if (flow && !fresh && sig !== flowSig) flow.refresh();
     flowSig = sig;
     tickCard();
+    // Bot review bug 6 (Hub #323): the cards come from published files, so they paint first; the slower chain read of
+    // the Mana meter then fills in the status strip and the who-pays line.
+    await readMeter();
+    render();
+    if (flow && inFlow().length) flow.refresh();   // the who-pays line next to Send now knows the meter and the wallet's own Mana
   }
 
   // ── render ──

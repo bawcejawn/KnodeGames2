@@ -39,7 +39,7 @@ async function firstShown() {
 
 /** Load the page with a fake wallet, fake Picks contract and fake sponsor. pickRead(round) returns the pick or throws. */
 let loads = 0;
-async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, noFiles = false, ownRc = null } = {}) {
+async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, noFiles = false, ownRc = null, meterGate = null } = {}) {
   let abiLeft = abiFails, timer = null;
   const chain = new Map();   // round → number: what the fake chain holds after a send (read back by the page)
   const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ""), { url: "https://knodegames.com/daily-card.html", pretendToBeVisual: true, runScripts: "outside-only" });
@@ -48,6 +48,7 @@ async function load({ pickRead, kind = "guest", abiFails = 0, seed = {}, noFiles
   const vb = (v) => { const o = []; v = BigInt(v); do { let x = Number(v & 0x7fn); v >>= 7n; if (v > 0n) x |= 0x80; o.push(x); } while (v > 0n); return o; };
   class Provider { async getAccountRc() { if (ownRc === null) throw new Error("no rc"); return String(ownRc); }
     async readContract({ entry_point }) {
+    if (meterGate) await meterGate;   // holds the sponsor's meter reads (would_pay / get_config) until the test lets go
     const b = entry_point === 0xda1fd8f5 ? [0x08, 1, 0x18, ...vb(2800000000n), 0x20, ...vb(20000000000n)] : [0x08, 1, 0x30, ...vb(4000000000n)];
     return { result: koilib.utils.encodeBase64url(new Uint8Array(b)) };
   } }
@@ -263,4 +264,14 @@ test("PR C: Play the rest is a list of tiles, each one link with the game's own 
     assert.equal(sub, g.short);
   }
   assert.ok(doc.querySelectorAll("#dc-rest-list .dc-tile").length >= 5);
+});
+
+test("bot bug 6 (Hub #323): the cards paint before the chain read of the Mana meter finishes", async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { doc } = await load({ meterGate: gate });
+  await until(() => shown(doc));
+  assert.doesNotMatch(doc.getElementById("dc-status").textContent, /free Mana left/, "the meter is still reading");
+  release();
+  await until(() => /28 of 40 free Mana left/.test(doc.getElementById("dc-status").textContent));
 });
