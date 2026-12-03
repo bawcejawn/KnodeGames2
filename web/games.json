@@ -22,7 +22,7 @@
       "line": "One producer a day, two lives, each producer once a season. Two-week seasons; Season 1 is practice from Mon 30 Nov.",
       "board": { "data": "games-data/survivor/board.json", "decode": "days-lives", "earns": true, "hide": ["today", "all"],
         "soon": "The first Survivor board comes Sun 6 Dec after 7 PM ET. Until then, see The field on its page.",
-        "unranked": "The Staked board is for wallets staked in Survivor in the season's first week.",
+        "unranked": "Staking in Survivor isn't open yet: everyone plays on the Free play board.",
         "free": { "show": 6, "prize": "Survivor's Free play board pays no prizes; Season 1 is practice." },
         "columns": [{ "key": "days", "label": "Days in" }, { "key": "lives", "label": "Lives" }] } },
 

@@ -117,6 +117,8 @@ test("Survivor board: days-lives decode matches math.js, no raw standing shown, 
   assert.deepEqual(g.board.columns.map((c) => c.key), ["days", "lives"]);
   assert.deepEqual(g.board.hide, ["today", "all"], "a season standing has no Today and can't be added across weeks");
   assert.match(g.board.soon, /Sun 6 Dec after 7 PM ET/);
+  // Library D-1103 item 5 / Vault (Thu 3 Dec): Survivor isn't a vault game until its game-add, so nothing may suggest staking is open.
+  assert.equal(g.board.unranked, "Staking in Survivor isn't open yet: everyone plays on the Free play board.");
   assert.ok(g.board.soon.length <= 100 && g.board.unranked.length <= 160 && g.board.free.prize.length <= 160);
   assert.doesNotMatch(JSON.stringify(g.board), /\bbet\b|wager|gambl|jackpot|odds/i);
   const js = read("web/leaders.js");
