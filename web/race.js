@@ -885,6 +885,8 @@
   // ever chosen) starts in Simple; a player who already picked a tab keeps the full page. The choice is remembered.
   let simple = false;
   try { const s = localStorage.getItem("pr-simple"); simple = s === "1" || (s == null && localStorage.getItem("pr-type") == null); } catch { /* per-viewer convenience only */ }
+  // RL3 (2 Dec): save the new player's Simple at once, or Simple's own rtSelect(1) saves pr-type and visit 2 opens in All races.
+  if (simple && localStorage.getItem("pr-simple") == null) { try { localStorage.setItem("pr-simple", "1"); } catch { /* per-viewer convenience only */ } }
   const simpleOn = () => simple && typesLive();
   function rtMode() {
     const box = $("rt-mode"); if (!box) return;

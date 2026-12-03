@@ -36,6 +36,17 @@ test("a new player opens in Simple: the next 1-hour race only, one rule line, no
   assert.deepEqual(p.errors, []);
 });
 
+test("RL3: a new player still opens in Simple after a reload (the choice is saved on visit 1)", async () => {
+  const p1 = await page({ simple: "unset" });
+  assert.equal(p1.win.localStorage.getItem("pr-simple"), "1", "visit 1 saves Simple");
+  const kept = { type: p1.win.localStorage.getItem("pr-type"), simple: p1.win.localStorage.getItem("pr-simple") };
+  // Visit 2: the same browser storage (pr-type = "1" from Simple's own tab, pr-simple = "1").
+  const p2 = await page({ type: kept.type == null ? null : Number(kept.type), simple: kept.simple == null ? "unset" : kept.simple === "1" });
+  assert.ok(p2.doc.body.classList.contains("rt-simple"), "still Simple on visit 2");
+  assert.equal(p2.doc.getElementById("race-types").hidden, true);
+  assert.deepEqual(p2.errors, []);
+});
+
 test("All races brings back every length and 9 races; the choice is remembered; Simple goes back", async () => {
   const p = await page({ simple: "unset" });
   modeBtn(p, "All races").click(); await p.settle();
