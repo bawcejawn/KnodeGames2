@@ -927,3 +927,30 @@ test("SEC-05: a run with no prize due still records when it first saw a new swit
   await vaultResultsPass(ctx, async () => true);
   assert.equal(memo.prizeSeen?.["13:9:false:2026-12-08T10:00:00.000Z"], now, "seen at this run's chain time, with no prize due");
 });
+
+// ── SEC-14 (Audit-fix L2 on #341): a change the bot saw, then deleted from the file, alerts ONCE, naming it ──
+test("SEC-14: a seen switch change removed from the file alerts once (not once a week) and keeps its first-seen time", async () => {
+  const GEN = Date.UTC(2026, 9, 19), WK = 7 * 24 * 3_600_000;
+  const key = "13:9:false:2026-12-08T10:00:00.000Z", seenAt = GEN + 7 * WK + 30 * 3_600_000;
+  const run = async (now: number, memo: any) => {
+    const chain: any = {
+      read: async (m: string) => {
+        if (m === "list_games") return { games: [{ id: 13, name: "Last Node Standing", staked: true, free_prize: true, season_weeks: 1, from_week: 3, active: true }], proposals: [] };
+        if (m === "get_state") return { time: String(now), config: { genesis_time: String(GEN), week_length: String(WK), min_stake: "100000000" }, totals: { weeks_closed: String(Math.floor((now - GEN) / WK)) } };
+        if (m === "get_game") return { week: { closed: false, prize: "0" } };
+        throw new Error(m);
+      },
+    };
+    const ctx: VaultCtx = { chain, operator: {} as any, dryRun: true, problems: [], quiet: true, deployment: { vaultGames: {} },
+      readResults: () => null, readPrizeSwitches: () => ({ v: 1, games: { "13": [] } }), memo };
+    await vaultResultsPass(ctx, async () => true);
+    return ctx.problems.filter((p) => /no longer in prize-settings/.test(p));
+  };
+  const memo: any = { prizeSeen: { [key]: seenAt } };
+  const first = await run(seenAt + 3_600_000, memo);
+  assert.equal(first.length, 1, "one alert");
+  assert.ok(first[0].includes(key), "the alert names the change");
+  assert.deepEqual(await run(seenAt + 2 * 3_600_000, memo), [], "not again the same week");
+  assert.deepEqual(await run(seenAt + WK + 3_600_000, memo), [], "not again the next week");
+  assert.equal(memo.prizeSeen[key], seenAt, "the first-seen time is kept");
+});

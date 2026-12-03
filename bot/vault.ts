@@ -446,9 +446,10 @@ export async function vaultResultsPass(ctx: VaultCtx, send: Send, only?: { game:
   // published, not first when its week has already ended. An unreadable file only matters where a prize is due (below).
   if (memo) {
     const x = sw();
-    // SEC-14: a change the bot saw is gone from the file (a push deleted it): tell the owner once.
+    // SEC-14: a change the bot saw is gone from the file (a push deleted it): tell the owner once (one key per change,
+    // not per week: Audit-fix L1 on #341; pruneMemo keeps keys without a week number).
     if (!("error" in x)) for (const key of goneChanges(x.s, memo.prizeSeen ?? {}))
-      alert(`prize:${k.week}:gone:${key}`, `Free-prize switches: a change the bot saw on ${utc(memo.prizeSeen![key])} (${key}) is no longer in prize-settings/free-prizes.json. If you didn't remove it, someone pushed to that branch: check its history. The bot keeps the first-seen time, so re-adding it can't restart its clock.`);
+      alert(`prize:gone:${key}`, `Free-prize switches: a change the bot saw on ${utc(memo.prizeSeen![key])} (${key}) is no longer in prize-settings/free-prizes.json. If you didn't remove it, someone pushed to that branch: check its history. The bot keeps the first-seen time, so re-adding it can't restart its clock.`);
   }
   for (const g of view.games) {
     // Audit AB-065: two nodes that disagree hold this game's week (nothing posted or sealed); the others go on.
