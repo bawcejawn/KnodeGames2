@@ -544,6 +544,13 @@ import * as SP from "./js/lib/send-picks.js";
     } }, "Copy my race");
     return el("div", { class: "ln-share-row" }, btn, note, pre);
   }
+  /** "2026-12-02" → "Wed 2 Dec" (the recorder's day string; read as a calendar date, no time zone shift). */
+  function dayLabel(day) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+    if (!m) return day;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12));
+    return `${d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} ${+m[3]} ${d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}`;
+  }
   function renderMe(ev, df, res, st) {
     const box = $("me"), now = nowT(), who = me(), parts = [];
     $("me-who").textContent = !picksContract ? "" : who ? `as ${nameOf(who)}${W.kind === "guest" ? " (playing free as a guest)" : ""}` : "";
@@ -557,6 +564,12 @@ import * as SP from "./js/lib/send-picks.js";
         ...(pl ? [el("p", { class: "note", style: "margin:0", text: pl })] : []),
         el("button", { class: "ln-go ln-go-big", type: "button", onclick: () => (TESTNET || !W || typeof W.connect !== "function" ? walletButton() : W.connect()) }, "Play free: pick a node"));
       return;
+    }
+    // IDEAS 3: the last finished race (board.json's `today`), once the page has moved on to another day's race.
+    const bt = board && board.today;
+    if (!TESTNET && bt && typeof bt.day === "string" && bt.day !== ev.day) {
+      const recap = L.recapLine(board, who, dayLabel(bt.day));
+      if (recap) parts.push(el("p", { class: "ln-recap", text: recap }));
     }
     // Fix-check LNF-25: between the lock and the start, your locked pick for the race about to start.
     const locked = df && df.field && now < ev.start && now >= lockAt(ev.round) ? picksFor(ev) : null;
