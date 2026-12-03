@@ -43,7 +43,7 @@
       try { const d = await fetchJson(new URL("picks-data/deployment.json", ROOT)); if (isAddr(d.contract)) picks = d.contract; } catch { /* not live yet */ }
       NET = { rpc: Math.random() < 0.5 ? ["https://koinos.armana.io", "https://api.koinosblocks.com"] : ["https://api.koinosblocks.com", "https://koinos.armana.io"], data: "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/blockx/", raceData: "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/",
         cards: "race", picks, explorer: "https://koinosscan.com/address/", chainId: MAINNET_CHAIN_ID,
-        prize: "1st and 2nd at the end of the week win the free-play prize (2 and 1 VHP, from Week 4, the week of Mon 16 Nov)." };
+        prize: "1st and 2nd at the end of the week win the free-play prize (2 and 1 VHP)." };
       // The game whose weeks contain now, or the one the #game-N link asks for; both as tabs around the switch.
       const now = Date.now(), want = /^#game-(\d+)$/.exec(location.hash);
       const games = X.MAINNET_SCHEDULE.map((e) => ({ ...e.game, ...X.periodOf(e), name: e.game.id === X.MAINNET_HOURLY.id ? `Hourly (from ${new Date(X.periodOf(e).from).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })})` : "Every 2 hours" }));
@@ -89,8 +89,10 @@
   }
   // D-730: the start box's "Rules" link opens the "How it works" fold-out and scrolls to it (no hash change, so nothing reloads).
   const rulesLink = $("rules-link");
-  if (rulesLink) rulesLink.addEventListener("click", (e) => { const d = $("how"); if (!d) return; e.preventDefault(); d.open = true; d.scrollIntoView({ block: "start" }); });
+  if (rulesLink) rulesLink.addEventListener("click", (e) => { const d = $("how"); if (!d) return; e.preventDefault(); if ($("more-all")) $("more-all").open = true; d.open = true; d.scrollIntoView({ block: "start" }); });
   /** Testnet: one button per game in the settings (the real settings, and the fast test game). */
+  /** D-963 (UI Hub): the next recorder run, at :22 or :51 past the hour, in the player's own clock. */
+  const nextRunText = (now) => { for (let i = 1; i <= 60; i++) { const t = new Date(now + i * 60000); const m = t.getUTCMinutes(); if (m === 22 || m === 51) return t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } return ""; };
   function renderGameTabs() {
     const box = $("game-tabs");
     if (!box || !NET.games) return;
@@ -238,15 +240,18 @@
   }
 
   // ── the stage (the next target) and the open targets ──
-  const multText = (m) => (m == null ? "×?" : `×${fmt(m, 2)}`);
+  const multText = (m) => (m == null ? "points soon" : `${fmt(m, 2)} points`);   // D-957 (owner): plain points words, never a "×" sign
   const shareText = (x) => `${fmt(x * 100, x < 0.01 ? 2 : 0)}%`;
   /** Seconds until a height, from the head and ~3 s a block, counting down between heads. */
   const secsTo = (h) => Math.max(0, Math.round(((h - head.height) * X.BLOCK_MS - (Date.now() - head.seenAt)) / 1000));
   const mmss = (t) => { const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
+  /** RL6 audit item 5 (owner 2 Dec 2:45 PM): the one button stays off, saying so, until the target block number is known. */
+  const ctaWait = () => { const b = $("cta"); if (b) { b.disabled = true; b.textContent = "Waiting for the next block…"; } };
   function renderStage() {
-    if (!head || !$("stage")) return;
+    if (!$("stage")) return;
+    if (!head) return ctaWait();
     const rounds = offer(), r = rounds[0];
-    if (r == null) return;
+    if (r == null) return ctaWait();
     const x = G.target(r), lock = G.lockHeight(r), mine = myPicks.get(r), mineP = mine && mine.producers && mine.producers[0];
     $("head-num").textContent = fmt(head.height);
     $("head-line").textContent = `target block ${fmt(x)} · about ${clock(about(x))}`;
@@ -255,11 +260,13 @@
     const left = secsTo(lock);
     $("lock-clock").textContent = mmss(left);
     const line = $("lock-line");
-    line.replaceChildren(...[el("b", { id: "lock-clock", text: mmss(left) }), `until picks lock for block ${fmt(x)}`,
-      mineP ? el("span", { class: "mine", text: `Your pick: ${nameOf(mineP)}` }) : null].filter(Boolean));
+    line.replaceChildren(el("b", { id: "lock-clock", text: mmss(left) }), `until picks lock for block ${fmt(x)}`);
+    // D-1081: this round's pick on its own line, right above the one button.
+    if ($("your-pick")) $("your-pick").textContent = mineP ? `Your pick: ${nameOf(mineP)}` : "You haven't picked this round yet.";
     const span = G.ROUND, done = Math.min(span, Math.max(0, head.height - (lock - span)));
     $("lock-bar").style.setProperty("--p", `${(done / span) * 100}%`);
     $("cta").textContent = mineP ? "Change your pick" : "Pick who signs it";
+    $("cta").disabled = false;
   }
   let targetsKey = "";
   function renderTargets(force = false) {
@@ -280,26 +287,28 @@
     renderYou();
     const whoLine = $("picks-who");
     whoLine.replaceChildren();
-    if (!card && ps.length) whoLine.append("Showing the producers signing right now. Multipliers appear with the first handicap card (the recorder takes one within the hour).");
+    if (!card && ps.length) whoLine.append("Showing the producers signing right now. Points appear with the first handicap card (the recorder takes one within the hour).");
     if (!card && !TESTNET && picksContract && rounds.length) whoLine.append("Picks open when the next handicap card is published (within the hour).");
     // Late-card rule: the producers come from a card more than 2 hours old (the race recorder is late).
-    if (card && !TESTNET && Date.now() - card.at > X.CARD_LATE_MS) whoLine.append(el("span", { class: "bx-late", text: `Producers from the last handicap card (${dayTime(card.at)}); the next card is late. ` }));
-    if (funs) whoLine.append(el("span", { class: "bx-rest", text: " Sunday is review day: results are checked and paid from Monday. Sunday (UTC) targets are fun rounds: they count on Today and All time, not the week." }));
+    if (card && !TESTNET && Date.now() - card.at > X.CARD_LATE_MS) whoLine.append(el("span", { class: "bx-late", text: `Producers from the last handicap card (${dayTime(card.at)}). Updating. ${nextRunText(Date.now()) ? `Next update about ${nextRunText(Date.now())}. ` : ""}` }));
+    if (funs) whoLine.append(el("span", { class: "bx-rest", text: " Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday). Sunday (UTC) targets are fun rounds: they count on Today and All time, not the week." }));
     // R-BX-25: once the every-2-hours game's last target has passed, point to the hourly game.
     const ended = PERIOD.to !== Infinity && about(head.height) >= PERIOD.to - 10 * 60000 - G.LEAD * X.BLOCK_MS;
     if (!picksContract || !rounds.length) { list.replaceChildren(el("div", { class: "bx-empty" }, !picksContract ? "Picks open soon." : ended ? el("span", {}, `Block X is hourly from ${new Date(X.periodOf(X.MAINNET_SCHEDULE[1]).from).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}: `, el("a", { href: `#game-${X.MAINNET_HOURLY.id}`, text: "pick the hourly targets" }), ".") : "No target is open right now.")); return; }
     const cards = rounds.map((r, i) => {
       const h = G.target(r), mine = myPicks.get(r), mineP = mine && mine.producers && mine.producers[0];
-      const choice = drafts.get(r) || mineP || null;
+      const choice = drafts.get(r) || queue.get(r) || mineP || null;
       const noChanges = mine && Number(mine.changes) >= G.MAX_CHANGES;
       const chips = el("div", { class: "bx-chips", role: "radiogroup", "aria-label": `Who signs block ${fmt(h)}` },
-        ...(ps.length ? ps : []).map((p) => el("button", { type: "button", class: "bx-chip" + (p.a === mineP ? " picked" : ""), role: "radio", "aria-checked": String(p.a === choice), "data-chip": `${r}:${p.a}`, disabled: sending || noChanges ? "" : null,
+        ...(ps.length ? ps : []).map((p) => el("button", { type: "button", class: "bx-chip" + (p.a === mineP || p.a === queue.get(r) ? " picked" : ""), role: "radio", "aria-checked": String(p.a === choice), "data-chip": `${r}:${p.a}`, disabled: sending || noChanges ? "" : null,
           onclick: () => choose(r, p.a) },
           dot(p.a), el("span", { class: "bx-name", text: nameOf(p.a) }), el("span", { class: "bx-share", text: shareText(p.share) }), el("span", { class: "bx-mult", text: multText(card ? X.multiplier(card, p.a, about(h)) : p.mult) }))));
       if (!ps.length) chips.append(el("div", { class: "bx-empty", text: "Loading producers…" }));
       const changed = choice && choice !== mineP;
-      const btn = el("button", { type: "button", class: "bx-lockin", onclick: () => (who ? sendPick(r, choice) : startPlaying()) },
-        !who ? (TESTNET ? "Play free to pick" : "Connect to pick") : mineP && !changed ? "Picked" : mineP ? "Change pick" : "Lock in pick");
+      const tap = !who && oneTap();
+      const btn = el("button", { type: "button", class: "bx-lockin", onclick: () => (who ? sendPick(r, choice) : tap ? lockInAsGuest(r, choice) : startPlaying()) },
+        !who ? (tap ? "Play free: lock in" : TESTNET ? "Play free to pick" : "Connect to pick") : mineP && !changed ? "Picked" : mineP ? "Change pick" : "Lock in pick");
+      if (tap && (sending || !choice)) btn.disabled = true;
       if (who && (sending || !changed || used >= max || noChanges)) btn.disabled = true;
       const foot = el("div", { class: "bx-t-foot" },
         mineP ? el("span", { class: "bx-yours", text: `Yours: ${nameOf(mineP)}${noChanges ? " (no changes left)" : ""}` }) : el("span", { text: who && used >= max ? "Today's picks are used up" : choice ? `${nameOf(choice)} · about ${multText(card ? X.multiplier(card, choice, about(h)) : ps.find((p) => p.a === choice)?.mult)} if right` : "Choose a producer", title: "By the current handicap card. The card taken at or before the lock decides the score." }), btn);
@@ -309,21 +318,65 @@
             : edgeAt(r) ? el("em", { class: "bx-fun", title: "Due just before Sunday 00:00 UTC: if its block lands on Sunday, it counts on Today and All time, not the week", text: "May fall on Sunday: then a fun round" }) : null),
         chips, foot);
     });
-    // The soonest few, then the rest on request (6 on a wide screen, 3 on a phone).
-    const few = matchMedia("(max-width: 760px)").matches ? 3 : 6;
-    if (!showAll && cards.length > few) {
-      cards.length = few;
-      cards.push(el("button", { type: "button", class: "btn ghost bx-more", onclick: () => { showAll = true; renderTargets(true); } }, `Show all ${rounds.length} open targets`));
+    // D-1094 card mode (owner): one block at a time (the same blocks for everyone, the same picks and scoring:
+    // presentation only). Owner 2 Dec 2:10 PM: tapping a producer saves the pick and the next open block comes up by
+    // itself (see autoNext); Back, a progress strip and "Skip" stay. "Show all" lists them as before.
+    if (!showAll && cards.length > 1) {
+      const at = Math.max(0, rounds.indexOf(stepRound));
+      const go = (k) => { stepRound = rounds[Math.max(0, Math.min(rounds.length - 1, k))]; slideIn = true; renderTargets(true); const c = document.querySelector("#targets .bx-t"); if (c) c.focus({ preventScroll: true }); };
+      const card1 = cards[at];
+      card1.setAttribute("tabindex", "-1");
+      if (slideIn) { card1.classList.add("bx-t-in"); slideIn = false; }
+      const done = (r) => queue.has(r) || !!(myPicks.get(r) && myPicks.get(r).producers && myPicks.get(r).producers[0]);
+      const strip = el("div", { class: "bx-strip", "aria-hidden": "true" }, ...rounds.map((r, k) => el("i", { class: (done(r) ? "on" : "") + (k === at ? " now" : "") })));
+      const nav = el("div", { class: "bx-step", role: "group", "aria-label": "Open blocks" },
+        el("button", { type: "button", class: "btn btn-ghost", disabled: at === 0 ? "" : null, onclick: () => go(at - 1) }, "Back"),
+        el("span", { class: "bx-step-n", text: `Block ${at + 1} of ${rounds.length} · ${rounds.filter(done).length} picked` }),
+        el("button", { type: "button", class: "btn btn-ghost", disabled: at === rounds.length - 1 ? "" : null, onclick: () => go(at + 1) }, "Skip"));
+      const all = el("button", { type: "button", class: "btn ghost bx-more", onclick: () => { showAll = true; renderTargets(true); } }, `Show all ${rounds.length} open blocks`);
+      cards.length = 0; cards.push(strip, card1, nav, all);
     }
     list.replaceChildren(...cards);
     renderQueue();
   }
-  let showAll = false;
+  let showAll = false, stepRound = null, slideIn = false;   // D-1094: the block shown in card mode (null = the next one up)
+  /** Owner 2 Dec 2:10 PM (auto-advance): in card mode a first pick on a wallet that can batch goes straight into "Send my
+   *  picks" and the next open block without a pick comes up by itself. Nothing is sent until Send. A change, a guest or a
+   *  page without batching keeps the confirm box, as before. Returns true when it handled the tap. */
+  function autoNext(r, a) {
+    if (showAll || !batchOn() || !me()) return false;
+    const mine = myPicks.get(r);
+    if (mine && mine.producers && mine.producers.length) return false;   // D-743: a change is never in a batch
+    const max = usage ? Number(usage.max_picks_per_day) || G.PICKS_PER_DAY : G.PICKS_PER_DAY, used = usage ? Number(usage.picks_today) || 0 : 0;
+    if (!queue.has(r) && (queue.size >= SEND_MAX || used + queue.size >= max)) {
+      pickModal("info", queue.size >= SEND_MAX ? `Your ${SEND_MAX} picks are ready` : "Today's picks are used up", [queue.size >= SEND_MAX ? "Send them before you pick more. They are in \"Send my picks\" above the blocks." : `Today's ${max} picks are used up once these are sent (changes count). More after 00:00 UTC.`], [okBtn("OK")]);
+      return true;
+    }
+    queue.set(r, a); drafts.delete(r);
+    const rs = offer(), i = rs.indexOf(r), free = (x) => !queue.has(x) && !(myPicks.get(x) && myPicks.get(x).producers && myPicks.get(x).producers[0]);
+    const nx = rs.slice(i + 1).find(free) ?? rs.slice(0, Math.max(0, i)).find(free);
+    if (nx != null) { stepRound = nx; slideIn = true; }
+    renderTargets(true);
+    const c = document.querySelector("#targets .bx-t"); if (c) c.focus({ preventScroll: true });
+    return true;
+  }
   const etaText = (r) => `about ${clock(about(G.target(r)))} · locks in ${dur(secsTo(G.lockHeight(r)) * 1000)}`;
   // Owner, 5 Nov: "after they select the producer it gives a pop up to pick them or x out and select another".
   // Tapping a producer opens one small box: the pick, what it scores, and two buttons (Pick / Choose another).
+  /** Growth change 3: a new visitor on mainnet picks first and plays free in one tap (no wallet sheet first). */
+  const oneTap = () => !TESTNET && !me() && !!(W && typeof W.playGuest === "function" && typeof W.guestReady === "function" && W.guestReady());
+  async function lockInAsGuest(r, producer) {
+    if (!producer || sending) return;
+    let a = null;
+    try { a = await W.playGuest(); } catch (e) { return pickModal("bad", "Couldn't start free play", [String((e && e.message) || e)], [okBtn("OK")]); }
+    if (!a || !me()) return;   // cancelled (for example a missing guest the player chose not to replace): nothing sent
+    await loadMine();
+    sendPick(r, producer);
+  }
   function choose(r, a) {
+    if (!me() && oneTap()) { drafts.set(r, a); renderTargets(true); const c = document.querySelector(`[data-chip="${r}:${a}"]`); if (c) c.focus(); return; }
     if (!me()) { drafts.set(r, a); startPlaying(); return; }
+    if (autoNext(r, a)) return;
     drafts.set(r, a); renderTargets(true);
     const chip = document.querySelector(`[data-chip="${r}:${a}"]`); if (chip) chip.focus();   // the box returns focus here
     const mine = myPicks.get(r), mineP = mine && mine.producers && mine.producers[0];
@@ -334,7 +387,7 @@
     // D-743: a change is never in a batch, so only a first pick can be added to "Send my picks".
     const add = batchOn() && !mineP ? el("button", { class: "btn ghost", type: "button", onclick: () => { queue.set(r, a); closeModal(); renderQueue(); } }, "Add to my picks") : null;
     pickModal("info", `${nameOf(a)} for block ${fmt(h)}?`, [
-      el("p", {}, "About ", el("b", { text: dayTime(about(h)) }), ` · scores ${multText(mult)} if right`),
+      el("p", {}, "About ", el("b", { text: dayTime(about(h)) }), ` · ${multText(mult)} if right`),
       ...(mineP ? [`Your pick now: ${nameOf(mineP)}. You can change it ${changesWord()}, with your own Mana, until it locks.`] : []),
     ], add ? [pick, add, other] : [pick, other]);
     // The ✕ in the corner, as well as a tap outside, closes it to choose another.
@@ -426,6 +479,7 @@
     ], [el("button", { class: "btn", type: "button", onclick: () => copy(`/faucet ${who}`) }, "Copy the message"), okBtn("Done")]);
   }
   function goPick() {
+    const box = $("pick-box"); if (box) box.open = true;   // D-1081: the picker is folded until the button opens it
     const t = document.querySelector("#targets .bx-t");
     if (!t) return;
     t.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
@@ -486,10 +540,25 @@
     for (const r of [...queue.keys()]) if (!offer().includes(r)) queue.delete(r);
     if (!batchOn() || !queue.size) { bar.hidden = true; bar.replaceChildren(); return; }
     bar.hidden = false;
+    const n = Math.min(queue.size, SEND_MAX), est = batchMana(n);
     bar.replaceChildren(el("span", { text: `${queue.size} pick${queue.size === 1 ? "" : "s"} ready to send together.` }),
-      el("button", { class: "btn", type: "button", disabled: sending || undefined, onclick: sendQueue }, `Send my ${queue.size} pick${queue.size === 1 ? "" : "s"}`),
+      el("span", { class: "bx-queue-mana", text: `${est !== null && n > 1 ? `About ${fmt(est, 1)} Mana. ` : ""}Free while today's free Mana lasts; after that your own Mana pays.${queue.size > SEND_MAX ? ` Up to ${SEND_MAX} go in one send; the rest wait for the next.` : ""}` }),
+      el("button", { class: "btn", type: "button", disabled: sending || undefined, onclick: sendQueue }, `Send ${n === queue.size ? "my" : "the first"} ${n} pick${n === 1 ? "" : "s"}`),
       el("button", { class: "btn ghost", type: "button", disabled: sending || undefined, onclick: () => { queue.clear(); renderQueue(); renderTargets(true); } }, "Clear"));
   }
+  /** F1: picks per send (the sponsor takes 1 to 10 operations a send; its limit is 4.5 Mana a send, which 10 picks at
+   *  3.9 Mana stay under: Vault, 2 Dec 11:00 AM) and the Mana a send of n picks asks for, from the live batch
+   *  numbers in game-data/deployment.json (fixed + n × per pick + margin; 6 picks ≈ 2.9 Mana). null: not measured. */
+  const SEND_MAX = 10;
+  const batchMana = (n) => {
+    const b = W && W.sponsor && W.sponsor.batch, k = NET.picks ? `${NET.picks}:8ce33c6c` : "";
+    const raw = (v) => (typeof v === "string" && /^[0-9]{1,16}$/.test(v) ? Number(v) / 1e8 : null);
+    if (!b || typeof b !== "object" || !b.perOp || typeof b.perOp !== "object") return null;
+    const f = raw(b.fixed), m = raw(b.margin), p = raw(b.perOp[k]);
+    return f === null || m === null || p === null ? null : f + n * p + m;
+  };
+  /** F1: a plain sentence for the chain's "insufficient rc" (the Mana limit asked was too small, or the payer was short). */
+  const manaShort = (m) => /insufficient rc|code 104/i.test(m);
   async function sendQueue() {
     const who = me();
     if (!who || !picksContract || sending || !queue.size || !batchOn()) return;
@@ -497,7 +566,9 @@
     const used = usage ? Number(usage.picks_today) || 0 : 0, max = usage ? Number(usage.max_picks_per_day) || G.PICKS_PER_DAY : G.PICKS_PER_DAY;
     const open = (r) => G.lockHeight(r) - head.height > 20;
     const mineSame = (r) => { const m = myPicks.get(r); return !!(m && m.producers && m.producers[0] === queue.get(r)); };
-    let rounds = [...queue.keys()].filter((r) => open(r) && !mineSame(r)).slice(0, 10);
+    // F1 (owner, 2 Dec): one send carries at most 10 picks (the sponsor's 1-to-10 operations, 4.5 Mana a send; Vault
+    // 2 Dec 11:00 AM: there is no 7-pick limit); any more stay in the list for the next send.
+    let rounds = [...queue.keys()].filter((r) => open(r) && !mineSame(r)).slice(0, SEND_MAX);
     // D-743 / D-278: a change never goes in a batch (the sponsor pays first picks only). This page's list can be a minute old
     // and a pick made on another device would go out as a sponsored "first pick" that is really a change, so each round is
     // read from the chain right before; any round that already has a pick is left out and stays in the list.
@@ -523,7 +594,8 @@
       pickModal("ok", "Picks sent", [`${res.sent} pick${res.sent === 1 ? "" : "s"} sent${res.dropped ? `; ${res.dropped} locked while you were choosing, so they were left out` : ""}${changes ? `; ${changes} already had a pick, so ${changes === 1 ? "it stays" : "they stay"} in your list: tap the producer on the block to change it with your own Mana` : ""}. This list updates by itself.`], [okBtn()]);
     } catch (e) {
       const m = String((e && e.message) || e);
-      const msg = /PICKS: this round is locked|locked/i.test(m) ? "Nothing was saved; a round had locked. Try again."
+      const msg = manaShort(m) ? "Your picks weren't saved: there wasn't enough Mana for this send. They are still in your list. Send fewer at a time, or wait until your free Mana or your own Mana has refilled."
+        : /PICKS: this round is locked|locked/i.test(m) ? "Nothing was saved; a round had locked. Try again."
         : /reject|denied|cancel/i.test(m) ? "Cancelled in your wallet. Nothing was sent."
         : `Not sent: ${m.slice(0, 200)}`;
       pickModal(/Cancelled/.test(msg) ? "info" : "bad", /Cancelled/.test(msg) ? "Cancelled" : "Picks not sent", [msg], [okBtn("OK")]);
@@ -541,6 +613,49 @@
       `${left} change${left === 1 ? "" : "s"} left for this block.`,
     ], [el("button", { class: "btn ghost", type: "button", "data-cancel": "", onclick: () => { closeModal(); done(false); } }, "Cancel"),
       el("button", { class: "btn", type: "button", onclick: () => { closeModal(); done(true); } }, "Confirm change")]));
+  }
+  // ── after a pick: when the result comes, a reminder, a share (Growth change 3; RETURN-HOOKS #2). No server, no address. ──
+  const PAGE_URL = () => new URL("blockx.html", location.href).href;
+  const icsStamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const icsEsc = (s) => String(s).replace(/([,;\\])/g, "\\$1");
+  /** One calendar event (the result) or a repeating one (every morning at 7 AM, floating local time: no time zone in the file). */
+  function buildIcs(kind, h) {
+    const now = new Date(), uid = `${kind}-${now.getTime()}@knodegames`;
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Knode Games//Block X//EN", "BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${icsStamp(now)}`];
+    if (kind === "result") {
+      const at = new Date(about(h));
+      lines.push(`DTSTART:${icsStamp(at)}`, `DTEND:${icsStamp(new Date(at.getTime() + 10 * 60000))}`, `SUMMARY:${icsEsc(`Knode Games: your Block ${h} result`)}`);
+    } else {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), p2 = (n) => String(n).padStart(2, "0");
+      const day = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}`;
+      lines.push(`DTSTART:${day}T070000`, `DTEND:${day}T071000`, "RRULE:FREQ=DAILY", `SUMMARY:${icsEsc("Knode Games: today's picks are open")}`);
+    }
+    lines.push(`DESCRIPTION:${icsEsc(PAGE_URL())}`, `URL:${PAGE_URL()}`, "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:PT0M", "DESCRIPTION:Knode Games", "END:VALARM", "END:VEVENT", "END:VCALENDAR");
+    return lines.join("\r\n") + "\r\n";
+  }
+  function saveIcs(text, name) {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/calendar" }));
+    const a = el("a", { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+  function remindButtons(h) {
+    return el("div", { class: "bx-remind" }, el("span", { text: "Remind me:" }),
+      el("button", { class: "btn ghost", type: "button", onclick: () => {
+        saveIcs(buildIcs("result", h), `knode-block-${h}.ics`);
+        try { document.dispatchEvent(new CustomEvent("kg:remind", { detail: { reminder: "result" } })); } catch { /* never block the page */ }
+      } }, "When my result is in"),
+      el("button", { class: "btn ghost", type: "button", onclick: () => {
+        saveIcs(buildIcs("daily", h), "knode-games-every-morning.ics");
+        try { document.dispatchEvent(new CustomEvent("kg:remind", { detail: { reminder: "daily" } })); } catch { /* never block the page */ }
+      } }, "Every morning at 7 AM"));
+  }
+  function shareButton(h) {
+    const text = `I picked who signs block ${fmt(h)} on Knode Games. Your turn.`;
+    return el("button", { class: "btn ghost", type: "button", onclick: async () => {
+      const url = PAGE_URL() + "?utm_source=share";   // Growth's plan: a shared link is counted as a share, nothing else in it
+      try { if (navigator.share) { await navigator.share({ title: "Who Signs Block X", text, url }); return; } } catch { return; }
+      copy(`${text} ${url}`);
+    } }, "Share");
   }
   async function sendPick(r, producer) {
     const who = me();
@@ -574,7 +689,7 @@
       : W.kind === "guest" ? "Free: the Knode Mana sponsor pays the Mana."
       : W.kind === "vault" ? "KOIN Vault chooses who pays the Mana for this pick."
       : "Free when the Knode Mana sponsor can pay; if it can't, your wallet asks to use your own Mana.";
-    pickModal("busy", W.kind === "guest" || W.kind === "test" ? "Sending your pick…" : `Confirm in ${wallet}`, [what, `Scores ×${fmt(mult, 2)} if right.`, change ? "A change: your own Mana pays. Approve it in your wallet." : mana]);
+    pickModal("busy", W.kind === "guest" || W.kind === "test" ? "Sending your pick…" : `Confirm in ${wallet}`, [what, `${fmt(mult, 2)} points if right.`, change ? "A change: your own Mana pays. Approve it in your wallet." : mana]);
     try {
       const { operation } = await picksContract.functions.pick({ player: who, game: G.GAME_ID, round: String(r), producers: [producer], number: "0" }, { onlyOperation: true });
       const id = await W.send(`${change ? "change your pick to" : "pick"} ${nameOf(producer)} for block ${fmt(h)}`, [operation], change ? { noSponsor: true } : {});
@@ -585,7 +700,11 @@
         if (!onChain) await new Promise((res) => setTimeout(res, 3000));
       }
       drafts.delete(r);
+      // D-1094: the answered card leaves; the next open block is the one shown when the box closes.
+      if (onChain) { const rs = offer(), i = rs.indexOf(r); if (i >= 0 && i + 1 < rs.length) { stepRound = rs[i + 1]; slideIn = true; } }
       if (onChain) pickModal("ok", "Pick confirmed", [el("p", {}, "Your pick: ", el("b", { text: nameOf(producer) }), ` for block ${fmt(h)}.`),
+        el("p", { class: "bx-result-at" }, "Result about ", el("b", { text: clock(about(h)) })),
+        el("div", { class: "bx-after" }, remindButtons(h), shareButton(h)),
         `It locks ${G.LEAD} blocks (about ${Math.round(G.LEAD * 3 / 60)} minutes) before the block. Until then you can change it ${changesWord()}, with your own Mana (a change counts toward today's ${G.PICKS_PER_DAY}).`,
         id ? el("p", { class: "ago mono", text: `Transaction ${String(id).slice(0, 18)}…` }) : null].filter(Boolean), [okBtn()]);
       else pickModal("info", "Sent, not seen on the chain yet", ["Your wallet sent it. It usually shows within a minute; this list updates by itself."], [okBtn("OK")]);
@@ -641,8 +760,10 @@
       if (w < 0) continue;
       try { const j = await fetchJson(`${NET.data}W${String(w).padStart(3, "0")}.json`); if (j && j.v === 1 && j.week === w && Array.isArray(j.targets)) weeks.set(w, j); } catch { /* none yet */ }
     }
-    try { const b = await fetchJson(NET.data + "board.json"); if (b && b.v === 1) board = withPoints(b); } catch { /* none yet */ }
+    let boardErr = null;
+    try { const b = await fetchJson(NET.data + "board.json"); if (b && b.v === 1) board = withPoints(b); } catch (e) { boardErr = e; /* none yet, or unreadable */ }
     renderResults(); renderBoard();
+    if (window.KDataNote) window.KDataNote.set($("stage"), !window.KDataNote.failed(boardErr), loadResults);   // UI Hub: "Couldn't load" line; D-1081 (RL6): on the round card, the one thing a player always sees
     loadRuler().catch(() => {});
   }
   // ── the VHP ruler (owner, 11 Nov 2026): X<week>-<d>.json, one entry per target ──
@@ -666,16 +787,16 @@
     $("ruler-box").hidden = false;
     const mon = new Date(M.weekStart(from)).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
     $("ruler-when").textContent = curMode === "on"
-      ? `Who Signs Block X is scored by the VHP ruler from ${mon} (00:00 UTC). It replaces the ×5 cap.`
+      ? `Who Signs Block X is scored by the VHP ruler from ${mon} (00:00 UTC). It replaces the old 5-point limit.`
       : `Who Signs Block X switches to the VHP ruler on ${mon} (00:00 UTC). This week the ruler runs beside the game as a trial: its scores below count for nothing.`;
-    if (curMode === "on") for (const e of document.querySelectorAll('[data-bx="capx"]')) e.textContent = "×120";
+    if (curMode === "on") for (const e of document.querySelectorAll('[data-bx="capx"]')) e.textContent = "120 points";
     // Repo Lens #G-35 G35-4: in an ON week a pick's points are the ruler's (the W file keeps the old-rule points).
     rulerOn = new Map();
     for (const j of files) if (modeAt(j.week, j.mode) === "on" && j.mode === "on") for (const e of j.targets) rulerOn.set(e.height, e);
     renderResults(); renderMults();
     const rows = files.flatMap((j) => j.targets.map((e) => ({ ...e, shadow: j.shadow }))).sort((a, b) => b.height - a.height).slice(0, 8);
     $("ruler-list").replaceChildren(...rows.map((e) => {
-      const what = e.void ? "void: no pick on it counts" : isFallback(e) ? "the ruler's data was late: scored the old way" : e.card ? `${nameOf(e.signer)} signed: a right pick scores ×${(e.points / 100).toFixed(2)}` : "the ruler's score comes in once the block's data is in";
+      const what = e.void ? "void: no pick on it counts" : isFallback(e) ? "the ruler's data was late: scored the old way" : e.card ? `${nameOf(e.signer)} signed: a right pick scores ${(e.points / 100).toFixed(2)} points` : "the ruler's score comes in once the block's data is in";
       return el("div", { class: "bx-row" }, el("b", { text: `Block ${fmt(e.height)}` }), el("span", { text: ` ${what}${e.shadow ? " (trial)" : ""}` }));
     }));
   }
@@ -697,7 +818,28 @@
     if (!e.card && !e.void) return undefined;
     return !e.void && p[1] === e.signer ? e.points : 0;
   };
+  /** D-1094 reveal and streak (page-only, from the published results): the last recorded block, who signed it, how the
+   *  crowd did, how you did; and your run of right picks, newest first (a miss or a skipped block with a pick ends it). */
+  function renderReveal() {
+    const box = $("reveal");
+    if (!box) return;
+    const done = [...weeks.values()].flatMap((w) => w.targets).filter((t) => t && Number.isInteger(t.height) && !t.void && t.signer).sort((a, b) => b.height - a.height);
+    const t = done[0];
+    if (!t) { box.hidden = true; return; }
+    const who = me(), p = who && Array.isArray(t.picks) ? t.picks.find((x) => x[0] === who) : null;
+    const pp = p ? shownPts(t, p) : undefined;
+    const sp = (t.picks || []).map((x) => shownPts(t, x)), right = sp.filter((x) => x > 0).length;
+    let streak = 0;
+    if (who) for (const u of done) { const q = (u.picks || []).find((x) => x[0] === who); if (!q) continue; const v = shownPts(u, q); if (v > 0) streak++; else break; }
+    box.hidden = false;
+    // Bot review 2 Dec (owner): replaceChildren writes a null child as the text "null" ("No picks on it.nullnull").
+    box.replaceChildren(...[
+      el("span", {}, `Last block ${fmt(t.height)}: `, el("b", { text: nameOf(t.signer) }), ` signed it. ${sp.length ? `${right} of ${sp.length} picked right.` : "No picks on it."}`),
+      p ? el("span", { class: pp > 0 ? "ok" : "no", text: pp === undefined ? " Your pick: being scored." : pp > 0 ? ` You were right: +${pts(pp)}.` : " Your pick missed." }) : null,
+      streak >= 2 ? el("span", { class: "bx-streak", text: ` ${streak} right in a row.` }) : null].filter(Boolean));
+  }
   function renderResults() {
+    renderReveal();
     const all = [...weeks.values()].flatMap((w) => w.targets).filter((t) => t && Number.isInteger(t.height)).sort((a, b) => b.height - a.height).slice(0, 8);
     $("results-box").hidden = !all.length;
     const who = me();
@@ -787,7 +929,7 @@
   function renderMults() {
     const ps = producers();
     $("mult-sub").textContent = rulerOn.size
-      ? "This week the VHP ruler scores every target: each target's multiplier is in \"Measured by the VHP ruler\" below (capped at ×120). The table shows the old handicap card, for reference only."
+      ? "This week the VHP ruler scores every target: each target's points are in \"Measured by the VHP ruler\" below (at most 120 points). The table shows the old handicap card, for reference only."
       : card
       ? `Share of blocks each producer should sign, from the handicap card of ${dayTime(card.at || cardAt)}, and what a right pick on it scores now. Each target is scored with the card taken at or before its lock.`
       : `Waiting for the ${NET.cards === "self" ? "recorder's first handicap card (it takes one within the hour)" : "race recorder's card"}.`;

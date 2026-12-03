@@ -24,7 +24,7 @@ const windows = [];
 after(() => { for (const w of windows) w.close(); });   // the page's refresh timers would keep the test alive
 const flush = async (w, n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => w.setTimeout(r, 0)); };
 
-async function openPage({ now, chainNow = now, picksDeployment = PINNED, index, game, noWeek = false, weekExtra = {} } = {}) {
+async function openPage({ now, chainNow = now, picksDeployment = PINNED, index, game, noWeek = false, weekExtra = {}, extraFiles = {} } = {}) {
   const W = 4;   // shown week: seeded Sunday, picks until Monday 23:55
   const weekFile = { v: BM.FILE_V, week: W, start: BM.weekStart(W), end: BM.weekStart(W + 1), status: "open",
     seeding: { at: BM.seedTime(W), cardAt: 1, size: 8, seeds, vhp: seeds.map((_, i) => 8 - i), totalVhp: 36, out: [], outVhp: [], raw: {}, pooled: [], hash: "x" },
@@ -41,6 +41,7 @@ async function openPage({ now, chainNow = now, picksDeployment = PINNED, index, 
     if (s.endsWith("game-data/deployment.json")) return json({ chainId: "x" });
     if (s.endsWith("contracts/picks/abi/picks.koilib.json")) return json({ methods: {} });
     if (s.endsWith(`W00${W}.json`) && !noWeek) return json(weekFile);
+    for (const [k, v] of Object.entries(extraFiles)) if (s.endsWith(k)) return json(v);
     if (s.endsWith("bracket/index.json") && index !== undefined) return json(index);
     return { ok: false, status: 404, json: async () => null };
   };
@@ -175,7 +176,7 @@ test("on week: an undecided round shows a labelled live estimate (~ and the word
   const ests = [...live.$("bk-list").querySelectorAll(".bk-ix.est")];
   assert.ok(ests.length > 0, "estimates shown");
   for (const e of ests) { assert.match(e.textContent, /^~[0-9.,]+%$/); assert.match(e.title, /^live estimate/); }
-  assert.match(live.$("bk-day").textContent, /~ live estimate \(blocks against expected so far, updated hourly\); the VHP ruler decides at the end of the day$/);
+  assert.match(live.$("bk-day").textContent, /~ live estimate \(blocks against expected so far, updated hourly\); the VHP Ruler decides at the end of the day, and its result can differ$/);
   assert.equal(live.$("bk-list").querySelectorAll(".bk-ix:not(.est)").length, 0, "nothing looks like a result");
   const done = await r0(await openPage({ now: NOON, index: { ...idx(5), rulerFrom: 4 },
     weekExtra: { status: "locked", rulerFrom: 4, rulerMode: "on", days: [half, new Array(24).fill(null), new Array(24).fill(null)], results: { rounds: [[1, 2, 3, 4]], done: false } } }));
@@ -203,4 +204,17 @@ test("on week: a played round says the ruler's card (or the seeding, for a backu
   const bk = await r0(await openPage({ now: LATER, index: { ...idx(5), rulerFrom: 4 }, weekExtra: { ...played, rulerFrom: 4, rulerMode: "on", rulerBackup: [0] } }));
   assert.match(bk.$("bk-day").textContent, / · decided by the seeding \(no ruler card in time\)$/);
   assert.match(bk.$("bk-ruler").textContent, /This week the seeding decided [A-Za-z -]+: no ruler card came in time\./);
+});
+
+// Owner M-983 / Vault VOID-WEEK-TEXT variant A: a void week has no tab (no seeding), so the week after it says what happened.
+test("the week after a void week carries Vault's void-week words; a normal previous week adds nothing", async () => {
+  const NOW = BM.seedTime(4) + 3 * 3600000;
+  const voidPrev = await openPage({ now: NOW, index: { v: 1, weeks: [3, 4] }, extraFiles: { "W003.json": { v: BM.FILE_V, week: 3, status: "void", void: "the seeding could not be read on two nodes within 24 hours; no bracket this week", seeding: null, days: [], points: [] } } });
+  assert.match(voidPrev.$("week-line").textContent, /Week 3 had no Producer Bracket results \(the seeding could not be read on two nodes within 24 hours; no bracket this week\)\. No one is paid for week 3\. Its rewards carry into Producer Bracket's week 4, and the free prize goes back into next week's rewards\. Your stake stays in and counts for week 4\.$/);
+  const plain = await openPage({ now: NOW, index: { v: 1, weeks: [3, 4] }, extraFiles: { "W003.json": { v: BM.FILE_V, week: 3, status: "final", seeding: null, days: [], points: [] } } });
+  assert.doesNotMatch(plain.$("week-line").textContent, /had no Producer Bracket results/);
+  // week 6's corrected reason, and none of the words Vault rules out
+  const js = read("web/bracket.js");
+  assert.match(js, /6: "a publishing fault held its bracket until it was too late to seed"/);
+  assert.doesNotMatch(js.slice(js.indexOf("const voidNote"), js.indexOf("const voidNote") + 700), /payout|pot\b|rolls/);
 });

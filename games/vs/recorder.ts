@@ -16,6 +16,7 @@
 import { PENDING, VOID, NotYet, type GameModule, type Round, type Score, type Pick } from "../../kit/recorder/types.ts";
 import type { RawPick } from "../../kit/recorder/sources/picks-contract.ts";
 import * as V from "./math.js";
+import { LEGACY_INPUTS } from "./legacy.ts";
 
 const POOL = "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr";
 const DAY = V.DAY;
@@ -68,10 +69,15 @@ export const game: GameModule<RawPick, DayResult, VsInputs> = {
   },
 
   async inputsFor(week, ctx) {
+    // M-968: a week whose inputs file was published under earlier rules (week 5: empty lists, before VS-9) is recounted as
+    // that published data, so FC-9 matches what players saw instead of holding the week forever.
+    const legacy = LEGACY_INPUTS[week.week];
+    if (legacy) return JSON.parse(JSON.stringify(legacy));
     const producers = await listFor(week, ctx);
     // R5-16: too short a list is "not yet", not a crash: the kit keeps recording the current week, warns, and turns it into an
     // owner error 6 h before the week (runtime: NotYet in the inputs step). makeRoster's own check stays as the backstop.
-    if (new Set(producers).size < V.MIN_ROWS) throw new NotYet(`VS: only ${new Set(producers).size} producer(s) qualify for week ${week.week}'s list, at least ${V.MIN_ROWS} are needed; retried next run`);
+    // M-748: the gate is MIN_LIST (8), not makeRoster's backstop MIN_ROWS (2): a short week-long list is never locked.
+    if (new Set(producers).size < V.MIN_LIST) throw new NotYet(`VS: only ${new Set(producers).size} producer(s) qualify for week ${week.week}'s list, at least ${V.MIN_LIST} are needed; retried next run`);
     const rosters: Record<string, any> = {};
     for (let d = week.start; d < week.end; d += DAY) rosters[String(d)] = V.makeRoster({ week: week.week, day: d, pool: POOL, producers, madeAt: week.start - 2 * DAY });
     return { week: week.week, rosters };

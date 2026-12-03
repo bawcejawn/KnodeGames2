@@ -45,6 +45,9 @@ async function run({ now, files, ids = [] }) {
   win.window = win;
   vm.runInContext(read("web/results.js"), ctx);
   for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5));
+  // Speed (M-906): the page opens on the 6-hour races; the other lengths' files load when their tab is opened. Tap "All".
+  const allTab = (function find(e) { if (!e || !e.kids) return null; if (e.tag === "button" && e._text === "All") return e; for (const k of e.kids) { const f = find(k); if (f) return f; } return null; })(gPart);
+  if (allTab && allTab.listeners.click) { allTab.listeners.click(); for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5)); }
   return { text: gPart.textContent, asked, nodes };
 }
 
@@ -115,6 +118,7 @@ test("the Hub sources: typed ids only through race-math, the week switch is M.TY
   assert.match(js, /race-data\/T\$\{p3\}\.json/); assert.match(js, /race-data\/R\$\{p3\}-\$\{t\}\.json/);
   assert.match(js, /M\.parseTypedId\(r\.id\)/); assert.match(js, /M\.pagePick\(type, r\.start/);
   assert.doesNotMatch(js, /places: *\[|win: *12|\b12, 6, 4\b/, "the points table lives in race-math only");
-  assert.match(read("web/games.js"), /M\.TYPES_ON_WEEK !== null && M\.weekOf\(Date\.now\(\)\) >= M\.TYPES_ON_WEEK/);
+  // games.js (All games cards) shows each game's short line and no longer switches lines by race type (PR B).
+  assert.doesNotMatch(read("web/games.js"), /TYPES_ON_WEEK/);
   assert.match(read("ops/admin/actions.ts"), /pattern: \/\^\(0\|\[1-9\]\|1\\d\|20\)\$\//, "the admin accepts 0 (no per-game limit)");
 });

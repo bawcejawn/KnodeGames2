@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <!-- Only these sources may run scripts, load data or be framed. 'unsafe-eval' is needed by koilib (its protobuf
        encoder builds functions at run time); CDN scripts are pinned by their integrity hash. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinosblocks.com https://api.koinos.io https://raw.githubusercontent.com/bawcejawn/KnodeGames2/blocks-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/names-data/ https://koinvault.app https://us.i.posthog.com https://data.knodegames.com/ https://live.knodegames.com/live.json; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinosblocks.com https://api.koinos.io https://raw.githubusercontent.com/bawcejawn/KnodeGames2/blocks-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/prize-settings/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/names-data/ https://koinvault.app https://us.i.posthog.com https://data.knodegames.com/ https://live.knodegames.com/live.json; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Last Node Standing · Every hour one node is knocked out</title>
@@ -27,6 +27,7 @@
   <!-- seo:end -->
   <link rel="icon" href="media/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="media/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#14213D">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -52,17 +53,18 @@
           <summary>Games</summary>
           <div class="dd-menu">
             <a href="games.html">All games</a>
-            <a href="index.html#play"><span class="mi" aria-hidden="true">🎯</span>Daily Questions</a>
-            <a href="race.html"><span class="mi" aria-hidden="true">🏇</span>Producer Race</a>
-            <a href="blockx.html"><span class="mi" aria-hidden="true">🧱</span>Who Signs Block X</a>
-            <a href="bracket.html"><span class="mi" aria-hidden="true">🏆</span>Producer Bracket</a>
-            <a href="golf.html"><span class="mi" aria-hidden="true">⛳</span>Block Golf</a>
-            <a href="fantasy.html"><span class="mi" aria-hidden="true">📋</span>Fantasy Producers</a>
-            <a href="lastnode.html" aria-current="page"><span class="mi" aria-hidden="true">🏁</span>Last Node Standing</a>
-            <a href="survivor.html"><span class="mi" aria-hidden="true">🛡️</span>Survivor</a>
-            <a href="vs.html"><span class="mi" aria-hidden="true">🆚</span>Knode Games VS</a>
-            <a href="overunder.html"><span class="mi" aria-hidden="true">↕️</span>More or Fewer</a>
-            <a href="combo.html"><span class="mi" aria-hidden="true">🎟️</span>Combo Card · Preview</a>
+            <a href="daily-card.html"><span class="mi gi acc-sun" aria-hidden="true">🌙</span>Tonight's card</a>
+            <a href="index.html#play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span>Daily Questions</a>
+            <a href="race.html"><span class="mi gi acc-blue" aria-hidden="true">🏇</span>Producer Race</a>
+            <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span>Who Signs Block X</a>
+            <a href="bracket.html"><span class="mi gi acc-sun" aria-hidden="true">🏆</span>Producer Bracket</a>
+            <a href="golf.html"><span class="mi gi acc-hot" aria-hidden="true">⛳</span>Block Golf</a>
+            <a href="fantasy.html"><span class="mi gi acc-blue" aria-hidden="true">📋</span>Fantasy Producers</a>
+            <a href="lastnode.html" aria-current="page"><span class="mi gi acc-violet" aria-hidden="true">🏁</span>Last Node Standing</a>
+            <a href="survivor.html"><span class="mi gi acc-blue" aria-hidden="true">🛡️</span>Survivor</a>
+            <a href="vs.html"><span class="mi gi acc-mint" aria-hidden="true">🆚</span>Knode Games VS</a>
+            <a href="overunder.html"><span class="mi gi acc-sun" aria-hidden="true">↕️</span>More or Fewer</a>
+            <a href="combo.html"><span class="mi gi acc-hot" aria-hidden="true">🎟️</span>Combo Card</a>
           </div>
         </details>
         <a href="index.html#leaderboard">Leaderboards</a>
@@ -92,7 +94,7 @@
   </header>
 
   <main class="ln">
-    <aside class="page-box" data-game="lastnode"><p>Last Node Standing: pick a node. Each hour the unluckiest node is knocked out.</p></aside>
+    <aside class="page-box" data-game="lastnode"><p>Pick a node (one of the computers that run Koinos); each hour the unluckiest node is knocked out. Free to play.</p></aside>
     <div id="stake-badge" hidden></div>
     <p class="status" id="status" role="status">Reading the chain…</p>
     <section class="ln-hero" id="event-box">
@@ -102,6 +104,13 @@
       <p class="ln-event"><span class="ln-tag wait" id="ev-tag">–</span><b id="ev-title">–</b><span id="ev-sub"></span></p>
     </section>
 
+    <!-- DoD-4 (one page): the play area sits right under the title, on the first screen. -->
+    <section class="ln-panel" id="me-box">
+      <div class="ln-panel-head"><h2>Your run</h2><span class="note" id="me-who"></span></div>
+      <p class="note" id="picks-soon">Picks open soon. Watch the race meanwhile.</p>
+      <div class="ln-me" id="me"></div>
+    </section>
+
     <section class="ln-arena-box" id="arena" aria-label="The race">
       <div class="ln-arena-head"><b>The arena</b><span id="arena-sub">Each bar is a node's lead over the one furthest back. At each cut, the unluckiest node is knocked out.</span></div>
       <div class="ln-track" id="track"></div>
@@ -109,19 +118,12 @@
       <div class="ln-fallen" id="fallen"></div>
     </section>
 
-    <div class="ln-grid2">
-      <section class="ln-panel" id="me-box">
-        <div class="ln-panel-head"><h2>Your run</h2><span class="note" id="me-who"></span></div>
-        <p class="note" id="picks-soon">Picks open when the Knode Games Picks contract and staking for this game are live. Until then, watch the race.</p>
-        <div class="ln-me" id="me"></div>
-      </section>
-      <section class="ln-panel" id="field-box">
-        <div class="ln-panel-head"><h2>Scouting report</h2></div>
-        <p class="note" id="field-sub"></p>
-        <table class="hist"><thead><tr><th>Node</th><th class="num hide-sm">VHP</th><th class="num hide-sm">Expected last hour</th><th class="num">Luck last hour</th><th>Last 24 h</th></tr></thead><tbody id="field-rows"></tbody></table>
-        <p class="note"><b>Luck</b> is what the node signed in the hour against what its VHP expects, measured by the VHP ruler against the whole network, so a big node and a small one have the same chance. <b>Expected</b> follows the node's VHP block by block in the hour (VHP added during the hour counts from the next hour). <b>Last 24 h</b> compares the last day's blocks with the node's share of the field: 100% is on par. A node that signs far above what it should holds the week's staked prizes for a check.</p>
-      </section>
-    </div>
+    <details class="ln-panel ln-fold kg-more" id="field-box">
+      <summary class="ln-panel-head"><h2>Scouting report</h2><span class="note">Every node's luck, last hour and last 24 h</span></summary>
+      <p class="note" id="field-sub"></p>
+      <table class="hist"><thead><tr><th class="col-who">Node</th><th class="num col-vhp">VHP</th><th class="num col-exp">Expected last hour</th><th class="num col-luck">Luck last hour</th><th class="col-rel">Last 24 h</th></tr></thead><tbody id="field-rows"></tbody></table>
+      <p class="note"><b>Luck</b> is what the node signed in the hour against what its VHP expects, measured against the whole network, so a big node and a small one have the same chance. <b>Expected</b> follows the node's VHP block by block in the hour (VHP added during the hour counts from the next hour). <b>Last 24 h</b> compares the last day's blocks with the node's share of the field: 100% is on par. A node that signs far above what it should holds the week's staked prizes for a check.</p>
+    </details>
 
     <!-- Stake in Last Node Standing (the site's shared panel, stake-panel.js): shown once the vault has game 13. -->
     <section class="ln-panel" id="lastnode-stake" hidden style="margin-top:16px"></section>
@@ -129,18 +131,18 @@
     <section class="ln-panel" id="board-box" hidden style="margin-top:16px">
       <h2>Leaderboard</h2>
       <div id="ln-board"></div>
-      <p class="note">Points: 1 for each cut your node survives, plus 5 for riding the last node standing without jumping, or 3 after a jump. Ranked by points, then rides, then fewer jumps; players equal on all three share the place. Two boards. <b>Staked:</b> wallets with at least 1 VHP staked in Last Node Standing that week share the game's weekly rewards by the standard rules. <b>Free play:</b> everyone else, on its own board; it pays no VHP prize for now. A week is final 12 hours after it ends; a week held for review is paid once it is released.</p>
+      <details class="ln-fold-note kg-more"><summary>How points and the two boards work</summary><p class="note">Points: 1 for each cut your node survives, plus 5 for riding the last node standing without jumping, or 3 after a jump. Ranked by points, then rides, then fewer jumps; players equal on all three share the place. Two boards. <b>Staked:</b> wallets with at least 1 VHP staked in Last Node Standing that week share the game's weekly rewards by the standard rules. <b>Free play:</b> everyone else, on its own board; the line above the board says whether it pays a VHP prize this week. A week is final 12 hours after it ends; a week held for review is paid once it is released.</p></details>
     </section>
 
-    <section class="ln-panel explain" id="how" style="margin-top:16px">
-      <h2>How it works</h2>
+    <details class="ln-panel explain ln-fold kg-more" id="how" style="margin-top:16px">
+      <summary><h2>How it works</h2></summary>
       <p><b>The event.</b> Every day at 14:00 UTC. One cut every hour on the hour until one node is left: about 9 hours with 10 nodes. Picks open 24 hours before and lock at 13:50 UTC, 10 minutes before the start (this page sends until 13:49, a minute early to be safe).</p>
       <p><b>The field.</b> The VHP ruler's field card, made from the hour before 10:00 UTC the day before (before picks open): the producers with entry (at least 10 expected blocks an hour, a steady 14-day record), the biggest 23 by VHP.</p>
       <p><b>The measure.</b> The VHP ruler, shared by Knode Games' games, makes one card for every hour of the race. It measures each node's luck that hour: what it signed against what its VHP expects, compared with the whole network, so size doesn't matter.</p>
-      <p><b>The cut.</b> Every hour, the node still standing with the worst luck that hour is knocked out (equal luck: the later address). A node whose VHP leaves the ruler's band during the hour (down more than 5% or up more than 25%) is void and knocked out that hour too, as is a node without entry. When several nodes go in one hour they leave together, and a pick on a voided node counts as a loss unless your backup takes over. If every node still standing goes in the same hour, there is no winner and the event is void (no one scores; nothing is returned, as a pick costs no tokens). If the ruler has no card for an hour 48 hours after it ended, the day's event is void the same way. The ruler applies to every event from the game's first live week, Monday 30 November 2026.</p>
+      <p><b>The cut.</b> Every hour, the node still standing with the worst luck that hour is knocked out (equal luck: the later address). A node whose VHP leaves the ruler's band during the hour (down more than 5% or up more than 25%) is void and knocked out that hour too, as is a node without entry. When several nodes go in one hour they leave together, and a pick on a voided node counts as a loss unless your backup takes over. If every node still standing goes in the same hour, there is no winner and the event is void (no one scores; nothing is returned, as a pick costs no tokens). From week 7 (events from Monday 7 December 2026), a void or no-entry node that still has its luck that hour can't end the event by itself: if knocking it out would leave one node or none, it stays in that hour's luck cut with the others, and only the unluckiest of them is knocked out. If the ruler has no card for an hour 48 hours after it ended, the day's event is void the same way. The ruler applies to every event from the game's first live week, Monday 30 November 2026.</p>
       <p><b>Your run.</b> Before the start, pick your node and, if you like, a backup. The first time your node is knocked out, your backup takes over automatically if it's still standing (one jump per event, and riding the last node after a jump scores +3 instead of +5). No backup, a backup that's already out, or losing the node you jumped to, and your run ends (your points so far count). Nothing can be picked or changed once the race starts.</p>
       <p><b>Fair checks.</b> Each hour's blocks are irreversible and match on two independent Koinos nodes. Every ruler card is rebuilt from the ruler's public data before it is published, and the page and the recorder run the same rules file.</p>
-    </section>
+    </details>
   </main>
 
   <nav class="tabbar" aria-label="Main">
@@ -152,17 +154,18 @@
   <div class="more-sheet" id="more-sheet" hidden>
     <nav class="more-panel" aria-label="More pages">
       <p class="ms-h">Play</p>
-      <a href="index.html#play"><span class="mi" aria-hidden="true">🎯</span><span>Daily Questions</span></a>
-      <a href="race.html"><span class="mi" aria-hidden="true">🏇</span><span>Producer Race</span></a>
-      <a href="blockx.html"><span class="mi" aria-hidden="true">🧱</span><span>Who Signs Block X</span></a>
-      <a href="bracket.html"><span class="mi" aria-hidden="true">🏆</span><span>Producer Bracket</span></a>
-      <a href="golf.html"><span class="mi" aria-hidden="true">⛳</span><span>Block Golf</span></a>
-      <a href="fantasy.html"><span class="mi" aria-hidden="true">📋</span><span>Fantasy Producers</span></a>
-      <a href="lastnode.html"><span class="mi" aria-hidden="true">🏁</span><span>Last Node Standing</span></a>
-      <a href="survivor.html"><span class="mi" aria-hidden="true">🛡️</span><span>Survivor</span></a>
-      <a href="vs.html"><span class="mi" aria-hidden="true">🆚</span><span>Knode Games VS</span></a>
-      <a href="overunder.html"><span class="mi" aria-hidden="true">↕️</span><span>More or Fewer</span></a>
-      <a href="combo.html"><span class="mi" aria-hidden="true">🎟️</span><span>Combo Card · Preview</span></a>
+      <a href="daily-card.html"><span class="mi gi acc-sun" aria-hidden="true">🌙</span><span>Tonight's card</span></a>
+      <a href="index.html#play"><span class="mi gi acc-violet" aria-hidden="true">🎯</span><span>Daily Questions</span></a>
+      <a href="race.html"><span class="mi gi acc-blue" aria-hidden="true">🏇</span><span>Producer Race</span></a>
+      <a href="blockx.html"><span class="mi gi acc-mint" aria-hidden="true">🧱</span><span>Who Signs Block X</span></a>
+      <a href="bracket.html"><span class="mi gi acc-sun" aria-hidden="true">🏆</span><span>Producer Bracket</span></a>
+      <a href="golf.html"><span class="mi gi acc-hot" aria-hidden="true">⛳</span><span>Block Golf</span></a>
+      <a href="fantasy.html"><span class="mi gi acc-blue" aria-hidden="true">📋</span><span>Fantasy Producers</span></a>
+      <a href="lastnode.html"><span class="mi gi acc-violet" aria-hidden="true">🏁</span><span>Last Node Standing</span></a>
+      <a href="survivor.html"><span class="mi gi acc-blue" aria-hidden="true">🛡️</span><span>Survivor</span></a>
+      <a href="vs.html"><span class="mi gi acc-mint" aria-hidden="true">🆚</span><span>Knode Games VS</span></a>
+      <a href="overunder.html"><span class="mi gi acc-sun" aria-hidden="true">↕️</span><span>More or Fewer</span></a>
+      <a href="combo.html"><span class="mi gi acc-hot" aria-hidden="true">🎟️</span><span>Combo Card</span></a>
       <a href="index.html#results"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"></path><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"></path></svg><span>Results</span></a>
       <a href="index.html#how"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"></path><path d="M9 9h6M9 13h6"></path></svg><span>Rules</span></a>
       <p class="ms-h">Tools</p>
@@ -192,7 +195,7 @@
       <p class="foot-node"><b>Run your own node:</b> <a href="https://www.koinosai.com/" target="_blank" rel="noopener">Koinos AI, your own AI and node</a> · <a href="run-node.html">Step by step with PowerShell and Docker</a></p>
       <div class="foot-row">
         <span>Knode Games runs fully on Koinos. Open source.</span>
-        <span class="foot-links"><a href="index.html#welcome">New here? Quick tour</a> · <a href="trust.html">Trust</a> · <a href="fairness.html">Fairness</a> · <a href="terms.html">Terms &amp; risks</a> · <a href="install.html">Install app</a> · <a href="https://github.com/bawcejawn/KnodeGames2" target="_blank" rel="noopener">Source code</a></span>
+        <span class="foot-links"><a href="index.html#welcome">New here? Quick tour</a> · <a href="trust.html">Trust</a> · <a href="fairness.html">Fairness</a> · <a href="terms.html">Terms &amp; risks</a> · <a href="install.html">Install app</a> · <a href="https://x.com/KnodeGames" target="_blank" rel="noopener">Knode Games on X</a> · <a href="https://github.com/bawcejawn/KnodeGames2" target="_blank" rel="noopener">Source code</a></span>
       </div>
     </div>
   </footer>
@@ -204,13 +207,16 @@
   <script src="wallet.js"></script>
   <script src="header-wallet.js"></script>
   <script src="nav.js"></script>
+  <script src="send-progress.js"></script>
   <script src="chain-blocks.js"></script>
   <script src="names.js"></script>
   <script src="race-math.js"></script>
   <script src="lastnode-math.js"></script>
   <script src="board.js"></script>
   <script src="stake-panel.js"></script>
+  <script src="lib-check.js"></script>
   <script type="module" src="lastnode.js"></script>
+  <script src="who-pays.js"></script>
   <script src="vendor/posthog-1.438.13.js"></script>
   <script src="analytics.js"></script>
 </body>

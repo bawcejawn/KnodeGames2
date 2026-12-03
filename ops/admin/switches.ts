@@ -41,6 +41,7 @@ export const GAMES: Game[] = [
   { id: 8, name: "Combo Card", area: "combo", season: 1, freePrize: "off", addable: true },
   { id: 9, name: "Producer Bracket", area: "bracket", season: 1, freePrize: "on", addable: true },
   { id: 13, name: "Last Node Standing", area: "lastnode", season: 1, freePrize: "off", addable: true },
+  { id: 16, name: "More or Fewer", area: "overunder", season: 1, freePrize: "off", addable: true },
 ];
 
 export type Variable = {
@@ -105,6 +106,7 @@ export const VARIABLES: Variable[] = [
   { name: "BRACKET_RULER_FROM_WEEK", games: [9], format: WEEK, what: "The vault week the Bracket is scored by the VHP Ruler (the week before is a trial week).", when: "When the Bracket's own Ruler PR is merged (Repo Lens GO first).", note: "A week that has started never changes how it is scored, and a live week never goes back. Before you first set it, unset = the Bracket's own method. Once set, never unset it or move it to a started week: the publish job refuses the change and holds that Bracket week (an email every hour) until it is set back." },
   { name: "BRACKET_RULER_MODE", games: [9], format: "empty, or week:mode pairs like 6:B (modes A to D, weeks rising)", what: "Which VHP Ruler mode (A to D) the Bracket's day cards use from which vault week. Empty = mode A.", when: "Only when the Ruler chat and the owner choose a mode for a future week.", note: "A week that has started never changes mode (the publish job holds the Bracket if it would). Players are never told the mode." },
   { name: "BLOCKX_RULER_FROM_WEEK", games: [2], format: WEEK, what: "The vault week Block X is scored by the VHP Ruler (points = 100 × the ruler's multiplier, at most ×120). The week before is a trial week: the ruler box shows, but the old points count.", when: "5 (Week 2, from Sun 22 Nov 7 PM ET) if the Block X ruler PR merges by Fri 20 Nov noon ET, otherwise 6. Set it after the merge, before that week starts.", note: "A week that has started never changes how it is scored, and a live week never goes back. Before you first set it, unset = the old points (no ruler). Once set, never unset it or move it to a started week: the publish job refuses the change and stops publishing Block X, the Bracket and Questions until it is set back." },
+  { name: "BLOCKX_WITHIN_FROM", games: [2], format: "a block number, e.g. 61234800 (empty or off = off)", what: "Turns on Within 5 and Within 10 for Block X: from this block on, the recorder also records who signs the next 9 blocks after each milestone. Picks sent before this block do not count.", when: "Not yet. Only after PR #255 and its scoring merge, the replay passes and all 8 checklist items (Vault V-1 to V-4, Ruler R-1 to R-4) are ticked. Choose a milestone block that has not happened yet.", note: "Empty or off = today's output, byte for byte. Anything else that is not a plain block number stops the recorder (it never guesses)." },
   { name: "BRACKET_PRIZES_FROM_WEEK", games: [9], format: WEEK, what: "The first vault week the Vault pays the Bracket.", when: "After the Bracket is applied in the vault.", note: "Leave unset and no medals or prize lists are shown (it fails closed)." },
   { name: "BRACKET_RELEASE", games: [9], format: WEEKS, what: "Lets the Bracket re-read a week's seeding and hours, and record late picks, for those weeks.", when: "Only when the Bracket chat asks for a one-off release.", note: "A plain list like 3 or 3,4; anything else releases nothing." },
 
@@ -146,11 +148,10 @@ export const VARIABLES: Variable[] = [
 export const LAUNCH_AS_OF = "Tue 24 Nov 2026";
 
 /** Games that are NOT in the vault's game list (deployment.json vaultGames), shown on "Games at a glance" under their
- *  own heading: Over Under is announced in the vault but not applied (it joins GAMES when Vault adds it to vaultGames);
+ *  own heading. Over Under (More or Fewer, game 16) joined GAMES when Vault added it to vaultGames (Mon 30 Nov);
  *  Knode Games VS is a Picks-only game (D-585). Their free-prize switch is the same prizes tool as every game's. */
 export type OtherGame = { id: number; name: string; area: string; players?: string; vault: string; freePrize: string; now: string };
 export const OTHER_GAMES: OtherGame[] = [
-  { id: 16, name: "Over Under", players: "More or Fewer", area: "overunder", vault: "Announced in the vault Sun 22 Nov; apply Mon 30 Nov (its window closes Tue 1 Dec ~6:26 PM ET); earns from week 7 (Mon 7 Dec).", freePrize: "OFF from week 6 (sent Mon 23 Nov)", now: "Free play is live on Picks game 16." },
   { id: 17, name: "Knode Games VS", area: "vs", vault: "Not a vault game (Picks only, D-585): never added or applied.", freePrize: "Free prizes come only from the prizes tool (game 17); none in the TEST.", now: "Free TEST since Sat 21 Nov." },
 ];
 
@@ -176,4 +177,5 @@ export const LAUNCH: Launch[] = [
   { game: 8, steps: [{ text: "Announced in the vault Mon 23 Nov (free prize OFF). Picks apply 8 Wed 25 Nov from ~9:35 AM ET (dry run to Vault), then Picks upgrade-clear. COMBO_RULER_FROM_WEEK and COMBO_ENABLED by Sun 29 Nov 23:59 UTC. Vault apply (Add a game, step 2) Mon 30 Nov: the dry run must say week 7.", check: "glance-vault" }], dates: "Earns from week 7 (Mon 7 Dec). The vault announcement ends Wed 2 Dec ~9:30 AM ET." },
   { game: 9, steps: [{ text: "Live and staked, earning from week 5 (Vault M-594). How it was launched: its fix-check, then: free prize ON (owner, 14 Nov; it was OFF from 11 Nov): npm run prizes -- on 9 --send --from 5, after Sun 15 Nov 7:30 PM ET and before Sun 22 Nov 6:30 PM ET (later, it starts Week 3 and Week 2 pays no free prize though the pages promise one), then Add a game, then apply it during vault week 4 (Week 1: Mon 16 to Sun 22 Nov) so its practice week and first paid week match its page, then BRACKET_PRIZES_FROM_WEEK, and its Ruler switch with its own Repo Lens GO.", check: "glance-vault" }], dates: "Ruler switch: PR by Fri 20 Nov 12:00 ET to be live from Week 2 (Mon 23 Nov), otherwise Week 3 (Mon 30 Nov)." },
   { game: 13, steps: [{ text: "Free play is live (first event Tue 24 Nov 9 AM ET; LASTNODE_FROM_WEEK = 5). Apply it in the vault (Add a game, step 2) Tue 24 Nov from 6:21 PM ET: the dry run must say week 6. Free prize OFF. Until the Worker (#103) starts its recorder on time, run it by hand (D-799).", check: "glance-vault" }], dates: "Earns from week 6 (Mon 30 Nov) once applied." },
+  { game: 16, steps: [{ text: "Players see it as More or Fewer. Announced in the vault Sun 22 Nov; apply it (Add a game, step 2) Mon 30 Nov, before its window closes Tue 1 Dec ~6:26 PM ET: the dry run must say it earns from week 7 (Sun 6 Dec 7 PM ET). Free prize OFF. Its results come from games-data:overunder/vault (vaultGames.16, kit pin KC-26)." }], dates: "Earns from week 7. Free prize OFF." },
 ];

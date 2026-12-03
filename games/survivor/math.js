@@ -209,7 +209,9 @@ export function playSeason(days, picks, staked) {
     const allLose = {};
     for (const g of ["staked", "free"]) {
       const mine = fate.filter((f) => f.x.board === g);
-      allLose[g] = mine.length > 0 && mine.every((f) => f.code !== "safe" && f.code !== "void");
+      // AB-071, owner D1 (option B): a void pick costs its picker no life, but it is not a safe pick, so it doesn't switch the
+      // net off for the others on its board (no voiding to make others lose).
+      allLose[g] = mine.length > 0 && mine.every((f) => f.code !== "safe");
     }
     for (const { x, p, code } of fate) {
       x.days++;

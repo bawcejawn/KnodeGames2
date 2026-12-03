@@ -21,19 +21,24 @@ import * as SP from "./js/lib/send-picks.js";
   const CARD_STALE_MS = 65 * 60000;     // race cards come every hour; older than this, a new one is due
   const SHOW_HORSES = 5;                // horses shown per race before "Show all"
   // Games that will add legs when they launch (shown as "soon"; owner, 2026-10-28).
-  const SOON = [["🛡️", "Survivor"], ["🏁", "Last Node"], ["🏆", "Bracket"], ["⛳", "Block Golf"]];
+  // Plain pick names on the page (owner D-957: no betting words). The shared math keeps its own codes.
+  const STAKED_FROM_WEEK = 7;
+  const LBL = { 1: "Finishes 1st", 2: "Top 3", 3: "Top half", 4: "Signs block" };
   const provider = lib.Provider ? new lib.Provider([RPC]) : null;
   const W = window.KWallet;
   const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const $ = (id) => document.getElementById(id);
+  // The "Rules" link under the title opens the closed Rules row and scrolls to it (game page standard, D-730).
+  const rulesLink = $("rules-link");
+  if (rulesLink) rulesLink.addEventListener("click", (e) => { const d = $("rules"); if (!d) return; e.preventDefault(); d.open = true; d.scrollIntoView({ block: "start" }); });
   const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null || v === false) continue; if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v); } for (const c of kids) if (c != null) e.append(c); return e; };
   const isAddr = (a) => typeof a === "string" && /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a);
-  const nameOf = (a) => (isAddr(a) ? NAMES[a] || a.slice(0, 5) + "…" + a.slice(-4) : "–");
+  // Producer and player names: names.js (KNames.of: the name with the short address), else the short address.
+  const nameOf = (a) => (!isAddr(a) ? "–" : NAMES[a] ? NAMES[a] : window.KNames && typeof window.KNames.of === "function" ? window.KNames.of(a) : a.slice(0, 5) + "…" + a.slice(-4));
   const fmt = (n, d = 0) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   const pts = (h) => fmt(h / 100, h % 100 ? 2 : 0);
   const pct = (p) => (p == null ? "–" : `${fmt(p * 100, p < 0.01 ? 2 : p < 0.1 ? 1 : 0)}%`);
-  const xf = (f) => `×${fmt(f, 2)}`;
   const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const dayTime = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
   const dur = (ms) => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
@@ -41,6 +46,7 @@ import * as SP from "./js/lib/send-picks.js";
   async function fetchJson(url) { const r = await fetch(url, { cache: "no-cache" }); if (!r.ok) throw new Error(String(r.status)); return r.json(); }
 
   let head = null;                  // { height, time } of the chain's head block
+  let netDown = false;              // the last head read failed (RL6 blank-screens audit item 6: one state at a time)
   let races = [];                   // race records (this week and last) from race-data
   let card = null;                  // the price card: latest race card taken at or before now
   let filter = "all";               // which games the board shows
@@ -115,12 +121,12 @@ import * as SP from "./js/lib/send-picks.js";
    *  block) replaces the leg there. */
   function addProblem(l) {
     const rest = legs.filter((x) => C.slotKey(x) !== C.slotKey(l));
-    if (rest.length >= maxLegs()) return `Your card is full (${maxLegs()} legs).`;
+    if (rest.length >= maxLegs()) return `Your card is full (${maxLegs()} picks).`;
     if (rest.some((x) => x.producer === l.producer)) return "This producer is already on your card.";
     if (head && !C.legOpen(l, head)) return "Locked.";
     return null;
   }
-  const legTitle = (l) => `${C.NAMES[l.code]} · ${nameOf(l.producer)}`;
+  const legTitle = (l) => `${LBL[l.code]} · ${nameOf(l.producer)}`;
   const legWhen = (l) => (isRaceLeg(l) ? `Race of ${dayTime(M.raceStart(l.round))}` : `Block ${fmt(X.target(l.round))}, about ${dayTime(about(X.target(l.round)))}`);
   function toggleLeg(l) {
     const i = legs.findIndex((x) => legId(x) === legId(l));
@@ -131,7 +137,7 @@ import * as SP from "./js/lib/send-picks.js";
       legs = legs.filter((x) => C.slotKey(x) !== C.slotKey(l));
       legs.push(l);
       lastAdded = legId(l);
-      toast = old ? (isRaceLeg(l) ? `Swapped your ${C.NAMES[l.code]} leg on this race: ${nameOf(old.producer)} → ${nameOf(l.producer)}. One ${C.NAMES[l.code]} per race.` : `Swapped your pick for block ${fmt(X.target(l.round))}: ${nameOf(old.producer)} → ${nameOf(l.producer)}.`) : "";
+      toast = old ? (isRaceLeg(l) ? `Swapped your ${LBL[l.code]} pick on this race: ${nameOf(old.producer)} → ${nameOf(l.producer)}. One ${LBL[l.code]} pick per race.` : `Swapped your pick for block ${fmt(X.target(l.round))}: ${nameOf(old.producer)} → ${nameOf(l.producer)}.`) : "";
       bump();
     }
     saveDraft(); render();
@@ -141,11 +147,11 @@ import * as SP from "./js/lib/send-picks.js";
     const gone = legs.filter((l) => !C.legOpen(l, head));
     if (!gone.length) return false;
     legs = legs.filter((l) => C.legOpen(l, head));
-    toast = `Removed ${gone.length === 1 ? "a leg that" : `${gone.length} legs that`} locked: ${gone.map(legTitle).join(", ")}.`;
+    toast = `Removed ${gone.length === 1 ? "a pick that" : `${gone.length} picks that`} locked: ${gone.map(legTitle).join(", ")}.`;
     saveDraft();
     return true;
   }
-  /** Quick card: 3 random legs with at least a 1-in-5 chance each, following every rule. */
+  /** Quick card: the 3 most likely picks (at least 1 in 5 each), on different races/blocks and producers, following every rule. It only fills the card; it never sends. */
   function quickCard() {
     if (!card || !head) return;
     const cands = [];
@@ -153,11 +159,11 @@ import * as SP from "./js/lib/send-picks.js";
     const { m } = X.vhpOf(card);
     for (const r of openTargets()) for (const a of m.keys()) cands.push({ code: C.BLOCK, round: r, producer: a });
     const ok = cands.filter((l) => { const p = C.priceLeg(card, l); return p && p.chance != null && p.chance >= 0.2; });
-    for (let i = ok.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ok[i], ok[j]] = [ok[j], ok[i]]; }
+    ok.sort((a, b) => C.priceLeg(card, b).chance - C.priceLeg(card, a).chance);
     const pick = [], slots = new Set(), prods = new Set();
     for (const l of ok) { if (pick.length === 3) break; if (slots.has(C.slotKey(l)) || prods.has(l.producer)) continue; pick.push(l); slots.add(C.slotKey(l)); prods.add(l.producer); }
     if (pick.length < 2) return;
-    legs = pick; lastAdded = ""; toast = "Quick card: 3 random legs. Swap any you don't like.";
+    legs = pick; lastAdded = ""; toast = "Quick card: 3 picks filled in. Swap any you don't like.";
     saveDraft(); bump(); render();
   }
 
@@ -165,8 +171,7 @@ import * as SP from "./js/lib/send-picks.js";
   function renderGames() {
     const b = (id, label, count) => el("button", { type: "button", "aria-pressed": String(filter === id), "data-k": `g:${id}`, onclick: () => { filter = id; render(); } }, label, count != null ? el("small", { text: String(count) }) : null);
     $("games").replaceChildren(
-      b("all", "All"), b("race", "🏇 Races", openRaces().length), b("block", "🎯 Block X", openTargets().length),
-      ...SOON.map(([i, n]) => el("button", { type: "button", disabled: true, title: `${n} legs arrive when ${n} launches` }, `${i} ${n}`, el("small", { text: "soon" }))));
+      b("all", "All"), b("race", "🏇 Races", openRaces().length), b("block", "🎯 Block X", openTargets().length));
   }
   function priceBtn(l, label) {
     const p = card ? C.priceLeg(card, l) : null;
@@ -174,9 +179,9 @@ import * as SP from "./js/lib/send-picks.js";
     const why = on ? null : addProblem(l);
     const swap = !on && !why && legs.some((x) => C.slotKey(x) === C.slotKey(l));
     const b = el("button", { type: "button", class: "price", "data-k": legId(l), "aria-pressed": String(on),
-      "aria-label": `${label || C.NAMES[l.code]} ${nameOf(l.producer)}: ${p ? xf(p.factor) : "can't be priced"}${p && p.chance != null ? `, ${pct(p.chance)} chance` : ""}${why ? `. ${why}` : swap ? ". Replaces your pick here" : ""}`,
+      "aria-label": `${label || LBL[l.code]} ${nameOf(l.producer)}${on ? ": picked" : p ? "" : ": can't be scored"}${why ? `. ${why}` : swap ? ". Replaces your pick here" : ""}`,
       title: why || (swap ? "Replaces your pick here" : null), onclick: () => toggleLeg(l) },
-      el("b", { text: on ? `✓ ${p ? xf(p.factor) : "–"}` : p ? xf(p.factor) : "–" }), el("small", { text: p && p.chance != null ? pct(p.chance) : "" }));
+      el("b", { text: on ? "✓" : p ? "+" : "–" }));
     if (!on && (why || !p)) b.disabled = true;
     return b;
   }
@@ -190,15 +195,15 @@ import * as SP from "./js/lib/send-picks.js";
     const d = el("details", { class: `ev rc${mine.length ? " has" : ""}`, "data-k": `race:${r}` },
       el("summary", { class: "ev-h" },
         el("div", {}, el("b", { text: `Race · ${dayTime(start)}` }), el("div", { class: "when", text: `6 hours, to ${clock(start + M.RACE)}` })),
-        mine.length ? el("div", { class: "picks" }, ...mine.map((l) => el("span", { class: "picked", text: `${C.NAMES[l.code]}: ${nameOf(l.producer)}` }))) : null,
+        mine.length ? el("div", { class: "picks" }, ...mine.map((l) => el("span", { class: "picked", text: `${LBL[l.code]}: ${nameOf(l.producer)}` }))) : null,
         el("span", { class: `lock${lockAt - Date.now() < 30 * 60000 ? " soon-lock" : ""}`, text: `locks in ${dur(lockAt - Date.now())}` })),
       el("table", { class: "px" },
-        el("thead", {}, el("tr", {}, el("th", { text: "Horse" }), el("th", { text: "Win" }), el("th", { text: "Show" }), el("th", { text: "Top half" }))),
+        el("thead", {}, el("tr", {}, el("th", { text: "Producer" }), el("th", { text: "1st" }), el("th", { text: "Top 3" }), el("th", { text: "Top half" }))),
         el("tbody", {}, ...shown.map((h) => el("tr", {},
           el("td", {}, el("div", { class: "who" }, el("a", { href: EXPLORER + h.a, target: "_blank", rel: "noopener noreferrer", text: nameOf(h.a) }), el("small", { class: "hide-sm", text: `${pct(total ? h.vhp / total : 0)} of VHP` }))),
           ...[C.WIN, C.SHOW, C.HALF].map((code) => el("td", { class: "p" }, priceBtn({ code, round: r, producer: h.a }))))))),
       field.length > SHOW_HORSES ? el("button", { type: "button", class: "more", "data-k": `more:${r}`, "aria-expanded": String(all),
-        onclick: () => { if (allHorses.has(r)) allHorses.delete(r); else allHorses.add(r); render(); } }, all ? "Show fewer horses" : `Show all ${field.length} horses`) : null);
+        onclick: () => { if (allHorses.has(r)) allHorses.delete(r); else allHorses.add(r); render(); } }, all ? "Show fewer producers" : `Show all ${field.length} producers`) : null);
     if (openRaceSet.has(r)) d.open = true;
     d.addEventListener("toggle", () => { if (d.open) openRaceSet.add(r); else openRaceSet.delete(r); });
     return d;
@@ -211,7 +216,7 @@ import * as SP from "./js/lib/send-picks.js";
       const p = mine && C.priceLeg(card, mine);
       const d = el("details", { class: `bx${mine ? " has" : ""}`, "data-k": `bx:${r}` },
         el("summary", {}, el("b", { text: `Block ${fmt(t)}` }),
-          el("span", { class: "act", text: mine ? `✓ ${nameOf(mine.producer)} ${p ? xf(p.factor) : ""}` : "Pick a producer" }),
+          el("span", { class: "act", text: mine ? `✓ ${nameOf(mine.producer)}` : "Pick a producer" }),
           el("span", { class: "when", text: `about ${dayTime(about(t))}, locks in ${dur(lockAt - Date.now())}` })),
         el("div", { class: "grid" }, ...rows.map(([a]) => { const b = priceBtn({ code: C.BLOCK, round: r, producer: a }, "Signs block");
           b.replaceChildren(el("span", { text: nameOf(a) }), el("em", {}, b.querySelector("b"), el("small", { text: pct(total ? m.get(a) / total : 0) }))); return b; })));
@@ -222,12 +227,12 @@ import * as SP from "./js/lib/send-picks.js";
   }
   function renderBoard() {
     const out = [];
-    if (!card) out.push(el("p", { class: "note", text: "Waiting for the Producer Race's handicap card…" }));
+    if (!card) out.push(el("p", { class: "note", text: netDown ? "The handicap card shows once the network is back." : "Waiting for the Producer Race's handicap card…" }));
     else {
       if (filter !== "block") {
         const rs = openRaces();
         if (!racesOpened && rs.length) { openRaceSet.add(rs[0]); racesOpened = true; }
-        out.push(el("div", { class: "group-h" }, el("h2", { text: "Races" }), el("span", { text: "Up to 3 legs a race: a Win, a Show and a Top half" })));
+        out.push(el("div", { class: "group-h" }, el("h2", { text: "Races" }), el("span", { text: "Up to 3 picks a race: Finishes 1st, Top 3 and Top half" })));
         out.push(...(rs.length ? rs.map(raceCard) : [el("p", { class: "note", text: head ? "No race is open right now." : "Reading the chain…" })]));
       }
       if (filter !== "race") {
@@ -238,7 +243,7 @@ import * as SP from "./js/lib/send-picks.js";
     }
     $("board").replaceChildren(...out);
     const stale = card && Date.now() - card.at > CARD_STALE_MS;
-    $("price-note").textContent = card ? `Worth and chances from the Producer Race card of ${clock(card.at)}.${stale ? " A new card is due, so they may shift a little." : ""}` : "";
+    $("price-note").textContent = card ? `Points use the Producer Race card of ${clock(card.at)}.${stale ? " A new card is due, so they may shift a little." : ""}` : "";
   }
 
   // ── the slip ──
@@ -250,9 +255,7 @@ import * as SP from "./js/lib/send-picks.js";
     const now = Date.now(), pc = (l) => (fresh ? C.priceCard(races, now, l.producer) : card);
     const prices = sorted.map((l) => { const c = pc(l); return c ? C.priceLeg(c, l) : null; });
     const pot = card ? { pts: prices.some((p) => !p) ? 0 : C.pointsFor(prices.map((p) => p.f100)), prices, unpriced: prices.some((p) => !p) } : { pts: 0, prices: sorted.map(() => null), unpriced: true };
-    const chances = pot.prices.map((p) => (p ? p.chance : null));
-    const chance = chances.length && chances.every((c) => c != null) ? chances.reduce((s, c) => s * c, 1) : null;
-    return { sorted, pot, chance };
+    return { sorted, pot };
   }
   let shownPts = 0, anim = 0;
   function countTo(target) {
@@ -264,32 +267,30 @@ import * as SP from "./js/lib/send-picks.js";
   }
   function bump() { const s = $("slip"); s.classList.remove("bump"); void s.offsetWidth; s.classList.add("bump"); }
   function renderSlip() {
-    const { sorted, pot, chance } = cardStats(), n = legs.length;
-    $("t-count").textContent = `${n} of ${maxLegs()} legs`;
+    const { sorted, pot } = cardStats(), n = legs.length;
+    $("t-count").textContent = `${n} of ${maxLegs()} picks`;
     $("legs").replaceChildren(...sorted.map((l, i) => el("li", { class: legId(l) === lastAdded ? "fresh" : null },
       el("span", { class: "what" }, el("b", { text: legTitle(l) }), el("small", { text: legWhen(l) })),
-      el("span", { class: "x", text: pot.prices[i] ? xf(pot.prices[i].factor) : "–" }),
       el("button", { type: "button", "aria-label": `Remove ${legTitle(l)}`, "data-k": `rm:${legId(l)}`, onclick: () => toggleLeg(l) }, "×"))));
-    if (!n) $("legs").replaceChildren(el("li", { class: "empty", text: "Tap a price on the left to add a leg." }));
+    if (!n) $("legs").replaceChildren(el("li", { class: "empty", text: "Tap a producer to add a pick." }));
     lastAdded = "";
     const ready = n >= C.MIN_LEGS && !pot.unpriced;
-    $("chain").textContent = n >= C.MIN_LEGS ? `${C.BASE[n]} base × ${pot.prices.map((p) => (p ? fmt(p.factor, 2) : "–")).join(" × ")}` : n === 1 ? "One more leg and your card can pay." : "";
+    $("chain").textContent = n === 1 ? "Add 1 more pick (2 to 10)." : "";
     if (ready) countTo(pot.pts); else { cancelAnimationFrame(anim); shownPts = 0; $("pays").textContent = "–"; }
     $("pays").classList.toggle("long", ready && pts(pot.pts).length > 6);
-    $("pays-unit").textContent = ready ? "pts if every leg hits" : "pts";
-    $("chance").textContent = !ready || chance == null ? "–" : `about ${chance >= 0.0001 ? pct(chance) : "<0.01%"}`;
+    $("pays-unit").textContent = ready ? "points if every pick is right" : "pts";
     const lock = n && head ? C.cardLockTime(legs, head) : null;
     $("locks").textContent = lock ? `${clock(lock)}, in ${dur(lock - Date.now())}` : "–";
     const rungs = [];
-    for (let k = C.MIN_LEGS; k <= maxLegs(); k++) rungs.push(el("div", { class: k === n ? "on" : k === n + 1 ? "next" : null }, el("b", { text: String(C.BASE[k]) }), `${k} legs`));
+    for (let k = C.MIN_LEGS; k <= maxLegs(); k++) rungs.push(el("div", { class: k === n ? "on" : k === n + 1 ? "next" : null }, el("b", { text: String(C.BASE[k]) }), `${k} picks`));
     $("ladder").replaceChildren(...rungs);
-    $("ladder-note").textContent = n >= maxLegs() ? "Your card is full." : n >= C.MIN_LEGS ? `Base points by legs. One more leg takes the base from ${C.BASE[n]} to ${C.BASE[n + 1]}.` : "Base points by legs: each leg roughly doubles it.";
+    $("ladder-note").textContent = n >= maxLegs() ? "Your card is full." : n >= C.MIN_LEGS ? `Base points by number of picks. One more pick takes the base from ${C.BASE[n]} to ${C.BASE[n + 1]}.` : "Base points by number of picks: each pick roughly doubles it.";
     $("toast").textContent = toast;
     const problem = n >= C.MIN_LEGS && head ? C.cardProblem(legs, head, maxLegs()) : null;
-    $("problem").textContent = problem || (pot.unpriced && n ? "A leg can't be priced on the current card; remove it." : "");
+    $("problem").textContent = problem || (pot.unpriced && n ? "A pick can't be scored on the current card; remove it." : "");
     renderSend(ready && !problem && !pot.unpriced);
     $("bar-n").textContent = String(n);
-    $("bar-v").replaceChildren(ready ? `${pts(pot.pts)}` : "–", el("small", { text: ready ? "pts" : n ? "add a leg" : "tap a price" }));
+    $("bar-v").replaceChildren(ready ? `${pts(pot.pts)}` : "–", el("small", { text: ready ? "pts" : n ? "add a pick" : "tap a producer" }));
   }
   $("slip-bar").onclick = () => { const s = $("slip"), open = !s.classList.contains("open"); s.classList.toggle("open", open); $("slip-bar").setAttribute("aria-expanded", String(open)); };
 
@@ -321,7 +322,9 @@ import * as SP from "./js/lib/send-picks.js";
     } catch { return; }
     if (W) W.init({ provider, chainId: dep && dep.chainId, payer: dep && dep.payer, sponsor: dep && dep.sponsor, game: dep && dep.contract, onChange: () => loadMine() });
     $("cards-soon").hidden = true;
-    const pn = $("practice-note"); if (pn) pn.hidden = false;
+    // Practice weeks end when staked play starts (vault week 7, Sun 6 Dec 7 PM ET; Vault game-apply 8 on Mon 30 Nov).
+    const pn = $("practice-note"); if (pn) pn.hidden = M.weekOf(Date.now()) >= STAKED_FROM_WEEK;
+    const mn = $("mana-note"); if (mn) mn.hidden = false;
     await loadMine();
   }
   /** Today's 3 cards, today's usage, and the stake in the Combo Card (from the Vault, once it can tell). */
@@ -388,7 +391,7 @@ import * as SP from "./js/lib/send-picks.js";
     if (box.hidden) return;
     box.replaceChildren(...slots.map((p, k) => el("button", { type: "button", class: `slot${editing === k ? " on" : ""}`, "data-k": `slot:${k}`, disabled: !p ? true : null,
       "aria-pressed": String(editing === k), onclick: () => editCard(k) },
-      el("b", { text: `Card ${k + 1}` }), el("span", { text: p ? `${p.legs.length} legs · ${editing === k ? "editing" : "edit"}` : "free" }))));
+      el("b", { text: `Card ${k + 1}` }), el("span", { text: p ? `${p.legs.length} picks · ${editing === k ? "editing" : "edit"}` : "free" }))));
   }
   function editCard(k) {
     const p = slots[k];
@@ -396,7 +399,7 @@ import * as SP from "./js/lib/send-picks.js";
     if (editing === k) { editing = null; toast = "Back to a new card."; render(); return; }
     editing = k;
     legs = p.legs.map((l) => ({ code: Number(l.code), round: Number(l.round), producer: String(l.producer) }));
-    toast = `Editing card ${k + 1}. Change its legs, then send to replace it (up to ${3 - Number(p.changes || 0)} more change${3 - Number(p.changes || 0) === 1 ? "" : "s"}).`;
+    toast = `Editing card ${k + 1}. Change its picks, then send to replace it (up to ${3 - Number(p.changes || 0)} more change${3 - Number(p.changes || 0) === 1 ? "" : "s"}).`;
     saveDraft(); render();
   }
   function renderSend(okCard) {
@@ -406,7 +409,7 @@ import * as SP from "./js/lib/send-picks.js";
     if (!cardsLive) why = "Cards open when the Combo upgrade of the Picks contract is live.";
     else if (!who) why = "Connect a wallet to send a card.";
     else if (slotsDay === null) why = "Reading your cards from the chain…";
-    else if (!fresh) why = "Waiting for a fresh Producer Race card (one comes every hour): prices must be under 3 hours old.";
+    else if (!fresh) why = "Waiting for a fresh Producer Race card (one comes every hour): points must use a card under 3 hours old.";
     else if (nearMidnight()) why = "A new UTC day starts in under 2 minutes: send your card after 00:00 UTC.";
     else if (head && C.utcDay(head.time) !== slotsDay) why = "A new UTC day started: reading today's cards…";
     else if (slot === null) why = "You've used today's 3 cards. Pick one above to change it.";
@@ -418,22 +421,22 @@ import * as SP from "./js/lib/send-picks.js";
     const wb = $("which-board");
     if (wb) wb.textContent = !cardsLive || !who ? ""
       : stake === true ? "You're staked in the Combo Card this week: your cards count on the Staked board."
-      : stake === false ? "Free play: your cards count on the Free play board, which pays no VHP for now. Stake at least 1 VHP in the Combo Card to play on the Staked board (a stake counts from the next week)."
+      : stake === false ? "Free play: your cards count on the Free play board, which gives no VHP for now. Stake at least 1 VHP in the Combo Card to play on the Staked board (a stake counts from the next week)."
       : "";
     b.title = why || "";
     if (cardsLive && why && legs.length >= C.MIN_LEGS && !toast) $("problem").textContent = why;
   }
   const CONTRACT_SAYS = [
-    [/leg of this card is locked|round is locked/i, "A leg locked before your card landed. Remove it and send again."],
-    [/not open yet/i, "A leg isn't open yet: legs open at most a day ahead."],
+    [/leg of this card is locked|round is locked/i, "A pick locked before your card landed. Remove it and send again."],
+    [/not open yet/i, "A pick isn't open yet: picks open at most a day ahead."],
     [/only once/i, "A producer can be on your card only once."],
-    [/one leg per leg type/i, "One Win, one Show and one Top half per race, and one leg per block."],
+    [/one leg per leg type/i, "One Finishes 1st, one Top 3 and one Top half pick per race, and one pick per block."],
     [/own UTC day/i, "A card can only be sent or changed on its own UTC day."],
-    [/2 to max_legs/i, "That card has too many or too few legs."],
+    [/2 to max_legs/i, "That card has too many or too few picks."],
     [/used up/i, "Today's cards and changes are used up. More after 00:00 UTC."],
     [/can't be changed again/i, "That card has been changed 3 times already."],
     [/already your pick/i, "That's already your card."],
-    [/switched-off leg type|unknown/i, "One of these leg types is switched off for now."],
+    [/switched-off leg type|unknown/i, "One of these pick types is switched off for now."],
     [/reject|denied|cancel/i, "Cancelled in your wallet. Nothing was sent."],
   ];
   /** Repo Lens RL-26: a card checked in the last 2 minutes of a UTC day can land in the next day's block and fail. */
@@ -481,7 +484,7 @@ import * as SP from "./js/lib/send-picks.js";
     } catch { toast = "Couldn't read your card from the chain. Nothing was sent; try again."; render(); return; }
     if (!sameDay()) { toast = "A new UTC day is starting. Nothing was sent; try again after 00:00 UTC."; return; }
     // Legs whose lock is under 2 minutes away may land after it: ask for a fresh card instead of a failed send.
-    if (C.cardLockTime(legs, head) - Date.now() < 120000) { toast = "Your card locks in under 2 minutes; remove the leg that's about to lock."; render(); return; }
+    if (C.cardLockTime(legs, head) - Date.now() < 120000) { toast = "Your card locks in under 2 minutes; remove the pick that's about to lock."; render(); return; }
     const round = C.slotRound(day, slot), { sorted, pot } = cardStats();
     try {
       const { operation } = await picksC.functions.pick({ player: who, game: C.GAME_ID, round: String(round), producers: [], number: "0",
@@ -490,16 +493,27 @@ import * as SP from "./js/lib/send-picks.js";
       const legKey = (l) => `${Number(l.code)}:${Number(l.round)}:${l.producer}`;
       const existing = editing !== null && slots[editing] ? slots[editing].legs.map(legKey) : null;
       const open = () => sameDay() && C.cardLockTime(legs, head) - Date.now() >= 120000;
-      const key = `${C.GAME_ID}:${round}`, label = `Combo card ${slot + 1}: ${sorted.length} legs, ${pts(pot.pts)} pts if every leg hits`;
+      const key = `${C.GAME_ID}:${round}`, label = `Combo card ${slot + 1}: ${sorted.length} picks, ${pts(pot.pts)} points if every pick is right`;
       const plan = SP.plan([{ key, label, op: operation, existing, wanted: sorted.map(legKey), open: open() }],
         { maxChanges: C.MAX_CHANGES, changesUsed: { [key]: editing !== null && slots[editing] ? Number(slots[editing].changes || 0) : 0 } });
       if (plan.same.length) { toast = "That's already your card."; render(); return; }
-      if (plan.refused.length) { toast = plan.refused.some((r) => r.why === "no changes left") ? "That card has been changed 3 times already." : "A leg locked before your card was sent. Nothing was sent."; render(); return; }
-      const legText = (k) => { const [c, r, pr] = String(k).split(":"); return `${c === "4" ? "block" : "race"} leg ${r} ${nameOf(pr)}`; };
+      if (plan.refused.length) { toast = plan.refused.some((r) => r.why === "no changes left") ? "That card has been changed 3 times already." : "A pick locked before your card was sent. Nothing was sent."; render(); return; }
+      const legText = (k) => { const [c, r, pr] = String(k).split(":"); return `${c === "4" ? "block" : "race"} pick ${r} ${nameOf(pr)}`; };
       const ask = (lines) => popup("Change your card?", lines, [["Change it", true], ["Keep my card", false]]);
       const cannot = (lines) => popup("Can't change this card", lines, [["OK", false]]);
       if (!(await SP.confirm(plan, ask, legText, { guest: W.kind === "guest", cannot }))) { toast = "Nothing was sent."; render(); return; }
-      toast = `Confirm in ${W.label ? W.label() : "your wallet"}…`; render();
+      // Rule 16 / F1 (2 Dec): say who pays the Mana before the wallet asks to sign. A changed card is always the player's own
+      // Mana (D-278); a new card asks KWallet.planBatch (Hub #294) when it is there. Own Mana too low: stop here, nothing sent.
+      let pays = "";
+      if (existing) pays = "A changed card is paid with your own Mana.";
+      else if (typeof W.planBatch === "function") {
+        try {
+          const pb = await W.planBatch([operation]);
+          if (pb && pb.enough === false) { toast = pb.line; render(); return; }
+          pays = (pb && pb.line) || "";
+        } catch { /* no estimate: the wallet still shows its own prompt */ }
+      }
+      toast = `${pays ? `${pays} ` : ""}Confirm in ${W.label ? W.label() : "your wallet"}…`; render();
       await SP.send(W, plan, { label, stillOpen: open });
       toast = "Sent. Checking the chain…"; render();
       let seen = false;
@@ -530,12 +544,12 @@ import * as SP from "./js/lib/send-picks.js";
   // ── share: an image drawn on the page and a line of text ──
   function shareText() {
     const { sorted, pot } = cardStats();
-    const lines = sorted.map((l, i) => `${i + 1}. ${legTitle(l)} (${legWhen(l)})${pot.prices[i] ? ` ${xf(pot.prices[i].factor)}` : ""}`);
-    return `My Knode Games Combo Card: ${sorted.length} legs, pays ${pts(pot.pts)} pts if every leg hits.\n${lines.join("\n")}\n${PAGE}`;
+    const lines = sorted.map((l, i) => `${i + 1}. ${legTitle(l)} (${legWhen(l)})`);
+    return `My Knode Games Combo Card: ${sorted.length} picks, ${pts(pot.pts)} points if every pick is right. Free to play, climb the board.\n${lines.join("\n")}\n${PAGE}`;
   }
   function utcOff() { const m = -new Date().getTimezoneOffset(); if (!m) return ""; const s = m > 0 ? "+" : "−", a = Math.abs(m); return `${s}${Math.floor(a / 60)}${a % 60 ? ":" + String(a % 60).padStart(2, "0") : ""}`; }
   function drawImage() {
-    const { sorted, pot, chance } = cardStats();
+    const { sorted, pot } = cardStats();
     const cv = document.createElement("canvas"); cv.width = 1200; cv.height = 630;
     const g = cv.getContext("2d");
     if (!g) return null;
@@ -544,27 +558,23 @@ import * as SP from "./js/lib/send-picks.js";
     g.fillStyle = "#F3F1EA"; g.fillRect(0, 0, 1200, 630);
     const rr = (x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); };
     g.fillStyle = navy; rr(30, 30, 1140, 570, 28); g.fill();
-    // the stub: payout on the right, past a perforation
+    // the score on the right
     const sx = 800;
-    g.strokeStyle = "rgba(255,255,255,.25)"; g.setLineDash([10, 10]); g.lineWidth = 3; g.beginPath(); g.moveTo(sx, 60); g.lineTo(sx, 570); g.stroke(); g.setLineDash([]);
-    g.fillStyle = "#F3F1EA"; g.beginPath(); g.arc(sx, 30, 22, 0, Math.PI * 2); g.arc(sx, 600, 22, 0, Math.PI * 2); g.fill();
     g.fillStyle = sun; g.font = `800 30px ${disp}`; g.fillText("Combo Card", 70, 92);
-    g.fillStyle = muted; g.font = `400 22px ${body}`; g.fillText(`Knode Games · ${sorted.length} legs`, 70, 126);
+    g.fillStyle = muted; g.font = `400 22px ${body}`; g.fillText(`Knode Games · ${sorted.length} picks`, 70, 126);
     const rowH = Math.min(64, Math.floor(400 / Math.max(1, sorted.length)));
     sorted.forEach((l, i) => {
       const y = 152 + i * rowH, h = rowH - 10, mid = y + h / 2 + 8;
       g.fillStyle = navy2; rr(70, y, 690, h, 12); g.fill();
-      g.fillStyle = ink; g.font = `700 ${Math.min(24, h * .5)}px ${body}`; g.fillText(`${C.NAMES[l.code]} · ${nameOf(l.producer)}`, 90, mid - (h > 40 ? 8 : 0));
+      g.fillStyle = ink; g.font = `700 ${Math.min(24, h * .5)}px ${body}`; g.fillText(`${LBL[l.code]} · ${nameOf(l.producer)}`, 90, mid - (h > 40 ? 8 : 0));
       if (h > 40) { g.fillStyle = muted; g.font = `400 17px ${body}`; g.fillText(isRaceLeg(l) ? `race ${dayTime(M.raceStart(l.round))} UTC${utcOff()}` : `block ${fmt(X.target(l.round))}`, 90, mid + 16); }
-      g.fillStyle = sun; g.font = `800 ${Math.min(28, h * .55)}px ${num}`; g.textAlign = "right"; g.fillText(pot.prices[i] ? xf(pot.prices[i].factor) : "–", 740, mid); g.textAlign = "left";
     });
     g.textAlign = "center";
-    g.fillStyle = muted; g.font = `400 24px ${body}`; g.fillText("pays", 985, 210);
+    g.fillStyle = muted; g.font = `400 24px ${body}`; g.fillText("scores", 985, 210);
     g.fillStyle = sun; g.font = `900 ${pts(pot.pts).length > 5 ? 84 : 104}px ${num}`; g.fillText(pts(pot.pts), 985, 310);
     g.fillStyle = ink; g.font = `700 28px ${body}`; g.fillText("points", 985, 352);
-    if (chance != null) { g.fillStyle = muted; g.font = `400 22px ${body}`; g.fillText(`about ${chance >= 0.0001 ? pct(chance) : "<0.01%"} chance`, 985, 400); }
     g.fillStyle = tang; rr(895, 470, 180, 52, 26); g.fill();
-    g.fillStyle = navy; g.font = `800 22px ${body}`; g.fillText("every leg hits", 985, 504);
+    g.fillStyle = navy; g.font = `800 22px ${body}`; g.fillText("if all right", 985, 504);
     g.textAlign = "left";
     g.fillStyle = muted; g.font = `400 18px ${body}`; g.fillText("Points only · knodegames.com", 70, 572);
     return cv;
@@ -592,27 +602,29 @@ import * as SP from "./js/lib/send-picks.js";
 
   $("clear").onclick = () => { legs = []; toast = ""; saveDraft(); render(); };
   $("quick").onclick = quickCard;
+  // Names arrive once per page (names.json): redraw what shows a producer.
+  if (window.KNames && typeof window.KNames.onChange === "function") window.KNames.onChange(() => { try { render(); } catch { /* drawn later */ } });
 
   // ── how it works: the base table from the math ──
   (() => {
     const ns = []; for (let k = C.MIN_LEGS; k <= C.MAX_LEGS; k++) ns.push(k);   // drawn at load: the launch maximum
     $("base-table").replaceChildren(
-      el("tr", {}, el("th", { text: "Legs" }), ...ns.map((k) => el("td", { text: String(k) }))),
-      el("tr", {}, el("th", { text: "Base" }), ...ns.map((k) => el("td", { text: String(C.BASE[k]) }))));
+      el("tr", {}, el("th", { text: "Picks" }), ...ns.map((k) => el("td", { text: String(k) }))),
+      el("tr", {}, el("th", { text: "Base points" }), ...ns.map((k) => el("td", { text: String(C.BASE[k]) }))));
   })();
 
   // ── leaderboard (games-data/combo/board.json once the recorder runs) ──
   const lb = window.KBoard ? window.KBoard.create($("combo-board"), {
     label: "Combo Card leaderboard",
-    columns: [{ key: "pts", label: "Points" }, { key: "hits", label: "Cards hit" }, { key: "cards", label: "Cards", wide: true }, { key: "best", label: "Best card", wide: true }],
+    columns: [{ key: "pts", label: "Points" }, { key: "hits", label: "Cards right" }, { key: "cards", label: "Cards", wide: true }, { key: "best", label: "Best card", wide: true }],
     scored: (r) => r.pts > 0,
-    summary: (r) => `${pts(r.pts)} pts · ${fmt(r.hits)} of ${fmt(r.cards)} cards hit`,
+    summary: (r) => `${pts(r.pts)} pts · ${fmt(r.hits)} of ${fmt(r.cards)} cards right`,
     name: nameOf, link: (a) => EXPLORER + a,
-    me: (r, place) => `${place ? `You: #${place} with` : "Your score:"} ${pts(r.pts)} points from your best ${Math.min(C.BEST, r.cards)} cards (${fmt(r.hits)} of ${fmt(r.cards)} hit).`,
+    me: (r, place) => `${place ? `You: #${place} with` : "Your score:"} ${pts(r.pts)} points from your best ${Math.min(C.BEST, r.cards)} cards (${fmt(r.hits)} of ${fmt(r.cards)} right).`,
     unranked: "The Staked board is for wallets with at least 1 VHP staked in the Combo Card that week.",
     // D-081: the Free play board ranks everyone else; no VHP is paid on it for now (the owner's switch, D-082), so no
     // medals are shown.
-    free: { show: 6, prize: "The Free play board pays no VHP for now." },
+    free: { show: 6, prize: "The Free play board gives no VHP for now." },
     freeWinners: () => new Map(),
   }) : null;
   // D-new A: from which calendar Monday race legs are on the VHP ruler (the recorder writes the switch into board.json).
@@ -653,15 +665,15 @@ import * as SP from "./js/lib/send-picks.js";
   // ── start ──
   (async () => {
     loadDraft();
-    try { await readHead(); say(""); } catch { say("Couldn't reach the Koinos network. Trying again in a moment…"); }
+    try { await readHead(); netDown = false; say(""); } catch { netDown = true; say("Couldn't reach the Koinos network. Trying again in a moment…"); }
     await setupCards().catch(() => {});
     await loadRaces();
     dropLocked(); render();
     loadBoard();
     setInterval(() => {
       if (document.hidden) return;
-      readHead().then(() => { say(""); dropLocked(); if (!document.querySelector("#board :focus")) render(); else renderSlip(); })
-        .catch(() => say("Reconnecting to the Koinos network…"));
+      readHead().then(() => { netDown = false; say(""); dropLocked(); if (!document.querySelector("#board :focus")) render(); else renderSlip(); })
+        .catch(() => { netDown = true; say("Reconnecting to the Koinos network…"); if (!card && !document.querySelector("#board :focus")) render(); });
     }, 20000);
     setInterval(() => { if (!document.hidden) loadRaces().then(render); }, 300000);
     setInterval(() => { if (!document.hidden) loadBoard(); }, 600000);

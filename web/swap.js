@@ -104,7 +104,7 @@
 
   /** The fee exactly as the contract computes it: rounded up to the smallest unit. */
   const feeOf = (units, bps) => (units * BigInt(bps) + 9999n) / 10000n;
-  const feeBps = () => Number(S.st?.config?.fee_bps ?? 300);
+  const feeBps = () => Number(S.st?.config?.fee_bps ?? 1000);
 
   // ═══════════════ reading the desk ═══════════════
   async function read(method, args = {}) {
@@ -143,6 +143,13 @@
   function friendlyError(msg) {
     const m = msg.match(/"([^"]{6,160})"/);
     const text = m ? m[1] : msg;
+    // KOIN Vault's own refusal says what it needs and why (it is KOIN Vault's text, not ours): show it, never our guess about
+    // free Mana, which a KOIN Vault send does not use (the Knode sponsor is not part of that path).
+    // Our own plain line (thrown by KWallet for a nonce refusal) is not KOIN Vault's text: no "KOIN Vault says" in front (R4 L-1).
+    if (/^Your last action is still being added\./.test(text)) return text;
+    if (window.KWallet && window.KWallet.kind === "vault") return `KOIN Vault says: ${text.slice(0, 240)}`;
+    // Plain words for the failures players meet most (FAILURES-HUB causes 1-3, 9, 10). KOIN Vault's own text is kept above.
+    if (/\bnonce\b/i.test(text)) return "Your last action is still being added. Wait a few seconds, then try again.";
     if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(text)) return `not enough Mana. The free Mana may be used up for today; in KOIN Vault, hold a little KOIN; or wait for Mana to refill. (${text.slice(0, 90)})`;
     return text.slice(0, 180);
   }
@@ -256,7 +263,7 @@
     $("#demo-note").hidden = false;
     const now = Date.now();
     S.st = {
-      config: { fee_bps: 300, min_swap: String(UNIT), max_swap: "0", paused: false },
+      config: { fee_bps: 1000, min_swap: String(UNIT), max_swap: "0", paused: false },
       totals: { swaps: "14", vhp_in: String(3820n * UNIT), koin_out: String(3705n * UNIT) },
       available: String(2412n * UNIT), max_vhp_in: String(2486n * UNIT),
     };

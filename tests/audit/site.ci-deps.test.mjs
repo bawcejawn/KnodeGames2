@@ -68,6 +68,10 @@ test("(guard) no workflow holds an issues permission (R-HUB-5: the name-claim fl
  *  that never runs on pull requests. It can't move funds or post anything: a sealed file still has to match the chain. */
 const SEAL_SECRET = "RESULTS_SEAL_KEY";
 const SEAL_JOBS = { "race.yml": "publish", "games.yml": "publish", "golf.yml": "publish", "combo.yml": "publish", "kit-games.yml": "publish-kit" };
+/** Security SEC-01 (30 Nov 2026): a repository secret can be read by a workflow file on ANY pushed branch. The seal key
+ *  therefore lives in the environment "seal", whose deployment branches are main only (owner setting,
+ *  docs/ops/RESULTS-SEAL.md), and each of the five publish jobs names that environment. */
+const SEAL_ENV = "seal";
 
 test("(guard) secrets live only in bot.yml's tick job, never in a workflow that runs on pull requests", () => {
   for (const { f, y } of workflows) {
@@ -105,6 +109,23 @@ test("(D) the job that holds OPERATOR_WIF only runs for the default branch (envi
   assert.ok(guarded, "workflow_dispatch on any branch runs that branch's bot code with OPERATOR_WIF");
 });
 
+// D-1077: the one allowed non-registry entry is the empty local stand-in for `npm` (somap lists npm but never loads
+// it; the real package bundles tar 7.5.22+, GHSA-25mm-r35j-6hgm). It must stay empty: no code, no dependencies,
+// no scripts, no bin, and the override must point at it.
+const NPM_STUB = "file:tools/npm-stub";
+test("(guard) the npm stand-in is empty and is the only local package", () => {
+  const stub = JSON.parse(fs.readFileSync(`${APP}/tools/npm-stub/package.json`, "utf8"));
+  assert.deepEqual(fs.readdirSync(`${APP}/tools/npm-stub`), ["package.json"], "tools/npm-stub holds only package.json");
+  for (const k of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "scripts", "bin", "main", "exports"]) assert.equal(stub[k], undefined, `tools/npm-stub has ${k}`);
+  assert.equal(stub.name, "npm");
+  const root = JSON.parse(fs.readFileSync(`${APP}/package.json`, "utf8"));
+  assert.equal(root.devDependencies.npm, NPM_STUB);
+  assert.equal(root.overrides.npm, "$npm");
+  const lock = JSON.parse(fs.readFileSync(`${APP}/package-lock.json`, "utf8"));
+  const local = Object.entries(lock.packages).filter(([k, e]) => k && e.link).map(([k, e]) => `${k} -> ${e.resolved}`);
+  assert.deepEqual(local, ["node_modules/npm -> tools/npm-stub"]);
+});
+
 test("(guard) dependencies: exact versions, one lockfile, entries from npmjs with sha512, lock matches each workspace", () => {
   const bad = [];
   const rootPkg = JSON.parse(fs.readFileSync(`${APP}/package.json`, "utf8"));
@@ -118,7 +139,7 @@ test("(guard) dependencies: exact versions, one lockfile, entries from npmjs wit
     assert.ok(!fs.existsSync(`${APP}/${d ? d + "/" : ""}package-lock.json`) || d === "", `${d} must not have its own lockfile`);
     const p = JSON.parse(fs.readFileSync(pj, "utf8"));
     for (const sec of ["dependencies", "devDependencies", "optionalDependencies"]) for (const [n, v] of Object.entries(p[sec] || {}))
-      if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(String(v))) bad.push(`${d || "root"} package.json ${n}@${v} is not an exact version`);
+      if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(String(v)) && !(d === "" && n === "npm" && v === NPM_STUB)) bad.push(`${d || "root"} package.json ${n}@${v} is not an exact version`);
     const entry = lock.packages[d];
     assert.ok(entry, `lock has no packages["${d}"]`);
     for (const sec of ["dependencies", "devDependencies", "optionalDependencies"]) assert.deepEqual(entry[sec] || {}, p[sec] || {}, `${d || "root"} lock ${sec} differs from package.json`);
@@ -245,7 +266,8 @@ test("(guard, expressions) the secrets context, in any spelling, only in bot.yml
     for (const [j, v] of jobsOf(doc)) {
       const env = v && v.environment, name = env && typeof env === "object" ? env.name : env;
       const pagesEnv = f === "pages.yml" && j === "deploy" && name === "github-pages";
-      if (name != null && !(f === "bot.yml" && j === "tick") && !pagesEnv) bad.push(`${f} ${j}: environment ${JSON.stringify(name)} (the bot's key lives in an environment)`);
+      const sealEnv = SEAL_JOBS[f] === j && name === SEAL_ENV;   // SEC-01: the seal key's own environment, main only
+      if (name != null && !(f === "bot.yml" && j === "tick") && !pagesEnv && !sealEnv) bad.push(`${f} ${j}: environment ${JSON.stringify(name)} (the bot's key lives in an environment)`);
     }
   }
   assert.deepEqual(bad, []);
@@ -297,4 +319,17 @@ test("(guard, parsed YAML) triggers come from an allowlist; bot.yml runs only on
     if (f === "bot.yml") assert.deepEqual([...names].sort(), ["schedule", "workflow_dispatch"], "bot.yml triggers");
   }
   assert.deepEqual(bad, []);
+});
+
+test("(guard) SEC-01: each publish job that reads the seal key runs in the main-only environment \"seal\"; no other job does", () => {
+  const bad = [];
+  for (const { f, doc } of parsed) for (const [j, v] of jobsOf(doc)) {
+    const env = v && v.environment, name = env && typeof env === "object" ? env.name : env;
+    if (SEAL_JOBS[f] === j && name !== SEAL_ENV) bad.push(`${f} ${j}: reads ${SEAL_SECRET} but its environment is ${JSON.stringify(name)}, not "${SEAL_ENV}"`);
+    if (name === SEAL_ENV && SEAL_JOBS[f] !== j) bad.push(`${f} ${j}: uses the "${SEAL_ENV}" environment but isn't a publish job`);
+  }
+  for (const [f, j] of Object.entries(SEAL_JOBS)) if (!parsed.some((x) => x.f === f)) bad.push(`${f}: missing (${j})`);
+  assert.deepEqual(bad, []);
+  const tpl = fs.readFileSync("kit/publish/render.mjs", "utf8");
+  assert.match(tpl, /\n  publish-kit:[\s\S]*?\n    environment: seal\b/, "the kit template's publish-kit job names the seal environment");
 });

@@ -6,7 +6,6 @@
   const G = window.KGolf;
   if (!G || typeof document === "undefined" || !document.getElementById("card-rows")) return;
   const DATA = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/golf/";
-  const EXPLORER = "https://koinosscan.com/address/";
   const $ = (id) => document.getElementById(id);
   const el = (tag, attrs = {}, ...kids) => {
     const e = document.createElement(tag);
@@ -31,7 +30,8 @@
   let games = new Map();          // id → { name, href }
   let weeks = { this: null, last: null };
   let showing = "this";
-  let board = null, lb = null, club = null;
+  let club = null;
+  let readFailed = false;   // the last read of the week files failed (not a 404): the card says nothing about the course
   const me = () => (window.KWallet && isAddr(window.KWallet.address) ? window.KWallet.address : "");
 
   // The key in How it works: one row per score.
@@ -61,25 +61,32 @@
   function drawCard() {
     const wf = weeks[showing];
     // The practice note follows the week on screen (Repo Lens B13-B6).
-    $("practice").hidden = !(wf && wf.practice);
     const who = me();
     $("wk-last").hidden = !weeks.last;
     $("wk-this").setAttribute("aria-pressed", String(showing === "this"));
     $("wk-last").setAttribute("aria-pressed", String(showing === "last"));
     const body = $("card-rows");
     if (!wf) {
-      body.replaceChildren(el("tr", {}, el("td", { colspan: "5", text: "No Block Golf week here yet. The course opens with the first week its games are live." })));
+      // RL6 #237: after a failed read the page can't tell whether the course is open, so it claims nothing (a dash).
+      body.replaceChildren(el("tr", {}, el("td", { colspan: "5", text: readFailed ? "–" : "No Block Golf week here yet. The course opens with the first week its games are live." })));
       $("card-sub").textContent = "–";
       $("par-total").textContent = "–"; $("strokes-total").textContent = "–"; $("mull-note").textContent = "";
-      setTotal(null, "none");
+      setTotal(null, readFailed ? "failed" : "none");
       return;
     }
     const { card, whose } = pick(wf, who);
     const live = wf.holes.filter((h) => h.status !== "skipped");
-    const counted = live.length >= 2 ? live.length - 1 : 0;
+    // Bug 1 (owner bots, 2 Dec): a live hole with too few scorers isn't on anyone's card yet, so it must not read
+    // "Didn't play · Lost ball". A hole counts when it is on the cards (every card has every counted hole); with no
+    // cards yet, a live hole counts unless the recorder gave a reason it doesn't.
+    const onCards = new Set(wf.cards.flatMap((c) => c.holes.map((x) => x[0])));
+    const counts = (h) => h.status !== "skipped" && (wf.cards.length ? onCards.has(h.id) : !h.why);
+    const scoring = live.filter(counts);
+    const counted = scoring.length >= 2 ? scoring.length - 1 : 0;
     const state = wf.final ? "final" : Date.now() >= wf.end ? "results being checked" : "in play";
-    $("card-sub").textContent = `${weekLabel(wf.week)}, from ${day(wf.start)} (UTC) · ${state}${wf.practice ? " · free play (no prizes)" : ""} · ${live.length} holes, par ${G.PAR * counted} after the mulligan`
-      + (whose === "leader" ? " · showing the leader's card" : "");
+    // D-1081 / UI Hub rule 3: numbers first, words short. "Free play" and "after the mulligan" live in the Rules fold.
+    $("card-sub").textContent = `${weekLabel(wf.week)} · ${state} · ${live.length} holes${scoring.length < live.length ? ` (${scoring.length} counting)` : ""} · par ${G.PAR * counted}`
+      + (whose === "leader" ? " · the leader's card" : "");
     const byHole = new Map(card ? card.holes.map((x) => [x[0], x]) : []);
     let n = 0;
     body.replaceChildren(...wf.holes.map((h) => {
@@ -89,6 +96,12 @@
           el("td", { class: "num" }, el("span", { class: "gf-tag", text: "Skipped" }), el("span", { class: "gf-name", text: h.why || "" })));
       }
       n++;
+      if (!counts(h)) {
+        const game = gameCell(h.id, h.name);
+        return el("tr", { class: "gf-off" }, el("td", { class: "gf-hole", text: String(n) }), game,
+          el("td", { class: "hide-sm gf-place", text: "–" }), el("td", { class: "num", text: "–" }),
+          el("td", { class: "num" }, el("span", { class: "gf-tag", text: wf.final ? "Not counted" : "Not counted yet" }), el("span", { class: "gf-name", text: h.why || "" })));
+      }
       const x = byHole.get(h.id);
       const s = x ? x[1] : G.LOST;
       const dropped = card && card.mulligan === h.id;
@@ -116,7 +129,7 @@
     if (!card) {
       b.textContent = "–";
       $("total-label").textContent = "Your week";
-      $("total-line").textContent = whose === "me-empty" ? "No holes played yet this week" : whose === "none" ? "The course isn't open yet" : "Connect a wallet to see your card";
+      $("total-line").textContent = whose === "me-empty" ? "No holes played yet this week" : whose === "none" ? "The course isn't open yet" : whose === "failed" ? "–" : "Connect a wallet to see your card";
       return;
     }
     b.textContent = G.toParText(card.toPar);
@@ -125,12 +138,44 @@
     $("total-line").textContent = `${card.strokes} on par ${card.par} · ${card.pts} pts · ${ord(card.place)} of ${wf.cards.length}${whose === "leader" ? ` · ${nameOf(card.a)}` : ""}`;
   }
 
+  // "Your move" (D-1081, UI Hub rule 2): one sentence and one primary button. A guest is sent to the games list;
+  // a wallet sees its round in one line and the next hole it can still play.
+  // The holes this wallet played: the ones on its card, plus a live hole not counted yet whose rows list it (bug 1).
+  function playedBy(wf, card, who) {
+    const out = new Set(card ? card.holes.filter((x) => x[2] !== null).map((x) => x[0]) : []);
+    for (const h of wf.holes) if (Array.isArray(h.rows) && h.rows.some((r) => Array.isArray(r) && r[0] === who)) out.add(h.id);
+    return out;
+  }
+
+  function drawNext() {
+    const wf = weeks.this, who = me(), t = $("next-t"), btn = $("next-btn");
+    const go = (text, label, href) => { t.textContent = text; btn.textContent = label; btn.setAttribute("href", href); };
+    if (wf && wf.final) {
+      // RL6 (#284): a final week is closed; a player who played sees how the round ended, not "No round yet"
+      const mine = who ? wf.cards.find((c) => c.a === who) : null;
+      if (mine) return go(`${weekLabel(wf.week)} is final: you finished ${G.toParText(mine.toPar)}, place ${mine.place} of ${wf.cards.length}.`, "See the leaderboard", "index.html#leaderboard/golf");
+      return go("This week's course is closed. The new week's scorecards appear within the hour.", "See the leaderboard", "index.html#leaderboard/golf");
+    }
+    if (!wf || !who) return go("No round yet: play any game this week to start one.", "Play a game", "games.html");
+    const live = wf.holes.filter((h) => h.status !== "skipped");
+    const card = wf.cards.find((c) => c.a === who);
+    const played = playedBy(wf, card, who);
+    const n = live.filter((h) => played.has(h.id)).length;
+    const so = card ? ` · ${G.toParText(card.toPar)} so far` : "";
+    const next = live.find((h) => h.id !== G.CLUBHOUSE && !played.has(h.id));
+    if (!next) return go(`Your round: all ${live.length} holes played${so}.`, "See the leaderboard", "index.html#leaderboard/golf");
+    const g = games.get(next.id);
+    const href = g && typeof g.href === "string" && /^[a-z0-9-]+\.html(#[a-z0-9/-]*)?$/.test(g.href) ? g.href : "games.html";
+    const name = (g && g.name) || next.name;
+    go(`Your round: ${n} of ${live.length} holes played${so} · next: ${name}.`, `Play ${name}`, href);
+  }
+
   function drawTodo() {
     const wf = weeks.this, who = me();
     const box = $("todo-box");
     if (!wf || !who || wf.final) { box.hidden = true; return; }
     const card = wf.cards.find((c) => c.a === who);
-    const played = new Set(card ? card.holes.filter((x) => x[2] !== null).map((x) => x[0]) : []);
+    const played = playedBy(wf, card, who);
     const todo = wf.holes.filter((h) => h.status !== "skipped" && !played.has(h.id));
     box.hidden = !todo.length;
     $("todo").replaceChildren(...todo.map((h) => {
@@ -139,26 +184,6 @@
       const href = g && typeof g.href === "string" && /^[a-z0-9-]+\.html(#[a-z0-9/-]*)?$/.test(g.href) ? g.href : "games.html";
       return el("a", { href, text: `Play ${(g && g.name) || h.name}` });
     }));
-  }
-
-  function drawBoard() {
-    if (!window.KBoard) return;
-    if (!lb) {
-      lb = window.KBoard.create($("gf-board"), {
-        label: "Block Golf leaderboard",
-        columns: [{ key: "pts", label: "Points" }, { key: "topar", label: "To par" }, { key: "holes", label: "Holes played", wide: true }, { key: "lost", label: "Lost balls", wide: true }],
-        name: nameOf, link: (a) => EXPLORER + a,
-        scored: (r) => r.pts > 0,
-        // Free play medals by Golf's own places (B13-B1), the same rule as the vault file's first/second.
-        freeWinners: (_part, rows, weekly) => (weekly ? G.freeMedals(rows) : new Map()),
-        summary: (r) => `${G.toParText(r.topar)} · ${r.pts} pts`,
-        me: (r, place) => `${place ? `You: #${place} at` : "Your score (only you see this):"} ${G.toParText(r.topar)}, ${r.pts} points.`,
-        unranked: "Block Golf is free to play: everyone is on one board.",
-        free: { show: 6, prize: "Block Golf pays no prizes." },
-      });
-    }
-    lb.setMe(me());
-    if (board) lb.set(board);
   }
 
   // The Clubhouse (golf-math.js CLUB_FEATURES): the features this wallet has earned (kept for good) and the ones still
@@ -178,7 +203,13 @@
       : `${n} feature${n === 1 ? "" : "s"} earned: ${G.NAMES[G.clubStrokes(n)]} on the Clubhouse hole. Each one is kept for good; doing it again adds nothing.`;
     $("club-list").replaceChildren(...all.map((f) => el("span", { class: mine[f] !== undefined ? "gf-club-on" : "gf-club-off", text: `${mine[f] !== undefined ? "✓" : "○"} ${nameOfF(f)}` })));
   }
-  function drawAll() { drawCard(); drawTodo(); drawClub(); drawBoard(); }
+  // GAME-PAGE-STANDARD (M-607): the board lives on the Leaderboards page (index.html#leaderboard/golf), not here.
+  function drawAll() {
+    drawCard(); drawNext(); drawTodo(); drawClub();
+    // Repo Lens #R3-29: the "For the curious" row shows only when something inside it does (not for a guest, a final
+    // week, or before the Clubhouse is on the course).
+    $("curious").hidden = $("todo-box").hidden && $("clubhouse").hidden;
+  }
 
   $("wk-this").addEventListener("click", () => { showing = "this"; drawCard(); });
   $("wk-last").addEventListener("click", () => { if (weeks.last) { showing = "last"; drawCard(); } });
@@ -206,11 +237,14 @@
       const ok = files.filter((f) => f && f.v === 1 && Array.isArray(f.holes) && Array.isArray(f.cards));
       weeks.this = ok[ok.length - 1] || null;
       weeks.last = ok.length > 1 ? ok[ok.length - 2] : null;
-      board = await fetchJson(DATA + "board.json").catch(() => null);
       club = await fetchJson(DATA + "clubhouse.json").catch(() => null);
       say(weeks.this ? "" : "No Block Golf week yet.");
-    } catch {
-      say("The first Block Golf scorecards appear within an hour of the course opening. Until then, play the games: every one of them is a hole.");
+      readFailed = false;
+      if (window.KDataNote) window.KDataNote.set($("card-box"), true);
+    } catch (e) {
+      // UI Hub: a failed read says so and tries again; "not published yet" (404) keeps the course-opening line
+      if (window.KDataNote && window.KDataNote.failed(e)) { readFailed = true; say(""); window.KDataNote.set($("card-box"), false, load); }
+      else say("The first Block Golf scorecards appear within an hour of the course opening. Until then, play the games: every one of them is a hole.");
     }
     drawAll();
   }
@@ -232,4 +266,12 @@
   }
   setInterval(() => { if (!document.hidden) load(); }, 600000);
   load();
+  // GAME-PAGE-STANDARD: a link to something inside a closed fold-out (Rules, the Clubhouse) opens that row and scrolls to it.
+  document.addEventListener("click", (e) => {
+    const a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+    const t = a && document.getElementById(a.getAttribute("href").slice(1));
+    const d = t && (t.tagName === "DETAILS" ? t : t.closest("details"));
+    if (!d) return;
+    e.preventDefault(); d.open = true; t.scrollIntoView({ block: "start" });
+  });
 })();
