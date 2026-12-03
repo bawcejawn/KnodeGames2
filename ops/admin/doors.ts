@@ -84,13 +84,13 @@ export function placeOf(a: Pick<Action, "id" | "area" | "kind" | "args" | "done"
 export const CONTRACTS = [
   { name: "Knode Vault (v6)", address: "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr", owner: "owner wallet" },
   { name: "Knode Swap (Desk)", address: "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR", owner: "owner wallet" },
-  { name: "Picks", address: "1LmgqBGctL9F2YkyjTXgieTXwnYHh8Y6Pm", owner: "owner wallet until the hand-over to the cold wallet" },
+  { name: "Picks", address: "1LmgqBGctL9F2YkyjTXgieTXwnYHh8Y6Pm", owner: "cold wallet (since 3 Dec)" },
   { name: "Race picks", address: "1EN7xU8R9tQXjHvrX79qZvvvGkkKWVnB5K", owner: "cold wallet (since 4 Nov)" },
   { name: "Mana sponsor", address: "1ByDDSBUzy5zkRceELc54Jh8i41yNRoKt8", owner: "the sponsor wallet is the contract" },
 ] as const;
 export const WALLETS = [
-  { name: "Owner wallet", address: "1635QUrBNDp7WqmFkRvrkGwjJXTtFvH717", use: "owns the vault and the Desk; Picks until its hand-over" },
-  { name: "Cold wallet", address: "1LMV8EcRFLFGRMFSC7rKw3eQ3PSzLRRFmd", use: "owns Race picks, and Picks after the hand-over. Its key goes in OWNER_WIF only on the day of a step, then comes out" },
+  { name: "Owner wallet", address: "1635QUrBNDp7WqmFkRvrkGwjJXTtFvH717", use: "owns the vault and the Desk" },
+  { name: "Cold wallet", address: "1LMV8EcRFLFGRMFSC7rKw3eQ3PSzLRRFmd", use: "owns Race picks, and Picks (since 3 Dec). Its key is never put in .env: type it hidden in the PowerShell window on the day of a step (Read-Host -AsSecureString), then close the window." },
   { name: "Bot wallet", address: "1HsM33pF8DbXPr8Vsd4vD7hQgvZ1SHY3Vv", use: "posts each week's results (also a GitHub secret in the bot environment)" },
   { name: "Seed wallet", address: "1K8VV1utXfomeXHeifrwgLpBjUG6Ldkw2Z", use: "owns the vault's seed VHP" },
 ] as const;
