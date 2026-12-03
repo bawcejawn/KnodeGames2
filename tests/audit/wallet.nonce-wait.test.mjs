@@ -7,7 +7,7 @@ import vm from "node:vm";
 const src = fs.readFileSync(`${process.env.APP || "."}/web/wallet.js`, "utf8");
 const f0 = src.indexOf("  function failText(e)"), a = src.indexOf("  let lastSend = null;"), b = src.indexOf("  /** M-903 W1: every send ends");
 assert.ok(a > 0);
-const c = src.indexOf("  async function send(label", b), d = src.indexOf("  async function sendInner(");
+const c = src.indexOf("  async function sendOne(label", b), d = src.indexOf("  async function sendInner(");
 assert.ok(c > b && d > c);
 
 function world({ nonces, kind = "kondor", sentId = null }) {
