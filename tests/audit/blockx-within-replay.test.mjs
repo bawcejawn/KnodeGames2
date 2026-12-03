@@ -22,6 +22,8 @@ test("both nodes agree on every target: CLEAN, the void target skipped, the with
   assert.deepEqual(r.withinPicks, [{ game: 18, round: 2, n: 1 }]);
   const lines = reportLines(r);
   assert.ok(lines.includes("VERDICT: CLEAN") && lines.some((l) => /both nodes agree: 3 of 3/.test(l)));
+  // RL4 C-2: the report never claims a check it didn't run
+  assert.ok(lines.some((l) => /^Shadow-week results: not re-checked here/.test(l)) && !lines.some((l) => /unchanged \(Within picks never reach/.test(l)));
 });
 test("a disagreement on a later signer, on picks, or a signer unlike the published file: NOT CLEAN, each listed", async () => {
   const r1 = await replayWeek(wf, node(), node({ signer: (h) => (h === 2405 ? B : undefined) }));

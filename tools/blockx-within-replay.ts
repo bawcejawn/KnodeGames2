@@ -69,7 +69,7 @@ export function reportLines(r: Report): string[] {
     `Targets checked: ${r.targets} (void, skipped: ${r.voidSkipped})`,
     `Signers of the 9 blocks after each target, both nodes agree: ${r.signersAgree} of ${r.targets}`,
     `Within 5 / Within 10 picks (games 18, 19), both nodes agree: ${r.picksAgree} of ${r.targets}; picks found: ${r.withinPicks.reduce((s, x) => s + x.n, 0)}`,
-    `Results in a shadow week: unchanged (Within picks never reach the board or the vault file).`,
+    `Shadow-week results: not re-checked here (the recorder tests prove a shadow week's board and vault file equal the exact-only week).`,
     ...r.problems.map((p) => `PROBLEM: ${p}`),
     `VERDICT: ${r.verdict}`,
   ];
