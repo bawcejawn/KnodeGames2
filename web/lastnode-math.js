@@ -366,7 +366,7 @@
       GAME: g, GAME_ID: g.id, PICKS_GAME, CUT, LEAD, OFFSET, AHEAD, PERIOD, PHASE, LOCK_BEFORE, MAX_FIELD,
       HOUR, DAY, WEEK, GENESIS, MIN_KH, FORM_HOURS, FORM_MIN, FORM_MAX, FORM_MIN_HOURS, formOf, BONUS, SEED, TRIALS, H_SCALE, START_HOUR: PERIOD === DAY ? PHASE / HOUR : null,
       roundOf, roundTime, lockTime, isOpen, eventOf, nextEvent, pickable, nextEntry, cardTotal, raceCut, weekOf, weekStart, rng, handicapOf, calibrate, makeField, hInt,
-      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, recapLine, raceStory, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
+      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, recapLine, raceStory, nodeRecord, recordLine, HISTORY_NOTE, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
     };
   }
 
@@ -431,6 +431,24 @@
     lines.push(winner ? `${name(winner)} was the last node standing.` : "No winner: no node finished the race.");
     return lines;
   }
+
+  /** IDEAS A3 (words: RL3 + Vault, 3 Dec): one node's record in finished races, the same three counts for every node.
+   *  races: [{ n (field size), cuts: [{ a }] in cut order, winner }]. "Lasted to the last 3" = never cut, or cut with
+   *  3 or fewer nodes standing. Returns { in, last3, won }. */
+  function nodeRecord(races, a) {
+    let inn = 0, last3 = 0, won = 0;
+    for (const r of Array.isArray(races) ? races : []) {
+      if (!r || !Array.isArray(r.nodes) || !r.nodes.includes(a)) continue;
+      inn++;
+      const k = Array.isArray(r.cuts) ? r.cuts.findIndex((c) => c && c.a === a) : -1;
+      if (r.winner === a) { won++; last3++; } else if (k < 0 || r.nodes.length - k <= 3) last3++;
+    }
+    return { in: inn, last3, won };
+  }
+  function recordLine(rec) {
+    return !rec || !rec.in ? "New in the field" : `Last 7 races: in ${rec.in} · lasted to the last 3: ${rec.last3} · won: ${rec.won}`;
+  }
+  const HISTORY_NOTE = "History only. Luck is new every hour: the past doesn't predict the next race.";
 
   // ── leaderboard (the same for every timing) ──
   /** rows: [{ player, points, rode, jumped }]. Ranked by points, then rides, then fewer jumps, then address. */
