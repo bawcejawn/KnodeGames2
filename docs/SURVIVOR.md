@@ -107,6 +107,6 @@ Steps with commands: `docs/SURVIVOR-RUNBOOK.md`.
 3. Free-prize switch OFF for game 3 (`npm run prizes -- off 3`, then `--send`) before week 6 (by Sun 29 Nov 7 PM ET).
 4. `SURVIVOR_ENABLED` = true, before Mon 30 Nov 00:00 UTC (Sun 29 Nov 7 PM ET). Weeks before week 6 are never recorded (`firstWeek`).
 5. `games.json`: Survivor live, menus and sitemap (Hub).
-6. **For Season 2:** vault `game-add 3 "Survivor" --staked --free --season 2`, added **Fri 4 Dec from ~7:15 PM ET** (not earlier) and applied **Mon 7 Dec ~11 AM ET**, inside vault week 7, so it earns from **week 8** (Season 2's first week; the dry run must say week 8: a wrong week silently loses the season prize). Then set `SURVIVOR_PRIZES_FROM_WEEK` = 8. Steps: `docs/SURVIVOR-RUNBOOK.md`.
+6. **For Season 2:** only once K1b and K9 are merged (owner D-750 D8: Survivor stays out of the vault until then). Vault `game-add 3 "Survivor" --staked --free --season 2`, added **Fri 4 Dec from ~7:15 PM ET** (not earlier) and applied inside vault week 7, outside the payout close (Mon 7 AM to Wed 7 PM ET; Vault sets the exact time), so it earns from **week 8** (Season 2's first week; the dry run must say week 8: a wrong week silently loses the season prize). Then set `SURVIVOR_PRIZES_FROM_WEEK` = 8. Steps: `docs/SURVIVOR-RUNBOOK.md`.
 
 **No `SURVIVOR_RULER_FROM_WEEK`.** Survivor scores on the ruler from Season 1, its first season ever. The unpaid Season 1 does the job of a shadow week.

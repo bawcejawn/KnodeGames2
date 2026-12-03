@@ -89,8 +89,10 @@
   }
   // D-730: the start box's "Rules" link opens the "How it works" fold-out and scrolls to it (no hash change, so nothing reloads).
   const rulesLink = $("rules-link");
-  if (rulesLink) rulesLink.addEventListener("click", (e) => { const d = $("how"); if (!d) return; e.preventDefault(); d.open = true; d.scrollIntoView({ block: "start" }); });
+  if (rulesLink) rulesLink.addEventListener("click", (e) => { const d = $("how"); if (!d) return; e.preventDefault(); if ($("more-all")) $("more-all").open = true; d.open = true; d.scrollIntoView({ block: "start" }); });
   /** Testnet: one button per game in the settings (the real settings, and the fast test game). */
+  /** D-963 (UI Hub): the next recorder run, at :22 or :51 past the hour, in the player's own clock. */
+  const nextRunText = (now) => { for (let i = 1; i <= 60; i++) { const t = new Date(now + i * 60000); const m = t.getUTCMinutes(); if (m === 22 || m === 51) return t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } return ""; };
   function renderGameTabs() {
     const box = $("game-tabs");
     if (!box || !NET.games) return;
@@ -255,8 +257,9 @@
     const left = secsTo(lock);
     $("lock-clock").textContent = mmss(left);
     const line = $("lock-line");
-    line.replaceChildren(...[el("b", { id: "lock-clock", text: mmss(left) }), `until picks lock for block ${fmt(x)}`,
-      mineP ? el("span", { class: "mine", text: `Your pick: ${nameOf(mineP)}` }) : null].filter(Boolean));
+    line.replaceChildren(el("b", { id: "lock-clock", text: mmss(left) }), `until picks lock for block ${fmt(x)}`);
+    // D-1081: this round's pick on its own line, right above the one button.
+    if ($("your-pick")) $("your-pick").textContent = mineP ? `Your pick: ${nameOf(mineP)}` : "You haven't picked this round yet.";
     const span = G.ROUND, done = Math.min(span, Math.max(0, head.height - (lock - span)));
     $("lock-bar").style.setProperty("--p", `${(done / span) * 100}%`);
     $("cta").textContent = mineP ? "Change your pick" : "Pick who signs it";
@@ -283,7 +286,7 @@
     if (!card && ps.length) whoLine.append("Showing the producers signing right now. Points appear with the first handicap card (the recorder takes one within the hour).");
     if (!card && !TESTNET && picksContract && rounds.length) whoLine.append("Picks open when the next handicap card is published (within the hour).");
     // Late-card rule: the producers come from a card more than 2 hours old (the race recorder is late).
-    if (card && !TESTNET && Date.now() - card.at > X.CARD_LATE_MS) whoLine.append(el("span", { class: "bx-late", text: `Producers from the last handicap card (${dayTime(card.at)}); the next card is late. ` }));
+    if (card && !TESTNET && Date.now() - card.at > X.CARD_LATE_MS) whoLine.append(el("span", { class: "bx-late", text: `Producers from the last handicap card (${dayTime(card.at)}). Updating. ${nextRunText(Date.now()) ? `Next update about ${nextRunText(Date.now())}. ` : ""}` }));
     if (funs) whoLine.append(el("span", { class: "bx-rest", text: " Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday). Sunday (UTC) targets are fun rounds: they count on Today and All time, not the week." }));
     // R-BX-25: once the every-2-hours game's last target has passed, point to the hourly game.
     const ended = PERIOD.to !== Infinity && about(head.height) >= PERIOD.to - 10 * 60000 - G.LEAD * X.BLOCK_MS;
@@ -311,16 +314,24 @@
             : edgeAt(r) ? el("em", { class: "bx-fun", title: "Due just before Sunday 00:00 UTC: if its block lands on Sunday, it counts on Today and All time, not the week", text: "May fall on Sunday: then a fun round" }) : null),
         chips, foot);
     });
-    // The soonest few, then the rest on request (6 on a wide screen, 3 on a phone).
-    const few = matchMedia("(max-width: 760px)").matches ? 3 : 6;
-    if (!showAll && cards.length > few) {
-      cards.length = few;
-      cards.push(el("button", { type: "button", class: "btn ghost bx-more", onclick: () => { showAll = true; renderTargets(true); } }, `Show all ${rounds.length} open targets`));
+    // D-1094 card mode (owner): one block at a time. The card shows one open block; "Next block" brings the next one
+    // (the same blocks for everyone, the same picks and scoring: presentation only). "Show all" lists them as before.
+    if (!showAll && cards.length > 1) {
+      const at = Math.max(0, rounds.indexOf(stepRound));
+      const go = (k) => { stepRound = rounds[Math.max(0, Math.min(rounds.length - 1, k))]; renderTargets(true); const c = document.querySelector("#targets .bx-t"); if (c) c.focus({ preventScroll: true }); };
+      const card1 = cards[at];
+      card1.setAttribute("tabindex", "-1");
+      const nav = el("div", { class: "bx-step", role: "group", "aria-label": "Open blocks" },
+        el("button", { type: "button", class: "btn btn-ghost", disabled: at === 0 ? "" : null, onclick: () => go(at - 1) }, "Back"),
+        el("span", { class: "bx-step-n", text: `Block ${at + 1} of ${rounds.length}` }),
+        el("button", { type: "button", class: "btn btn-ghost", disabled: at === rounds.length - 1 ? "" : null, onclick: () => go(at + 1) }, "Next block"));
+      const all = el("button", { type: "button", class: "btn ghost bx-more", onclick: () => { showAll = true; renderTargets(true); } }, `Show all ${rounds.length} open blocks`);
+      cards.length = 0; cards.push(card1, nav, all);
     }
     list.replaceChildren(...cards);
     renderQueue();
   }
-  let showAll = false;
+  let showAll = false, stepRound = null;   // D-1094: the block shown in card mode (null = the next one up)
   const etaText = (r) => `about ${clock(about(G.target(r)))} · locks in ${dur(secsTo(G.lockHeight(r)) * 1000)}`;
   // Owner, 5 Nov: "after they select the producer it gives a pop up to pick them or x out and select another".
   // Tapping a producer opens one small box: the pick, what it scores, and two buttons (Pick / Choose another).
@@ -439,6 +450,7 @@
     ], [el("button", { class: "btn", type: "button", onclick: () => copy(`/faucet ${who}`) }, "Copy the message"), okBtn("Done")]);
   }
   function goPick() {
+    const box = $("pick-box"); if (box) box.open = true;   // D-1081: the picker is folded until the button opens it
     const t = document.querySelector("#targets .bx-t");
     if (!t) return;
     t.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
@@ -499,10 +511,25 @@
     for (const r of [...queue.keys()]) if (!offer().includes(r)) queue.delete(r);
     if (!batchOn() || !queue.size) { bar.hidden = true; bar.replaceChildren(); return; }
     bar.hidden = false;
+    const n = Math.min(queue.size, SEND_MAX), est = batchMana(n);
     bar.replaceChildren(el("span", { text: `${queue.size} pick${queue.size === 1 ? "" : "s"} ready to send together.` }),
-      el("button", { class: "btn", type: "button", disabled: sending || undefined, onclick: sendQueue }, `Send my ${queue.size} pick${queue.size === 1 ? "" : "s"}`),
+      el("span", { class: "bx-queue-mana", text: `${est !== null && n > 1 ? `About ${fmt(est, 1)} Mana. ` : ""}Free while today's free Mana lasts; after that your own Mana pays.${queue.size > SEND_MAX ? ` Up to ${SEND_MAX} go in one send; the rest wait for the next.` : ""}` }),
+      el("button", { class: "btn", type: "button", disabled: sending || undefined, onclick: sendQueue }, `Send ${n === queue.size ? "my" : "the first"} ${n} pick${n === 1 ? "" : "s"}`),
       el("button", { class: "btn ghost", type: "button", disabled: sending || undefined, onclick: () => { queue.clear(); renderQueue(); renderTargets(true); } }, "Clear"));
   }
+  /** F1: picks per send (the sponsor takes 1 to 10 operations a send; its limit is 4.5 Mana a send, which 10 picks at
+   *  3.9 Mana stay under: Vault, 2 Dec 11:00 AM) and the Mana a send of n picks asks for, from the live batch
+   *  numbers in game-data/deployment.json (fixed + n × per pick + margin; 6 picks ≈ 2.9 Mana). null: not measured. */
+  const SEND_MAX = 10;
+  const batchMana = (n) => {
+    const b = W && W.sponsor && W.sponsor.batch, k = NET.picks ? `${NET.picks}:8ce33c6c` : "";
+    const raw = (v) => (typeof v === "string" && /^[0-9]{1,16}$/.test(v) ? Number(v) / 1e8 : null);
+    if (!b || typeof b !== "object" || !b.perOp || typeof b.perOp !== "object") return null;
+    const f = raw(b.fixed), m = raw(b.margin), p = raw(b.perOp[k]);
+    return f === null || m === null || p === null ? null : f + n * p + m;
+  };
+  /** F1: a plain sentence for the chain's "insufficient rc" (the Mana limit asked was too small, or the payer was short). */
+  const manaShort = (m) => /insufficient rc|code 104/i.test(m);
   async function sendQueue() {
     const who = me();
     if (!who || !picksContract || sending || !queue.size || !batchOn()) return;
@@ -510,7 +537,9 @@
     const used = usage ? Number(usage.picks_today) || 0 : 0, max = usage ? Number(usage.max_picks_per_day) || G.PICKS_PER_DAY : G.PICKS_PER_DAY;
     const open = (r) => G.lockHeight(r) - head.height > 20;
     const mineSame = (r) => { const m = myPicks.get(r); return !!(m && m.producers && m.producers[0] === queue.get(r)); };
-    let rounds = [...queue.keys()].filter((r) => open(r) && !mineSame(r)).slice(0, 10);
+    // F1 (owner, 2 Dec): one send carries at most 10 picks (the sponsor's 1-to-10 operations, 4.5 Mana a send; Vault
+    // 2 Dec 11:00 AM: there is no 7-pick limit); any more stay in the list for the next send.
+    let rounds = [...queue.keys()].filter((r) => open(r) && !mineSame(r)).slice(0, SEND_MAX);
     // D-743 / D-278: a change never goes in a batch (the sponsor pays first picks only). This page's list can be a minute old
     // and a pick made on another device would go out as a sponsored "first pick" that is really a change, so each round is
     // read from the chain right before; any round that already has a pick is left out and stays in the list.
@@ -536,7 +565,8 @@
       pickModal("ok", "Picks sent", [`${res.sent} pick${res.sent === 1 ? "" : "s"} sent${res.dropped ? `; ${res.dropped} locked while you were choosing, so they were left out` : ""}${changes ? `; ${changes} already had a pick, so ${changes === 1 ? "it stays" : "they stay"} in your list: tap the producer on the block to change it with your own Mana` : ""}. This list updates by itself.`], [okBtn()]);
     } catch (e) {
       const m = String((e && e.message) || e);
-      const msg = /PICKS: this round is locked|locked/i.test(m) ? "Nothing was saved; a round had locked. Try again."
+      const msg = manaShort(m) ? "Your picks weren't saved: there wasn't enough Mana for this send. They are still in your list. Send fewer at a time, or wait until your free Mana or your own Mana has refilled."
+        : /PICKS: this round is locked|locked/i.test(m) ? "Nothing was saved; a round had locked. Try again."
         : /reject|denied|cancel/i.test(m) ? "Cancelled in your wallet. Nothing was sent."
         : `Not sent: ${m.slice(0, 200)}`;
       pickModal(/Cancelled/.test(msg) ? "info" : "bad", /Cancelled/.test(msg) ? "Cancelled" : "Picks not sent", [msg], [okBtn("OK")]);
@@ -641,6 +671,8 @@
         if (!onChain) await new Promise((res) => setTimeout(res, 3000));
       }
       drafts.delete(r);
+      // D-1094: the answered card leaves; the next open block is the one shown when the box closes.
+      if (onChain) { const rs = offer(), i = rs.indexOf(r); if (i >= 0 && i + 1 < rs.length) stepRound = rs[i + 1]; }
       if (onChain) pickModal("ok", "Pick confirmed", [el("p", {}, "Your pick: ", el("b", { text: nameOf(producer) }), ` for block ${fmt(h)}.`),
         el("p", { class: "bx-result-at" }, "Result about ", el("b", { text: clock(about(h)) })),
         el("div", { class: "bx-after" }, remindButtons(h), shareButton(h)),
@@ -702,7 +734,7 @@
     let boardErr = null;
     try { const b = await fetchJson(NET.data + "board.json"); if (b && b.v === 1) board = withPoints(b); } catch (e) { boardErr = e; /* none yet, or unreadable */ }
     renderResults(); renderBoard();
-    if (window.KDataNote) window.KDataNote.set($("board-box"), !window.KDataNote.failed(boardErr), loadResults);   // UI Hub: "Couldn't load" line
+    if (window.KDataNote) window.KDataNote.set($("stage"), !window.KDataNote.failed(boardErr), loadResults);   // UI Hub: "Couldn't load" line; D-1081 (RL6): on the round card, the one thing a player always sees
     loadRuler().catch(() => {});
   }
   // ── the VHP ruler (owner, 11 Nov 2026): X<week>-<d>.json, one entry per target ──
@@ -757,7 +789,27 @@
     if (!e.card && !e.void) return undefined;
     return !e.void && p[1] === e.signer ? e.points : 0;
   };
+  /** D-1094 reveal and streak (page-only, from the published results): the last recorded block, who signed it, how the
+   *  crowd did, how you did; and your run of right picks, newest first (a miss or a skipped block with a pick ends it). */
+  function renderReveal() {
+    const box = $("reveal");
+    if (!box) return;
+    const done = [...weeks.values()].flatMap((w) => w.targets).filter((t) => t && Number.isInteger(t.height) && !t.void && t.signer).sort((a, b) => b.height - a.height);
+    const t = done[0];
+    if (!t) { box.hidden = true; return; }
+    const who = me(), p = who && Array.isArray(t.picks) ? t.picks.find((x) => x[0] === who) : null;
+    const pp = p ? shownPts(t, p) : undefined;
+    const sp = (t.picks || []).map((x) => shownPts(t, x)), right = sp.filter((x) => x > 0).length;
+    let streak = 0;
+    if (who) for (const u of done) { const q = (u.picks || []).find((x) => x[0] === who); if (!q) continue; const v = shownPts(u, q); if (v > 0) streak++; else break; }
+    box.hidden = false;
+    box.replaceChildren(
+      el("span", {}, `Last block ${fmt(t.height)}: `, el("b", { text: nameOf(t.signer) }), ` signed it. ${sp.length ? `${right} of ${sp.length} picked right.` : "No picks on it."}`),
+      p ? el("span", { class: pp > 0 ? "ok" : "no", text: pp === undefined ? " Your pick: being scored." : pp > 0 ? ` You were right: +${pts(pp)}.` : " Your pick missed." }) : null,
+      streak >= 2 ? el("span", { class: "bx-streak", text: ` ${streak} right in a row.` }) : null);
+  }
   function renderResults() {
+    renderReveal();
     const all = [...weeks.values()].flatMap((w) => w.targets).filter((t) => t && Number.isInteger(t.height)).sort((a, b) => b.height - a.height).slice(0, 8);
     $("results-box").hidden = !all.length;
     const who = me();

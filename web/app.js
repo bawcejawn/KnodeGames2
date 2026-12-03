@@ -423,6 +423,11 @@
     const idx = await fetchJson(DATA + "index.json").catch(() => ({ days: [] }));
     // Only plain question files from game-data/questions/ (index.json is a published file; never follow other paths).
     const days = (idx.days || []).filter((f) => typeof f === "string" && /^questions\/[A-Za-z0-9_-]+\.json$/.test(f)).slice(-42);
+    // Cache check (Tue 1 Dec): GitHub's raw server keeps index.json ~4-5 minutes, but a brand-new round file is fresh
+    // within a minute. While a round is awaited, also ask for its file by name, so its questions show without waiting
+    // for the index. (A file that isn't there yet is a 404, which nothing keeps, and is simply skipped.)
+    const probe = roundFileAwaited(nowMs());
+    if (probe && !days.includes(probe)) days.push(probe);
     // This week's files by name (W005-…), each confirmed by the week inside it; anything else counts as older.
     // (Only once the chain has told us the week: before that, or without a chain, everything loads at once as before.)
     const thisWeek = S.st && Number.isInteger(S.week) ? days.filter((f) => qFileWeek(f) === S.week) : days;
@@ -434,7 +439,7 @@
     if (thisWeek === days) Q2.older = [];
     else Q2.older = Q2.older.filter(({ f }) => !curNames.has(f) && days.includes(f));   // keep the last older pass until the next one is in
     setQuestions();
-    if (thisWeek !== days && !Q2.olderBusy) loadOlderQuestions(days.filter((f) => !curNames.has(f)), got.filter(({ f }) => !curNames.has(f)));
+    if (thisWeek !== days && !Q2.olderBusy) loadOlderQuestions(days.filter((f) => !curNames.has(f) && f !== probe), got.filter(({ f }) => !curNames.has(f)));
   }
   async function loadOlderQuestions(names, already) {
     Q2.olderBusy = true;
@@ -1274,6 +1279,12 @@
     if ((S.files || []).some(({ d }) => d && d.date === r.label && d.skipped)) return false;
     return !S.questions.some((q) => num(q.lockTime) === r.lockTime);
   }
+  /** The file name of the round being awaited ("questions/W006-D2-00.json"), or null. The round's label is its file name. */
+  function roundFileAwaited(now) {
+    if (!roundAwaited(now)) return null;
+    const r = roundsAt(now).current;
+    return r && /^W\d{3}-D[1-7](-\d{2})?$/.test(r.label) ? `questions/${r.label}.json` : null;
+  }
   /** Final: the chain recorded an outcome and the window's blocks are past (the same test as Results). */
   const isFinal = (q) => !!outcomeOf(q) && S.height > q.windowEnd;
   const weekOfQ = (q) => QNO.get(Number(q.chainId))?.week ?? num(q.week);
@@ -1486,7 +1497,7 @@
     const posting = !!round && !skippedRound && !S.questions.some((q) => num(q.lockTime) === round.lockTime);
     const late = posting && now >= round.releaseAt + 2 * 3600000; // still not out two hours after the release
     const emptyText = late
-      ? "The new questions are running late. They'll show up here as soon as they're posted; this page checks every minute."
+      ? "Updating. The new questions show up here as soon as they're posted; this page checks every minute."
       : posting
         ? `New questions are on their way. They're posted on the Koinos chain at ${localTime(round.releaseAt)} your time and show up here within a few minutes. This page checks every minute, so there's no need to refresh.`
         : `No open questions right now. ${nextRound ? `The next ones come out ${dayTime(nextRound.releaseAt)}.` : `New questions arrive Monday to Saturday at ${localHour(12)} your time.`}`;

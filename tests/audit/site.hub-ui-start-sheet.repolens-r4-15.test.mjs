@@ -33,11 +33,11 @@ const fake = (over = {}) => {
   return W;
 };
 
-test("without the script, Play free is a plain link to the Race picks (free play never gated)", () => {
+test("without the script, Play now is a plain link to Tonight's card (free play never gated)", () => {
   const d = new JSDOM(read("web/index.html")).window.document;
   const go = d.getElementById("welcome-go");
   assert.equal(go.tagName, "A");
-  assert.equal(go.getAttribute("href"), "race.html#pick-zone");
+  assert.equal(go.getAttribute("href"), "daily-card.html");
   assert.ok(d.querySelector('script[src="start-sheet.js"]'), "index.html loads start-sheet.js");
 });
 
