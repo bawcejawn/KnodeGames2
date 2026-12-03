@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkSwitches, switchFor, prizeOn, setSwitch, empty, weekOf, weekStart, nearWeekEdge, GENESIS_MS, WEEK_MS, type Switches } from "./free-prizes.ts";
+import { checkSwitches, switchFor, prizeOn, setSwitch, empty, weekOf, weekStart, nearWeekEdge, withSeen, changeKey, TRUSTED, SEEN_GRACE_MS, GENESIS_MS, WEEK_MS, type Switches } from "./free-prizes.ts";
 import { vaultResultsPass, type VaultCtx } from "./vault.ts";
 
 const HOUR = 3_600_000;
@@ -82,13 +82,13 @@ function stubChain(o: Opt = {}) {
   };
   return { chain };
 }
-async function run(readPrizeSwitches: VaultCtx["readPrizeSwitches"], o: Opt = {}) {
+async function run(readPrizeSwitches: VaultCtx["readPrizeSwitches"], o: Opt & { memo?: VaultCtx["memo"] } = {}) {
   const w = o.week ?? 3;
   const file = { game: 3, week: w, final: true, rows: [{ player: S1, points: 10 }], first: [P1], second: [P2] };
   const { chain } = stubChain(o);
   const methods: string[] = [];
   const ctx: VaultCtx = { chain, operator: {} as any, dryRun: true, problems: [], quiet: true, deployment: { vaultGames: { "3": { results: "x" } } },
-    readResults: (_s, wk) => (wk === w ? JSON.parse(JSON.stringify(file)) : null), readPrizeSwitches };
+    readResults: (_s, wk) => (wk === w ? JSON.parse(JSON.stringify(file)) : null), readPrizeSwitches, memo: o.memo };
   await vaultResultsPass(ctx, async (_what, calls) => { methods.push(...calls.map((c) => c.method)); return true; });
   return { methods, problems: ctx.problems };
 }
@@ -160,4 +160,55 @@ test("D-136: Daily Questions (game 1) is on the switch: it can be set, and the b
   const off = setSwitch(next, 1, false, Date.UTC(2026, 10, 17, 12)).next;
   assert.equal(prizeOn(off, 1, 5), false, "switched off in week 4, no game-1 free winners from week 5");
   assert.equal(prizeOn(off, 1, 4), true, "the week in progress keeps its value");
+});
+
+// ── SEC-05 / AB-077 (Vault): a change counts only if the bot SAW it before its week started ──
+test("SEC-05: a backdated change first seen during its week never counts; one seen in time does", () => {
+  const off = setSwitch(empty(), 3, false, at(2, 1)).next;              // set says: Tue of week 2, from week 3
+  const seen: Record<string, number> = {};
+  const late = withSeen(off, seen, at(3, 10));                          // but the bot first saw it 10 h into week 3
+  assert.equal(seen[changeKey(3, off.games["3"][0])], at(3, 10));
+  assert.equal(switchFor(late, 3, 3), null, "week 3 keeps its registration");
+  assert.equal(switchFor(off, 3, 3), false, "(without the bot's state, set alone would have switched it off)");
+  const early = withSeen(off, {}, at(2, 30));                           // seen on Wed of week 2
+  assert.equal(switchFor(early, 3, 3), false);
+  // seen again later keeps the FIRST time
+  const again = withSeen(off, seen, at(5, 0));
+  assert.equal(again!.games["3"][0].seen, at(3, 10));
+});
+
+test("SEC-05: one missed hourly run is allowed (2 h grace), not more", () => {
+  const off = setSwitch(empty(), 3, false, at(2, 1)).next;
+  assert.equal(switchFor(withSeen(off, {}, at(3, 0) + SEEN_GRACE_MS - 1), 3, 3), false);
+  assert.equal(switchFor(withSeen(off, {}, at(3, 0) + SEEN_GRACE_MS), 3, 3), null);
+});
+
+test("SEC-05: the changes published before the rule count by set; a file can't carry its own seen", () => {
+  assert.equal(TRUSTED.size, 10);
+  const s: Switches = { v: 1, games: { "13": [{ from: 3, on: false, set: "2026-11-03T21:38:35.875Z" }, { from: 7, on: true, set: "2026-11-30T23:08:29.276Z" }] } };
+  const seenNow = withSeen(s, {}, at(9));                               // first seen long after both weeks started
+  assert.equal(switchFor(seenNow, 13, 6), false);
+  assert.equal(switchFor(seenNow, 13, 7), true);
+  assert.notEqual(checkSwitches({ v: 1, games: { "3": [{ from: 3, on: false, set: "2026-11-03T00:00:00Z", seen: 0 }] } }), "");
+  // a change dropped from the file is dropped from the bot's state
+  const st: Record<string, number> = { "3:9:true:2026-12-20T00:00:00.000Z": 1 };
+  withSeen(s, st, at(9));
+  assert.deepEqual(Object.keys(st), []);
+});
+
+test("vault bot (SEC-05): with its state, a backdated off pushed during week 3 can't stop week 3's free prize", async () => {
+  const off = setSwitch(empty(), 3, false, at(2, 1)).next;              // backdated: set claims week 2
+  const memo: NonNullable<VaultCtx["memo"]> = {};
+  await run(() => off, { memo, hoursIntoNextWeek: 2 });                  // first stateful run: file read, change seen now
+  const r = await run(() => off, { memo, hoursIntoNextWeek: 3 });        // second run: results unchanged → posted
+  assert.deepEqual(r.methods, ["post_results", "post_prize_winners", "post_prize_winners", "seal_results"]);
+  assert.ok(memo.prizeSeen && Object.keys(memo.prizeSeen).length === 1, "the change was recorded with its first-seen time");
+});
+
+test("vault bot (SEC-05): a change seen before its week started still switches the prize off", async () => {
+  const off = setSwitch(empty(), 3, false, at(2, 1)).next;
+  const memo: NonNullable<VaultCtx["memo"]> = { prizeSeen: { [changeKey(3, off.games["3"][0])]: at(2, 2) } };
+  await run(() => off, { memo, hoursIntoNextWeek: 2 });
+  const r = await run(() => off, { memo, hoursIntoNextWeek: 3 });
+  assert.deepEqual(r.methods, ["post_results", "seal_results"]);
 });

@@ -26,7 +26,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import type { Signer } from "koilib";
 import { showKoin, type Chain, type Call } from "./chain.ts";
-import { readSwitches, prizeOn, type Switches } from "./free-prizes.ts";
+import { readSwitches, prizeOn, withSeen, type Switches } from "./free-prizes.ts";
 
 export const Q_GAME = 1;
 export const MAX_ROWS = 50;                   // results per post_results call (the contract's limit)
@@ -82,6 +82,9 @@ export type VaultMemo = {
   refused?: Record<string, { hash: string; what: string; error: string; at: number }>;
   /** Alert keys already raised (each emails once; a deadline reminder is its own key). */
   alerted?: string[];
+  /** SEC-05 / AB-077: free-prize switch change ("<game>:<from>:<on>:<set>") → chain time the bot first saw it. A change
+   *  first seen after its week started (plus 2 h) never counts, whatever its `set` says (bot/free-prizes.ts withSeen). */
+  prizeSeen?: Record<string, number>;
 };
 const sent = (x: SendResult) => (typeof x === "boolean" ? { ok: x, error: x ? "" : "see the transaction error above" } : { ok: !!x.ok, error: x.error ?? "" });
 const log = (ctx: VaultCtx, ...a: any[]) => { if (!ctx.quiet) console.log(...a); };
@@ -432,7 +435,17 @@ export async function vaultResultsPass(ctx: VaultCtx, send: Send, only?: { game:
   if (!only && ctx.requireCheck && !ctx.check) { alert(`one-node:${k.week}`, ONE_NODE); return; }
   // The owner's free-prize switches (D-082), read once per run. Unreadable → free winners wait (fail closed).
   let switches: { s: Switches | null } | { error: string } | undefined;
-  const sw = () => (switches ??= (() => { try { return { s: (ctx.readPrizeSwitches ?? (() => readSwitches().s))() }; } catch (e: any) { return { error: String(e?.message ?? e) }; } })());
+  // SEC-05: with the bot's state, each change also needs to have been SEEN before its week started (backdating `set`
+  // in a push can't reach the week in progress). Without state (game-post by hand, tests without memo): `set` only.
+  const sw = () => (switches ??= (() => {
+    try {
+      const s = (ctx.readPrizeSwitches ?? (() => readSwitches().s))();
+      return { s: memo ? withSeen(s, (memo.prizeSeen ??= {}), k.time) : s };
+    } catch (e: any) { return { error: String(e?.message ?? e) }; }
+  })());
+  // SEC-05: read the switches on EVERY stateful run (not only when a prize is due), so a change is seen when it is
+  // published, not first when its week has already ended. An unreadable file only matters where a prize is due (below).
+  if (memo) sw();
   for (const g of view.games) {
     // Audit AB-065: two nodes that disagree hold this game's week (nothing posted or sealed); the others go on.
     try {

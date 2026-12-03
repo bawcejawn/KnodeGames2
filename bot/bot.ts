@@ -2157,12 +2157,15 @@ export function generatorRunner(dir: string, extra: string[] = []) {
   };
 }
 
-/** For the website's producer lookup: the last two days of blocks (signer, time, transaction count) as one compact
- *  file, so a visitor's browser reads one file instead of ~144 requests to the public node. The bot holds no push
+/** For the website's producer lookup: the last seven days of blocks plus 2 hours (signer, time, transaction count) as
+ *  one compact file, so a visitor's browser reads one file instead of up to ~1,000 requests to the public node. Owner
+ *  7:05 PM, 2 Dec: "Last 3 days" / "Last 7 days" were slow because the old 2-day file didn't reach back far enough, so
+ *  the page read everything from the chain. 7 days = 201,600 blocks (the page's MAX_BLOCKS); the extra 2,400 cover the
+ *  bot's hour of lag behind the chain top. About 1.8 MB (about 0.5 MB gzipped). The bot holds no push
  *  token (audit H-1): it writes the file to SNAPSHOT_OUT, and the workflow's publish job checks its shape and puts it
  *  on the branch "blocks-data" as a single commit that is replaced every run (no history piles up). Display only:
  *  the page spot-checks it against the chain and falls back to reading blocks itself if anything differs. */
-const SNAPSHOT_BLOCKS = 57_600;
+export const SNAPSHOT_BLOCKS = 204_000;
 export function publishBlockSnapshot(P: Paths) {
   const out = E.SNAPSHOT_OUT;
   if (!out) return;

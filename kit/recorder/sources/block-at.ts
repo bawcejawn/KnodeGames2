@@ -26,15 +26,34 @@ export async function blockAt(node: KitNode, ms: number, lib?: number, memo = ne
     return v;
   };
   if ((await t(top)) < ms) throw new NotYet(`not yet: the last irreversible block (${top}) is before ${new Date(ms).toISOString()}`);
-  // lower bound: a height whose time is before ms (or 1), doubling down from the top
-  let step = STEP0, lo = Math.max(1, top - step);
-  while (lo > 1 && (await t(lo)) >= ms) { step *= 2; lo = Math.max(1, top - step); }
-  if (lo === 1 && (await t(1)) >= ms) return 1;
-  // invariant: t(lo) < ms ≤ t(hi)
-  let hi = top;
+  // M-950 (Mon 30 Nov): start from the closest heights this run already read (the memo), so many times in one run
+  // (Over Under re-reads ~336 rounds at a week's close) don't each search down from the top again.
+  let lo = 0, hi = top, tlo = -Infinity, thi = await t(top);
+  for (const [h, v] of memo) {
+    if (h > top) continue;
+    if (v < ms && h > lo) { lo = h; tlo = v; }
+    else if (v >= ms && h < hi) { hi = h; thi = v; }
+  }
+  if (lo === 0) {
+    // lower bound: a height whose time is before ms (or 1), doubling down from the closest known height at or after ms
+    let step = STEP0;
+    lo = Math.max(1, hi - step);
+    while (lo > 1 && (await t(lo)) >= ms) { hi = lo; thi = memo.get(lo)!; step *= 2; lo = Math.max(1, hi - step); }
+    if (lo === 1 && (await t(1)) >= ms) return 1;
+    tlo = await t(lo);
+  }
+  // invariant: t(lo) < ms <= t(hi). Interpolation on block time (blocks are ~3 s apart), with a plain halving on every
+  // other step so a stall or an odd gap can never make it slower than a binary search. The answer is the same.
+  let interp = true;
   while (hi - lo > 1) {
-    const m = Math.floor((lo + hi) / 2);
-    if ((await t(m)) < ms) lo = m; else hi = m;
+    let m = Math.floor((lo + hi) / 2);
+    if (interp && thi > tlo && Number.isFinite(tlo)) {
+      const g = lo + Math.round(((ms - tlo) * (hi - lo)) / (thi - tlo));
+      m = Math.min(hi - 1, Math.max(lo + 1, g));
+    }
+    interp = !interp;
+    const v = await t(m);
+    if (v < ms) { lo = m; tlo = v; } else { hi = m; thi = v; }
   }
   return hi;
 }

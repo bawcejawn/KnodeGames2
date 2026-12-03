@@ -998,3 +998,23 @@ test("J17b-2: the unmarked-board notice's memo key carries the game and the week
   const keys = src.match(/alert\(`[^`]*board-unmarked`/g) ?? [];
   assert.deepEqual(keys, ["alert(`${id}:${w}:board-unmarked`"]);
 });
+
+// ── SEC-05 (Repo Lens 1 on #264): the hourly bot records a new switch change on a run where no prize is due ──
+test("SEC-05: a run with no prize due still records when it first saw a new switch change", async () => {
+  const GEN = Date.UTC(2026, 9, 19), WK = 7 * 24 * 3_600_000;
+  const now = GEN + 7 * WK + 30 * 3_600_000;                             // Tue of vault week 7: no week ends now
+  const chain: any = {
+    read: async (m: string) => {
+      if (m === "list_games") return { games: [{ id: 13, name: "Last Node Standing", staked: true, free_prize: true, season_weeks: 1, from_week: 3, active: true }], proposals: [] };
+      if (m === "get_state") return { time: String(now), config: { genesis_time: String(GEN), week_length: String(WK), min_stake: "100000000" }, totals: { weeks_closed: "7" } };
+      if (m === "get_game") return { week: { closed: false, prize: "0" } };
+      throw new Error(m);
+    },
+  };
+  const change = { from: 9, on: false, set: "2026-12-08T10:00:00.000Z" };   // new (not in TRUSTED), for week 9
+  const memo: any = {};
+  const ctx: VaultCtx = { chain, operator: {} as any, dryRun: true, problems: [], quiet: true, deployment: { vaultGames: {} },
+    readResults: () => null, readPrizeSwitches: () => ({ v: 1, games: { "13": [change] } }), memo };
+  await vaultResultsPass(ctx, async () => true);
+  assert.equal(memo.prizeSeen?.["13:9:false:2026-12-08T10:00:00.000Z"], now, "seen at this run's chain time, with no prize due");
+});
