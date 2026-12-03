@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync, spawn } from "node:child_process";
 import http from "node:http";
-import { APP, D, makeChain } from "./vhp-ruler.fixture.mjs";
+import { APP, D, R, makeChain } from "./vhp-ruler.fixture.mjs";
 
 const YML = path.join(APP, ".github/workflows/vhp-ruler.yml");
 const jobs = JSON.parse(execFileSync("python3", ["-c", "import yaml,json,sys; w=yaml.safe_load(open(sys.argv[1])); print(json.dumps(w['jobs']))", YML], { encoding: "utf8" }));
@@ -190,4 +190,50 @@ test("#D-10 M-6: a day file may only roll up hours that exist, byte for byte; a 
   r = await publish({ "d/1396.json": D.makeDay(1396, g.texts.slice(24, 48)) }, Array.from({ length: 24 }, (_, i) => `h/${33504 + i}.json`), {}, { newline: false });
   assert.equal(r.ok, true, r.out);
   assert.ok(!branch().includes("h/33527.json"), "the last line of remove.txt was applied too");
+});
+
+// The public producers file (M-719, D-1094): published next to the hours when the publish job's own rebuild gives the
+// same bytes; a wrong one is held back (the hours still go); only p/producers.json is allowed under p/.
+const show = (f) => execFileSync("git", ["-C", bare, "show", `vhp-data:${f}`], { encoding: "utf8", maxBuffer: 1 << 30 });
+function ledgerWith(extra) {
+  const texts = new Map();
+  for (const f of branch()) {
+    if (/^d\/\d+\.json$/.test(f)) { const d = JSON.parse(show(f)); d.hours.forEach((h, i) => texts.set(d.n * 24 + i, D.canon(h))); }
+    else if (/^h\/\d+\.json$/.test(f)) texts.set(Number(f.slice(2, -5)), show(f));
+  }
+  for (const [f, t] of Object.entries(extra)) texts.set(Number(f.slice(2, -5)), t);
+  const ns = [...texts.keys()].sort((a, b) => a - b), hours = [], checks = [];
+  let prev = "";
+  for (const n of ns) { const t = texts.get(n), c = prev === "" ? D.checkKept(t) : D.checkHour(prev, t); assert.ok(c.ok, c.why); checks.push(c); hours.push(JSON.parse(t)); prev = t; }
+  return R.ledger(D.timelineFrom(hours, checks));
+}
+const newestHour = () => Math.max(...branch().map((f) => (f.startsWith("d/") ? Number(f.slice(2, -5)) * 24 + 23 : f.startsWith("h/") ? Number(f.slice(2, -5)) : -1)));
+
+test("publish: p/producers.json goes out when it is the ruler's; a wrong one is held back while the hours go", async () => {
+  let i = newestHour() + 1 - 33480;
+  assert.ok(i + 3 < g.texts.length, "the fixture has hours left");
+  // 1. a right file
+  let L = ledgerWith(hf(i)); const wfb = L.from + 30000;
+  const good = R.producersFile(L, 7, wfb);
+  let r = await publish({ ...hf(i), "p/producers.json": good }); assert.equal(r.ok, true, r.out);
+  assert.ok(branch().includes("p/producers.json")); assert.equal(show("p/producers.json"), good);
+  // 2. one number changed: the hour goes, the file stays the last good one, with a red line
+  i++; L = ledgerWith(hf(i));
+  const real = JSON.parse(R.producersFile(L, 7, wfb)); real.producers[0].blocks24h += 1;
+  r = await publish({ ...hf(i), "p/producers.json": JSON.stringify(real) }); assert.equal(r.ok, true, r.out);
+  assert.match(r.out, /numbers aren't the ruler's/); assert.ok(branch().includes(`h/${33480 + i}.json`), "the hour is published");
+  assert.equal(show("p/producers.json"), good, "the last good file stays");
+  // 3. the week can't go back, or start somewhere else within the same week
+  i++; L = ledgerWith(hf(i));
+  for (const [wk, from] of [[6, wfb], [7, wfb + 1]]) {
+    const dir = await publish({ ...hf(i), "p/producers.json": R.producersFile(L, wk, from) });
+    assert.match(dir.out, /doesn't follow the published week/);
+  }
+  // ... and the same file with the right week goes (the hour went in the run above)
+  i++; L = ledgerWith(hf(i));
+  const next = R.producersFile(L, 8, wfb + 1200);
+  r = await publish({ ...hf(i), "p/producers.json": next }); assert.equal(r.ok, true, r.out); assert.equal(show("p/producers.json"), next);
+  // 4. anything else under p/ is refused outright
+  const before = head();
+  r = await publish({ "p/other.json": "{}" }); assert.equal(r.ok, false); assert.match(r.out, /unexpected files/); assert.equal(head(), before);
 });

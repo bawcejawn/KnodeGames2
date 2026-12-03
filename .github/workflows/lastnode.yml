@@ -89,6 +89,7 @@ jobs:
     needs: record
     if: ${{ vars.LASTNODE_ENABLED == 'true' && vars.LASTNODE_FROM_WEEK != '' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
+    environment: seal           # SEC-01: RESULTS_SEAL_KEY lives in the "seal" environment, which only main may use (AB-068)
     timeout-minutes: 20      # the chain re-read of a long catch-up run (fix-check N-1)
     permissions:
       contents: write         # push the games-data branch (never main)
@@ -570,6 +571,33 @@ jobs:
           def _not_yet(L, h0, h1):
               r = sorted((x for x in L.pending if x["h0"] <= h1 and x["h1"] >= h0), key=lambda x: x["h0"])[0]
               return "not yet: unverified chained hours in the card's windows (from block %d); it is made once the next live hour checks them" % r["h0"]
+
+
+          def producers_file(L, week, week_from):
+              """The public producers file (p/producers.json), byte for byte the same as the JS producersFile."""
+              if not isinstance(week, int) or isinstance(week, bool) or week < 0 or not isinstance(week_from, int) or isinstance(week_from, bool):
+                  raise ValueError("producersFile: week and weekFrom must be whole numbers")
+              H = L.to + 1
+              d0, w0, N = max(L.valid_from, H - AVG), max(L.valid_from, week_from), L.N(H)
+
+              def luck(s, e):
+                  return str(s * M * M // e) if e > 0 else None
+
+              rows = []
+              for a in L.addrs:
+                  b24 = L.signed_in(a, d0, H - 1)
+                  if b24 == 0:
+                      continue
+                  vhp, e24 = L.eff(a, H), L.share_sum(a, d0, H - 1)
+                  bW = L.signed_in(a, w0, H - 1) if w0 <= H - 1 else 0
+                  eW = L.share_sum(a, w0, H - 1) if w0 <= H - 1 else 0
+                  act = L.signed_in(a, H - ACTIVE, H - 1) > 0
+                  rows.append({"a": a, "vhp": str(vhp), "share": str(vhp * M // N if N > 0 else 0), "form": str(form_of(L, a, H)["form"]),
+                               "blocks24h": b24, "expected24h": str(e24), "luck24h": luck(b24, e24),
+                               "blocksWeek": bW, "expectedWeek": str(eW), "luckWeek": luck(bW, eW),
+                               "lastBlock": L.signed_blocks(a, L.frm, L.to)[-1], "active": act, "listed": act and b24 >= 10})
+              rows.sort(key=lambda r: (-int(r["vhp"]), r["a"]))
+              return json.dumps({"v": 1, "asOfBlock": L.to, "week": week, "weekFromBlock": week_from, "producers": rows}, separators=(",", ":"))
 
 
           def newcomer(L, a, T):
@@ -1772,6 +1800,43 @@ jobs:
               return errs
 
 
+          PRODUCERS_FILE = "p/producers.json"
+
+
+          def producers_check(tree, text, prev_text):
+              """The recorder's p/producers.json against the data it will be published with (tree: the h/ and d/ files after
+              this run). Every number is rebuilt here; only the week and its first block are taken from the file, and those are
+              checked against the last published file. Returns a list of errors (empty = OK)."""
+              try:
+                  f = json.loads(text)
+              except Exception:
+                  return ["p/producers.json isn't JSON"]
+              if not isinstance(f, dict) or list(f.keys()) != ["v", "asOfBlock", "week", "weekFromBlock", "producers"] or f["v"] != 1:
+                  return ["p/producers.json isn't a version-1 producers file"]
+              week, wfb = f["week"], f["weekFromBlock"]
+              if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in (week, wfb)):
+                  return ["p/producers.json: week and weekFromBlock must be whole numbers"]
+              try:
+                  L, _ = ledger_of_tree(tree)
+              except Exception as e:
+                  return ["p/producers.json: the data doesn't load (%s)" % str(e)[:200]]
+              if f["asOfBlock"] != L.to:
+                  return ["p/producers.json is as of block %s, the data ends at %d" % (f["asOfBlock"], L.to)]
+              if wfb > L.to:
+                  return ["p/producers.json: the week starts after the data ends"]
+              if prev_text:
+                  try:
+                      pv = json.loads(prev_text)
+                      pw, pb = int(pv["week"]), int(pv["weekFromBlock"])
+                  except Exception:
+                      pw = pb = None
+                  if pw is not None and (week < pw or (week == pw and wfb != pb) or (week > pw and wfb <= pb)):
+                      return ["p/producers.json: week %d from block %d doesn't follow the published week %d from block %d" % (week, wfb, pw, pb)]
+              if producers_file(L, week, wfb) != text:
+                  return ["p/producers.json: the numbers aren't the ruler's (rebuilt here from the data)"]
+              return []
+
+
           def publish_main(argv):
               """argv: incoming dir, published dir, keep days. Env RPC_VERIFY (a third node, optional) or RPC_CHECK: every new
               block is read again there by this job. Exit 0 = publish, 1 = refuse."""
@@ -1785,8 +1850,28 @@ jobs:
                   with open(rf, encoding="utf-8") as fh:
                       removals = [x for x in fh.read().split("\n") if x]
               errs, warns = publish_check(incoming, published, removals, keep)
+              prod = None
+              if PRODUCERS_FILE in other and not os.path.islink(os.path.join(inc_dir, "p", "producers.json")):
+                  other = [p for p in other if p != PRODUCERS_FILE]
+                  with open(os.path.join(inc_dir, "p", "producers.json"), "rb") as fh:
+                      prod = fh.read().decode("utf-8", "replace")
               for p in other:
                   errs.append("unexpected file %s" % p)
+              if prod is not None and not errs:
+                  tree = {p: t for p, t in published.items() if p not in removals}
+                  tree.update({p: t for p, t in incoming.items() if p not in removals})
+                  prev = None
+                  pf = os.path.join(pub_dir, "p", "producers.json")
+                  if os.path.isfile(pf) and not os.path.islink(pf):
+                      with open(pf, "rb") as fh:
+                          prev = fh.read().decode("utf-8", "replace")
+                  perrs = producers_check(tree, prod, prev)
+                  if perrs:
+                      # the hours were checked on their own: they still go; only the producers file is held back (removed here,
+                      # so the push step never copies it), with a red line for a look
+                      os.remove(os.path.join(inc_dir, "p", "producers.json"))
+                      for e in perrs:
+                          print("::error::" + e + " (the producers file is not published this run; the hours are)")
               new_hours = [t for p, t in sorted(incoming.items()) if p.startswith("h/") and p not in published]
               if not errs and new_hours:
                   # #D-10 M-1: the record job runs repository code and npm packages; this job runs neither, and reads every new
@@ -1813,6 +1898,11 @@ jobs:
               """A Ledger over the published vhp-data (h/ and d/ files), every hour checked in order. For a game's publish job:
               recompute its cards from the ruler's data (§7). Returns (Ledger, checks)."""
               tree, _ = _read_tree(data_dir)
+              return ledger_of_tree(tree)
+
+
+          def ledger_of_tree(tree):
+              """load_ledger over {path: text} (h/ and d/ files) instead of a folder."""
               texts = {}
               for p, t in tree.items():
                   m = _DAY_FILE.fullmatch(p)
@@ -1885,6 +1975,9 @@ jobs:
       - name: Push games-data/lastnode (and nothing else)
         env:
           GH_TOKEN: ${{ github.token }}
+          # Audit AB-058/AB-068: seals the vault results file, RELEASE file and board it publishes (kit/publish/results-seal.sh).
+          RESULTS_SEAL_KEY: ${{ secrets.RESULTS_SEAL_KEY }}
+          SEAL_BRANCH: games-data
           IN: ${{ runner.temp }}/incoming
           # Fix-check N-1: what a run adds is read again from the chain, on two nodes, by this job (no repository code).
           LASTNODE_RPC: ${{ vars.RPC || 'https://koinos.armana.io' }}
@@ -2661,6 +2754,7 @@ jobs:
           inc_hold = "HOLD-W%d.json" % lw in vnames
           for f in vnames:
               j = json.load(open(os.path.join(vd, f), encoding="utf-8"))
+              if f.startswith("RELEASE-"): continue                                          # AB-068: the push step's own (a retry)
               if j["week"] != lw: continue                                                   # the shape check refuses these
               if f.startswith("HOLD-"):
                   # L-8: a hold file says exactly which nodes the rule flags; a week released by the owner needs none.
@@ -2750,6 +2844,49 @@ jobs:
                 *) vbad="$vbad $name" ;;
               esac
             done
+            # Audit AB-068: a held week you released gets RELEASE-W<week>.json next to its HOLD on games-data (written once,
+            # sealed below), so the vault bot (Repo Lens VB-1) and game-post can use the week. Without it a released week
+            # stays held and rolls over.
+            for n in $(printf '%s' "${LASTNODE_RELEASE_WEEKS:-}" | tr -d ' ' | grep -E '^[0-9]{1,5}(,[0-9]{1,5})*$' | tr ',' ' ' || true); do
+              n=$((10#$n)); name="lastnode/vault/RELEASE-W$n.json"
+              if [ -z "$parent" ] || ! git cat-file -e "$parent:lastnode/vault/HOLD-W$n.json" 2>/dev/null; then continue; fi
+              if git cat-file -e "$parent:$name" 2>/dev/null; then continue; fi
+              mkdir -p "$IN/lastnode/vault"
+              printf '{"game":13,"week":%d}\n' "$n" > "$IN/$name"
+              blob=$(git hash-object -w "$IN/$name"); git update-index --add --cacheinfo 100644 "$blob" "$name"
+              echo "Released week $n: publishing $name (the vault bot can now use the week)."
+            done
+            # BEGIN results-seal (audit AB-058: kit/publish/results-seal.sh, the same lines in every publish job; docs/ops/RESULTS-SEAL.md)
+            # Seals each vault results file, RELEASE file and board this run publishes: an Ed25519 signature over
+            # "knodegames-results-v1\n<branch>:<path>\n" and the file's exact bytes, in <path>.seal next to it. Only files whose
+            # staged copy is this run's own ($IN) are sealed, so a file someone else put on the branch is never sealed here.
+            if [ -n "${RESULTS_SEAL_KEY:-}" ]; then
+              (umask 077 && printf '%s\n' "$RESULTS_SEAL_KEY" > "$RUNNER_TEMP/seal.pem")
+              while IFS= read -r -d '' f; do
+                rel="${f#"$IN"/}"
+                [[ "$rel" =~ (^|/)(board|vault/(RELEASE-)?W[0-9]+)\.json$ ]] || continue
+                [ "$(git rev-parse -q --verify ":$rel" || true)" = "$(git hash-object "$f")" ] || continue
+                # Repo Lens L2-1: bytes the branch already holds were not produced by this run (a recorder copied them forward):
+                # they keep the seal they have, if any, and are never sealed here.
+                [ -z "${parent:-}" ] || [ "$(git rev-parse -q --verify "$parent:$rel" || true)" != "$(git hash-object "$f")" ] || continue
+                { printf 'knodegames-results-v1\n%s:%s\n' "$SEAL_BRANCH" "$rel"; cat "$f"; } > "$RUNNER_TEMP/seal.msg"
+                sig=$(openssl pkeyutl -sign -inkey "$RUNNER_TEMP/seal.pem" -rawin -in "$RUNNER_TEMP/seal.msg" | base64 -w0 || true)
+                if [ -z "$sig" ]; then rm -f "$RUNNER_TEMP/seal.pem"; echo "::error::could not seal $rel (check the RESULTS_SEAL_KEY secret)"; exit 1; fi
+                printf '{"v":1,"sig":"%s"}\n' "$sig" > "$RUNNER_TEMP/seal.json"
+                git update-index --add --cacheinfo 100644 "$(git hash-object -w "$RUNNER_TEMP/seal.json")" "$rel.seal"
+              done < <(find "$IN" -type f -name '*.json' -print0 | sort -z)
+              rm -f "$RUNNER_TEMP/seal.pem" "$RUNNER_TEMP/seal.msg" "$RUNNER_TEMP/seal.json"
+            else
+              # Repo Lens I-5: once game-data/deployment.json (this run's commit) has resultsSealKey, a run without the secret
+              # publishes nothing rather than unsealed files. If that file can't be read, the job warns and goes on as before.
+              dep="${SEAL_DEPLOYMENT_URL:-}"
+              [ -n "$dep" ] || [ -z "${GITHUB_SHA:-}" ] || dep="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/game-data/deployment.json"
+              if [ -n "$dep" ] && curl -fsS --max-time 20 "$dep" 2>/dev/null | grep -Eq '"resultsSealKey"[[:space:]]*:[[:space:]]*"[^"]'; then
+                echo "::error::deployment.json has resultsSealKey, but the RESULTS_SEAL_KEY secret is not set, so nothing is published unsealed. Add the secret (docs/ops/RESULTS-SEAL.md)."; exit 1
+              fi
+              echo "::warning::RESULTS_SEAL_KEY is not set: results files and boards go out unsealed (the vault bot holds unsealed weeks once deployment.json has resultsSealKey)."
+            fi
+            # END results-seal
             tree=$(git write-tree)
             if [ -n "$parent" ] && [ "$tree" = "$(git rev-parse "$parent^{tree}")" ]; then echo "No changes."; nochange=1; break; fi
             commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "games: last node standing")

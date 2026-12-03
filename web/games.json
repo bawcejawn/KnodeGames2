@@ -19,7 +19,12 @@
         "columns": [{ "key": "pts", "label": "Points" }, { "key": "correct", "label": "Right" },
                     { "key": "picks", "label": "Picks", "wide": true }, { "key": "days", "label": "Days", "wide": true }] } },
     { "id": "survivor", "name": "Survivor", "icon": "🛡️", "accent": "blue", "short": "One producer a day. Two lives. Outlast everyone.", "kinds": ["free", "staked"], "status": "live", "href": "survivor.html",
-      "line": "One producer a day, two lives, each producer once a season. Two-week seasons; Season 1 is practice from Mon 30 Nov." },
+      "line": "One producer a day, two lives, each producer once a season. Two-week seasons; Season 1 is practice from Mon 30 Nov.",
+      "board": { "data": "games-data/survivor/board.json", "decode": "days-lives", "earns": true, "hide": ["today", "all"],
+        "soon": "The first Survivor board comes Sun 6 Dec after 7 PM ET. Until then, see The field on its page.",
+        "unranked": "Staking in Survivor isn't open yet: everyone plays on the Free play board.",
+        "free": { "show": 6, "prize": "Survivor's Free play board pays no prizes; Season 1 is practice." },
+        "columns": [{ "key": "days", "label": "Days in" }, { "key": "lives", "label": "Lives" }] } },
 
     { "id": "fantasy", "name": "Fantasy Producers", "icon": "📋", "accent": "blue", "short": "Draft five producers and name a captain.", "kinds": ["free", "staked"], "status": "live", "href": "fantasy.html", "results": true,
       "line": "Draft 5 producers under a salary cap, with a captain who scores double. Staking is open: a stake counts from the next week.",

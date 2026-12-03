@@ -85,6 +85,9 @@ export type VaultMemo = {
   /** SEC-05 / AB-077: free-prize switch change ("<game>:<from>:<on>:<set>") → chain time the bot first saw it. A change
    *  first seen after its week started (plus 2 h) never counts, whatever its `set` says (bot/free-prizes.ts withSeen). */
   prizeSeen?: Record<string, number>;
+  /** Audit AB-069: "<game>:<week>" → when the bot first saw a HOLD-W<week>.json (chain time, ms). A hold the bot has
+   *  seen stays a hold even if the file later disappears: only a sealed RELEASE-W<week>.json lifts it. */
+  holds?: Record<string, number>;
 };
 const sent = (x: SendResult) => (typeof x === "boolean" ? { ok: x, error: x ? "" : "see the transaction error above" } : { ok: !!x.ok, error: x.error ?? "" });
 const log = (ctx: VaultCtx, ...a: any[]) => { if (!ctx.quiet) console.log(...a); };
@@ -510,7 +513,13 @@ export async function vaultResultsPass(ctx: VaultCtx, send: Send, only?: { game:
     // 1. HOLD file (I-064). Missing: go on. Present (valid or not): hold. Unreadable: hold (fail closed).
     // Repo Lens VB-1: a published HOLD stays on the data branch, so a released week is marked by RELEASE-W<week>.json
     // next to it (Last Node publishes it when LASTNODE_RELEASE_WEEKS names the week). Unreadable RELEASE → still held.
-    const h = readFile(joinSpec(source, `HOLD-W${w}.json`));
+    // Audit AB-069: a HOLD the bot has seen before stays a hold if the file goes missing (a push that deletes it must
+    // not lift it); the week then waits for a sealed RELEASE-W<week>.json like any other hold.
+    const h0 = readFile(joinSpec(source, `HOLD-W${w}.json`));
+    if (memo && h0.state !== "missing") { memo.holds ??= {}; memo.holds[key] ??= k.time; }
+    const holdGone = h0.state === "missing" && memo?.holds?.[key] !== undefined;
+    if (holdGone) alert(`${key}:hold-file-gone`, `${name} week ${w}: HOLD-W${w}.json was there before and is now missing. Nobody should delete a HOLD file: check who pushed to the data branch. The week stays held until its recorder publishes a sealed RELEASE-W${w}.json.`);
+    const h: FileRead = holdGone ? { state: "ok", data: { reason: "the HOLD file was deleted after the bot saw it" } } : h0;
     if (h.state === "ok") {
       const relSpec = joinSpec(source, `RELEASE-W${w}.json`);
       const rel = readFile(relSpec);
@@ -799,7 +808,7 @@ export function isRevert(error: string | undefined): boolean {
 /** Drops what the bot remembers about weeks more than 10 weeks old. */
 function pruneMemo(m: VaultMemo, week: number) {
   const old = (k: string) => Number(k.split(":")[1]) < week - 10;
-  for (const box of [m.seen, m.refused]) if (box) for (const k of Object.keys(box)) if (old(k)) delete box[k];
+  for (const box of [m.seen, m.refused, m.holds]) if (box) for (const k of Object.keys(box)) if (old(k)) delete box[k];
   if (m.alerted) m.alerted = m.alerted.filter((k) => !old(k)).slice(-500);
 }
 

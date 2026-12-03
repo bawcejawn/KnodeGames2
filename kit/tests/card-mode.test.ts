@@ -1,0 +1,85 @@
+// Card mode (TO-NEWGAMES-CARD-MODE-KIT-2026-12-02; owner 3:50 PM Wed 2 Dec): a per-player card's result depends on who
+// picked. game.json "resultNeedsPicks" hands resultOf the round's picks (ctx.picks), and ctx.vhp gives the run's
+// block-signer index (signer / signedCount) from the checked ruler ledger: no node reads, NotYet past the data's end.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { R, timeline, FROM, PRE } from "../../tests/audit/race-ruler.fixture.mjs";
+import { exampleGame, exampleCfg } from "../testing/example/index.ts";
+import { Replay } from "../testing/replay.ts";
+import { fakeNode, world, type World } from "../testing/fake-nodes.ts";
+import { at, DAY } from "../testing/fake-clock.ts";
+import { NotYet, type GameModule } from "../recorder/types.ts";
+import { vhpFor } from "../recorder/sources/vhp-ruler.ts";
+import { ReadFailed } from "../recorder/nodes.ts";
+
+const A = "1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", B = "1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+
+test("ctx.vhp.signer / signedCount: the ledger's own index; NotYet past the data, a read failure before it", () => {
+  const L = R.ledger(timeline());
+  const v = vhpFor(L, new Map());
+  let n = 0;
+  for (let h = FROM + PRE; h < FROM + PRE + 600; h++) if (v.signer(h) === A) n++;
+  assert.equal(v.signedCount(A, FROM + PRE, FROM + PRE + 599), n, "signedCount = the signers counted block by block");
+  assert.equal(v.signedCount("1ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ", FROM + PRE, FROM + PRE + 599), 0, "an address that never signed: 0");
+  assert.throws(() => v.signer(L.to + 1), (e: any) => e instanceof NotYet);
+  assert.throws(() => v.signedCount(A, L.to - 10, L.to + 1), (e: any) => e instanceof NotYet);
+  assert.throws(() => v.signer(L.from - 1), (e: any) => e instanceof ReadFailed);
+  assert.throws(() => v.signedCount(A, 10, 5), /bad range/);
+});
+
+// A per-player card game: each wallet's card is "did producer X sign a block in my window", X and the window coming
+// from the wallet itself (here: A → producer A, B → producer B); the result is a map wallet → blocks signed.
+const seen: any[] = [];
+const W0 = FROM + PRE + 100;
+const cardGame: GameModule<any, Record<string, number>, any> = {
+  ...(exampleGame as any),
+  slug: "kit-example",
+  async resultOf(round, _read, inputs, ctx) {
+    seen.push(ctx?.picks ? ctx.picks.map((p) => p.wallet) : null);
+    const base = await exampleGame.resultOf(round, _read, inputs);
+    if (typeof base !== "number") return base as any;
+    const out: Record<string, number> = {};
+    for (const p of ctx?.picks ?? []) out[p.wallet] = ctx!.vhp!.signedCount(p.wallet === A ? A : B, W0, W0 + 1199);
+    return out;
+  },
+  scoreRound(round, picks, res) {
+    const m = new Map<string, { points: number; at: number }>();
+    for (const p of picks) { const ok = (res[p.wallet] ?? 0) > 0; m.set(p.wallet, { points: ok ? 1 : 0, at: ok ? round.locksAt : 0 }); }
+    return m;
+  },
+};
+
+function qworld(): World {
+  const s4 = at(4), wd = world(at(5, 0, 2));
+  wd.questions[200] = { week: "3", outcome: 1, lock_time: String(s4 - DAY) };
+  for (let i = 0; i < 4; i++) wd.questions[201 + i] = { week: "4", outcome: 1, lock_time: String(s4 + (i + 1) * DAY / 2) };
+  wd.next = 205;
+  const ans = (o: number[]) => o.map((x, i) => ({ question_id: 201 + i, option: x }));
+  wd.players = [
+    { address: B, entry: { stake: "0", peak_stake: "0", voided: false, answers: ans([0, 0]) } },
+    { address: A, entry: { stake: "500000000", peak_stake: "500000000", voided: false, answers: ans([0, 0, 0, 0]) } },
+  ];
+  wd.lib = 400_000; wd.blockT0 = at(5, 0, 2) - 400_000 * 3000;
+  return wd;
+}
+const nodes = (wd: World): [any, any] => [fakeNode("a", () => wd), fakeNode("b", () => wd)];
+
+test("resultNeedsPicks: resultOf gets the round's picks, sorted by wallet; per-player results score per wallet", async () => {
+  seen.length = 0;
+  const wd = qworld();
+  const rp = new Replay(cardGame, { ...exampleCfg(), vhpData: true, cardPerRound: false, resultNeedsPicks: true });
+  const h = await rp.hour(nodes(wd), wd.time + 5 * 60000, { vhpLedger: R.ledger(timeline()) });
+  assert.equal(h.error, undefined, h.error);
+  assert.ok(seen.length > 0);
+  assert.deepEqual(seen.find((x) => x && x.length === 2), [A, B], "both wallets, sorted");
+  const j = rp.read("W004.json");
+  assert.ok(j.rounds.every((r: any) => r[3] === "s"), "every round decided");
+});
+
+test("without resultNeedsPicks resultOf never sees the picks (every existing game is unchanged)", async () => {
+  seen.length = 0;
+  const wd = qworld();
+  const rp = new Replay(cardGame, { ...exampleCfg(), vhpData: true, cardPerRound: false });
+  await rp.hour(nodes(wd), wd.time + 5 * 60000, { vhpLedger: R.ledger(timeline()) });
+  assert.ok(seen.length > 0 && seen.every((x) => x === null));
+});
