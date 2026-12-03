@@ -366,7 +366,7 @@
       GAME: g, GAME_ID: g.id, PICKS_GAME, CUT, LEAD, OFFSET, AHEAD, PERIOD, PHASE, LOCK_BEFORE, MAX_FIELD,
       HOUR, DAY, WEEK, GENESIS, MIN_KH, FORM_HOURS, FORM_MIN, FORM_MAX, FORM_MIN_HOURS, formOf, BONUS, SEED, TRIALS, H_SCALE, START_HOUR: PERIOD === DAY ? PHASE / HOUR : null,
       roundOf, roundTime, lockTime, isOpen, eventOf, nextEvent, pickable, nextEntry, cardTotal, raceCut, weekOf, weekStart, rng, handicapOf, calibrate, makeField, hInt,
-      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
+      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
     };
   }
 
@@ -378,6 +378,23 @@
     const cuts = `${st.survived} cut${st.survived === 1 ? "" : "s"} survived`, pts = `${st.points} point${st.points === 1 ? "" : "s"}`;
     const what = st.rode ? `I rode ${name(st.node)} home${st.jumped ? " after a jump" : ""}` : `My node ${name(st.node)} was knocked out at cut ${st.out}`;
     return `Last Node Standing, the ${race} race: ${what}. ${cuts}, ${pts}.\n${url}`;
+  }
+
+  // ── "Your node right now" (IDEAS 2, 2 Dec): one line during a race ──
+  /** order: standing addresses, best luck first (the arena's order); node: the one you ride; name(a) shows a node;
+   *  o.wouldGo: the node out if the cut were now (null when the hour's luck isn't measured yet); o.backup / o.jumped;
+   *  o.measured: false while no luck is known (the order is then only by address, so nothing is said). */
+  function whereNow(order, node, name, o = {}) {
+    const i = order.indexOf(node), n = order.length;
+    if (i < 0 || !o.measured) return "";
+    const nm = name(node);
+    if (n === 1) return `${nm} is the last node standing.`;
+    const backup = o.backup && !o.jumped && o.backup !== node && order.includes(o.backup) ? ` If ${nm} is cut, your backup ${name(o.backup)} takes over.` : "";
+    if (o.wouldGo === node) return `${nm} is in the danger spot: out if the cut were now.${backup}`;
+    const ord = (k) => k + (k % 100 >= 11 && k % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] || "th");
+    const above = n - 1 - i;
+    return above === 0 ? `${nm} is last of ${n} on luck so far.${backup}`
+      : `${nm} is ${ord(i + 1)} of ${n} standing: ${above} place${above === 1 ? "" : "s"} above the cut.`;
   }
 
   // ── leaderboard (the same for every timing) ──

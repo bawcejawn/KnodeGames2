@@ -244,7 +244,7 @@
           plus.classList.remove("on"); lane.classList.remove("moved"); void plus.offsetWidth;   // restart the flash
           plus.classList.add("on"); lane.classList.add("moved");
         } else { plus.classList.remove("on"); lane.classList.remove("moved"); if (!live) plus.textContent = ""; }
-        lane.querySelector(".pr-meta").textContent = `${h ? `×${h.h.toFixed(2)} per block` : "no handicap this leg"} · ${fmt(r.blocks)} blocks${share ? ` · ${fmt(share * 100, share < 0.01 ? 2 : 1)}% VHP` : ""}`;
+        lane.querySelector(".pr-meta").textContent = `${h ? `${h.h.toFixed(2)} steps per block` : "no handicap this leg"} · ${fmt(r.blocks)} blocks${share ? ` · ${fmt(share * 100, share < 0.01 ? 2 : 1)}% VHP` : ""}`;
         const xf = packView ? PACK(r.x) : r.x;
         lane.querySelector(".pr-horse").style.left = `calc(${POS(xf)} - 20px)`;   // the animal always sits fully inside the bar; its middle is the progress point
         lane.querySelector(".pr-trail").style.width = POS(xf);
@@ -315,7 +315,7 @@
     $("card-rows").replaceChildren(...card.field.map((r) => el("tr", {},
       el("td", {}, el("span", { class: "pr-dot", style: `background:${colour(r.a)};margin-right:6px` }), el("a", { class: "mono", href: EXPLORER + r.a, target: "_blank", rel: "noopener noreferrer", text: nameOf(r.a) })),
       el("td", { class: "num", text: `${fmt((r.vhp / total) * 100, r.vhp / total < 0.01 ? 2 : 1)}%` }),
-      el("td", { class: "num", text: `×${r.h.toFixed(2)}` }))));
+      el("td", { class: "num", text: r.h.toFixed(2) }))));
     $("paddock").replaceChildren(...card.paddock.map((p) => el("li", {}, el("a", { class: "mono", href: EXPLORER + p.a, target: "_blank", rel: "noopener noreferrer", text: nameOf(p.a) }), ` · about ${fmt(p.k, 1)} blocks a race`)));
     $("paddock-box").hidden = !card.paddock.length;
   }
@@ -452,7 +452,7 @@
     // until then the latest card there is (the live race's current one), or the provisional card made here.
     const latest = () => { const lr = raceObj(cur); return (lr.cards && M.cardForLeg(lr.cards, M.legOf(lr.start, Date.now(), M.legsOf(lr.cards)))) || prov; };
     const fieldOf = (r) => (r.cards && !r.provisional && M.cardForLeg(r.cards, 0)) || latest();
-    const label = (c, x) => { const tot = c.field.concat(c.paddock || []).reduce((t, y) => t + y.vhp, 0); const sh = tot ? (x.vhp / tot) * 100 : 0; return `${nameOf(x.a)} · ${fmt(sh, sh < 1 ? 2 : 1)}% VHP · ×${x.h.toFixed(2)} per block`; };
+    const label = (c, x) => { const tot = c.field.concat(c.paddock || []).reduce((t, y) => t + y.vhp, 0); const sh = tot ? (x.vhp / tot) * 100 : 0; return `${nameOf(x.a)} · ${fmt(sh, sh < 1 ? 2 : 1)}% VHP · ${x.h.toFixed(2)} steps per block`; };
     for (let k = 1; k <= 4; k++) {
       const r = raceObj(cur + k), mine = myPicks.get(cur + k), c = fieldOf(r);
       const opts = c ? c.field : [];
@@ -539,6 +539,7 @@
     const max = usage ? Number(usage.max_picks_per_day ?? 0) : 0, used = usage ? Number(usage.picks_today) || 0 : 0;
     if (max > 0 && used + list.length > max) return pickModal("info", "Not enough picks left today", [`You have ${Math.max(0, max - used)} left today and ${list.length} waiting. Choose fewer, then send.`], [okBtn("OK")]);
     sending = true; renderPicks(true); if (rtype) rtRender(true);
+    const opDraft = new Map();   // each built operation → its draft (F1: which picks went in)
     const wallet = W.kind === "guest" ? "your guest wallet" : W.label ? W.label() : "your wallet";
     pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [`${list.length} pick${list.length === 1 ? "" : "s"} in one go.`, "Free when the Knode Games Mana sponsor can pay; if it can't, your wallet asks to use your own Mana."]);
     try {
@@ -546,14 +547,28 @@
       for (const d of [...list]) { const r0 = await raceContract.functions.get_pick({ player: who, race: M.contractRace(d.type, d.index) }); if (r0.result && r0.result.pick && KBlocks.isAddr(r0.result.pick.horse)) list.splice(list.indexOf(d), 1); }
       if (!list.length) throw new Error("those races already have your pick; a change is sent one at a time");
       const ops = [];
-      for (const d of list) { const { operation } = await raceContract.functions.pick({ player: who, race: M.contractRace(d.type, d.index), horse: d.horse }, { onlyOperation: true }); ops.push(Object.defineProperty(operation, "__start", { value: d.start, enumerable: false })); }
+      for (const d of list) { const { operation } = await raceContract.functions.pick({ player: who, race: M.contractRace(d.type, d.index), horse: d.horse }, { onlyOperation: true }); ops.push(Object.defineProperty(operation, "__start", { value: d.start, enumerable: false })); opDraft.set(operation, d); }
+      const stillOpen = (o) => o.__start - Date.now() > LOCK_MARGIN;
+      // F1 (owner, 2 Dec; D-1095): say who pays and about how much BEFORE signing, when the wallet can tell (W.planBatch, Hub #294).
+      // Too little own Mana: nothing is signed, the picks stay chosen.
+      if (W && typeof W.planBatch === "function") {
+        let plan = null; try { plan = await W.planBatch(ops, { stillOpen }); } catch { plan = null; }
+        if (plan && plan.enough === false) throw Object.assign(new Error(plan.line), { lowOwnMana: true, sentOps: [] });
+        if (plan && plan.line) pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [`${list.length} pick${list.length === 1 ? "" : "s"} in one go.`, plan.line]);
+      }
       // Dropped right before signing: any race that started while the box was open.
-      const res = await W.sendBatch(`${list.length} race picks`, ops, { stillOpen: (o) => o.__start - Date.now() > LOCK_MARGIN });
+      const res = await W.sendBatch(`${list.length} race picks`, ops, { stillOpen });
       for (const d of list) { if (d.type) rtDrafts.delete(`${d.type}:${d.index}`); else drafts.delete(d.index); }
       pickModal("ok", "Picks sent", [`${res.sent} pick${res.sent === 1 ? "" : "s"} sent${res.dropped ? `; ${res.dropped} started while you were choosing, so they were left out` : ""}. This list updates by itself.`], [okBtn()]);
     } catch (e) {
       const m = String((e && e.message) || e);
-      const msg = /RACE: this race has started|locked/i.test(m) ? "Nothing was saved; a race had started. Try again."
+      // F1: picks that already went in (a batch the wallet sent in more than one go, whose later send failed) leave the basket; the rest stay chosen.
+      if (e && Array.isArray(e.sentOps)) for (const o of e.sentOps) { const d = opDraft.get(o); if (d) { if (d.type) rtDrafts.delete(`${d.type}:${d.index}`); else drafts.delete(d.index); } }
+      // F1: the wallet's own plain sentence (Mana ran out, own Mana too low, or "the first N went in") is shown as it is.
+      const plain = !!(e && (e.manaRanOut || e.lowOwnMana || (Array.isArray(e.sentOps) && e.sentOps.length)));
+      const msg = plain ? m
+        : /insufficient[ _]?rc|rc_limit|resource credit/i.test(m) ? `This send needed more Mana than the paying wallet had. Nothing was sent and your ${list.length} pick${list.length === 1 ? " is" : "s are"} still chosen. Try again in a few minutes, or send fewer picks at once.`
+        : /RACE: this race has started|locked/i.test(m) ? "Nothing was saved; a race had started. Try again."
         : /RACE: today's picks are used up/i.test(m) ? "Today's picks are used up (changes count). More tomorrow, 00:00 UTC."
         : /RACE: picks are closed/i.test(m) ? "Race picks are switched off right now."
         : /reject|denied|cancel/i.test(m) ? "Cancelled in your wallet. Nothing was sent."
@@ -661,13 +676,79 @@
     summary: (r) => `${fmt(r.pts ?? 0)} pts · ${fmt(r.correct)} W ${fmt(r.shows ?? 0)} S`,
     name: nameOf, link: (a) => EXPLORER + a,
     me: (r, place) => `${place ? `You: #${place} with` : "Your score (only you see this):"} ${fmt(r.pts ?? 0)} points (${fmt(r.correct)} wins, ${fmt(r.shows ?? 0)} shows) from ${fmt(r.picks)} picks.`,
-    unranked: "To play on the Staked board, stake at least 1 VHP in the Producer Race.",
+    unranked: "To play on the Staked board, have at least 1 VHP staked in the Producer Race all week. A stake added during a week counts from the next week.",
     free: { show: 6, prize: "1st and 2nd at the end of the week win 2 and 1 VHP." },
   }) : null;
   async function loadBoard() {
     try { const b = await fetchJson(DATA + "board.json"); if (b && b.v === 1 && lb) { board = b; $("board-box").hidden = false; renderBoard(); } } catch { /* none yet */ }
   }
-  function renderBoard() { if (lb && board) { lb.setMe(me() || ""); lb.set(board); } }
+  function renderBoard() { if (lb && board) { lb.setMe(me() || ""); lb.set(board); } renderShare(); }
+  // ── Share your week (DoD-4): a line of text and an image drawn here, from board.json's week row for this wallet.
+  // No wallet or no row this week: an invitation, with no numbers. Read only: nothing is sent.
+  const SHARE_PAGE = "https://knodegames.com/race.html";
+  function myWeek() {
+    const who = me(), wk = board && board.week;
+    const row = who && wk && Array.isArray(wk.rows) ? wk.rows.find((r) => r && r.a === who) : null;
+    return row ? { week: wk.week, pts: row.pts ?? 0, wins: row.correct ?? 0, shows: row.shows ?? 0, picks: row.picks ?? 0, place: row.boardPlace, staked: !!row.ranked } : null;
+  }
+  const count = (v, one, many) => `${fmt(v)} ${v === 1 ? one : many}`;
+  function shareText() {
+    const w = myWeek();
+    if (!w) return `Producer Race: pick the Koinos block producer you think finishes first, then watch it race live on real blocks. Free to play. ${SHARE_PAGE}`;
+    const where = Number.isInteger(w.place) ? ` #${w.place} on the ${w.staked ? "Staked" : "Free play"} board.` : "";
+    return `My Producer Race week: ${count(w.pts, "point", "points")} (${count(w.wins, "win", "wins")}, ${count(w.shows, "show", "shows")}) from ${count(w.picks, "pick", "picks")}.${where} Pick a producer and watch it race: ${SHARE_PAGE}`;
+  }
+  function drawShare() {
+    const w = myWeek();
+    let cv;
+    try { cv = document.createElement("canvas"); cv.width = 1200; cv.height = 630; } catch { return null; }
+    const g = cv.getContext && cv.getContext("2d");
+    if (!g) return null;
+    const navy = "#14213D", ink = "#FFF8F1", muted = "#C9D2E3", sun = "#F2B33D", font = "Inter, system-ui, sans-serif";
+    g.fillStyle = "#F3F1EA"; g.fillRect(0, 0, 1200, 630);
+    g.fillStyle = navy; g.beginPath(); if (g.roundRect) g.roundRect(30, 30, 1140, 570, 28); else g.rect(30, 30, 1140, 570); g.fill();
+    g.fillStyle = sun; g.font = `800 40px ${font}`; g.fillText("Producer Race", 80, 110);
+    g.fillStyle = muted; g.font = `400 24px ${font}`; g.fillText(w && Number.isInteger(w.week) ? `Knode Games · Week ${w.week}` : "Knode Games · races between Koinos block producers", 80, 150);
+    if (w) {
+      g.fillStyle = sun; g.font = `900 150px ${font}`; g.fillText(fmt(w.pts), 80, 330);
+      g.fillStyle = ink; g.font = `700 36px ${font}`; g.fillText(w.pts === 1 ? "point this week" : "points this week", 80, 385);
+      g.fillStyle = muted; g.font = `400 28px ${font}`; g.fillText(`${count(w.wins, "win", "wins")} · ${count(w.shows, "show", "shows")} · ${count(w.picks, "pick", "picks")}`, 80, 440);
+      if (Number.isInteger(w.place)) { g.fillStyle = ink; g.font = `700 30px ${font}`; g.fillText(`#${w.place} on the ${w.staked ? "Staked" : "Free play"} board`, 80, 495); }
+    } else {
+      g.fillStyle = ink; g.font = `800 64px ${font}`; g.fillText("Pick your producer.", 80, 300); g.fillText("Watch it run.", 80, 380);
+      g.fillStyle = muted; g.font = `400 30px ${font}`; g.fillText("Real blocks, live races. Free to play.", 80, 450);
+    }
+    g.fillStyle = muted; g.font = `400 22px ${font}`; g.fillText("knodegames.com/race.html", 80, 565);
+    return cv;
+  }
+  let shareBlob = null, shareKey = "";
+  function renderShare() {
+    const fold = $("share");
+    if (!fold) return;
+    $("share-line").textContent = shareText();
+    if (!fold.open) return;   // the image is drawn only when the player opens "Share your week"
+    const key = JSON.stringify(myWeek());
+    if (key === shareKey) return;
+    shareKey = key; shareBlob = null; $("share-msg").textContent = "";
+    const img = $("share-img"), dl = $("share-dl"), nat = $("share-native");
+    nat.hidden = true;
+    const cv = drawShare();
+    if (!cv) { img.hidden = true; dl.hidden = true; return; }
+    const url = cv.toDataURL("image/png");
+    img.src = url; dl.href = url; img.hidden = false; dl.hidden = false;
+    if (cv.toBlob && navigator.share && navigator.canShare) cv.toBlob((b) => {
+      if (!b) return;
+      try { const f = new File([b], "producer-race.png", { type: "image/png" }); if (navigator.canShare({ files: [f] })) { shareBlob = f; nat.hidden = false; } } catch { /* no file sharing here */ }
+    }, "image/png");
+  }
+  if ($("share")) {
+    $("share").addEventListener("toggle", () => renderShare());
+    $("share-native").addEventListener("click", async () => { if (!shareBlob) return; try { await navigator.share({ files: [shareBlob], text: shareText(), title: "My Producer Race week" }); } catch { /* cancelled */ } });
+    $("share-copy").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(shareText()); $("share-msg").textContent = "Copied."; }
+      catch { $("share-msg").textContent = "Couldn't copy here. Download the image instead."; }
+    });
+  }
   // ── the VHP ruler (owner, 11 Nov 2026): R<week>.json, the ruler's cards for the 6-hour race ──
   // Shown only when the ruler is in shadow or on for this week: "from Monday …" (the switch's week), and each race's
   // ruler 1st / 2nd / 3rd (marked "shadow: counts for nothing" in the shadow week).
@@ -884,7 +965,11 @@
     const shown = sortBy === "place" ? [...order].sort((p, q) => placeOf(p) - placeOf(q) || order.indexOf(p) - order.indexOf(q))
       : sortBy === "name" ? [...order].sort((p, q) => nameOf(p).localeCompare(nameOf(q), undefined, { sensitivity: "base" }) || (p < q ? -1 : 1))
       : order;
-    const upc = upcoming(rtype).slice(0, 3);
+    // Owner 2 Dec ("only 2 picks could be submitted on 1 card"): the 1-hour and 2-hour cards page through more upcoming
+    // races, 3 at a time, so one card can fill the 10-pick basket. Daily and weekly still show their one next race.
+    const allUp = upcoming(rtype), pages = Math.max(1, Math.ceil(allUp.length / RT_PER_PAGE));
+    if (rtPage >= pages) rtPage = pages - 1;
+    const upc = allUp.slice(rtPage * RT_PER_PAGE, rtPage * RT_PER_PAGE + RT_PER_PAGE);
     const grid = `grid-template-columns:minmax(0,230px) minmax(120px,1fr) 104px repeat(${upc.length},62px)`;
     const head = el("div", { class: "pr-lane rt-lane rt-head", style: grid }, el("div", { text: "Producer" }), packView ? el("div", { class: "pr-packlbl", text: "← further back · leading →" }) : rulerEl(cur.end - cur.start, { 1: 15 * 60000, 2: 30 * 60000, 3: 6 * HOURMS, 4: DAYMS }[rtype] || HOURMS), el("div", { class: "pr-gap", text: "Standing" }),
       ...upc.map((r) => el("div", { class: "rt-pc", title: `Race starting ${dayTime(r.start)}` }, el("b", { text: rtype >= 3 ? dayTime(r.start).replace(/ UTC$/, "") : clock(r.start) }), el("span", { text: `locks ${dur(r.start - now)}` }))));
@@ -911,16 +996,23 @@
       const lane = el("div", { class: `pr-lane rt-lane${rk === 1 && !ended ? " lead" : ""}${ended && rk && endLabel(ROt, a, rk - 1).win ? " win" : ""}`, style: grid, "data-addr": a },
         el("div", { class: "pr-who" }, el("span", { class: "pr-rank", text: ((q) => q > 0 ? ord(q) : "–")(ended && ROt ? (ROt.pending ? 0 : ROt.placings.indexOf(a) + 1) : rk || 0) }), el("span", { class: "pr-dot", style: `background:${colour(a)}` }),
           el("a", { class: "pr-name", href: EXPLORER + a, target: "_blank", rel: "noopener noreferrer", text: nameOf(a) }), pill || "",
-          el("span", { class: "pr-meta", text: `${h ? `×${h.toFixed(2)} per block` : "No handicap this hour"} · ${fmt(r ? r.blocks : 0)} blocks${sh ? ` · ${fmt(sh * 100, sh < 0.01 ? 2 : 1)}% VHP` : ""}` })),
+          el("span", { class: "pr-meta", text: `${h ? `${h.toFixed(2)} steps per block` : "No handicap this hour"} · ${fmt(r ? r.blocks : 0)} blocks${sh ? ` · ${fmt(sh * 100, sh < 0.01 ? 2 : 1)}% VHP` : ""}` })),
         el("div", { class: `pr-run${ended ? " over" : ""}${packView ? " pack" : ""}` }, el("div", { class: "pr-shade", style: `width:${frac > 0 ? POS(frac) : "0"}` }), el("div", { class: "pr-trail", style: `width:${POS(x / 100)};background:${colour(a)}` }),
           el("img", { class: "pr-horse rt-animal", alt: "", "aria-hidden": "true", src: `media/animals/${ANIMAL[rtype]}.png`, width: "40", height: "40", style: `left:calc(${POS(x / 100)} - 20px)` }), el("div", { class: "pr-nowline", style: `left:${POS(frac)}` })),
         el("div", { class: "pr-gap" }, r ? ((() => { const L = ended ? endLabel(ROt, a, rk - 1) : { text: rk === 1 ? "Leading" : null }; return L.text ? el("b", { text: L.text }) : `${fmt(r.behind, 1)} behind`; })()) : "–", el("br"), el("span", { class: "ago", text: `${fmt(r ? r.steps : 0, 1)} steps` })),
         ...cells);
       // R4-60 L-1: a lane holding your pick or draft for any upcoming race stays visible under the "Show all" cap.
-      if (upc.some((u) => { const k = `${rtype}:${u.index}`; return (rtDrafts.get(k) || rtPicks.get(k)) === a; })) lane.classList.add("mine");
+      if (allUp.some((u) => { const k = `${rtype}:${u.index}`; return (rtDrafts.get(k) || rtPicks.get(k)) === a; })) lane.classList.add("mine");
       return lane;
     });
-    $("rt-track").replaceChildren(head, ...capLanes(lanes, String(rtype), () => rtRender(true)));
+    // The pager: shown only when the card has more upcoming races than fit (1-hour: 9, 2-hour: 6).
+    const first = rtPage * RT_PER_PAGE + 1, last = Math.min(allUp.length, first + RT_PER_PAGE - 1);
+    const chosenLater = allUp.filter((u, i) => (i < first - 1 || i >= last) && rtDrafts.has(`${rtype}:${u.index}`)).length;
+    const pager = pages < 2 ? null : el("div", { class: "rt-win rt-pager", id: "rt-pager" },
+      el("span", { class: "rt-wl", text: `Races ${first}–${last} of the next ${allUp.length}${chosenLater ? ` · ${chosenLater} more chosen on other pages` : ""}` }),
+      el("button", { type: "button", disabled: rtPage === 0 || undefined, onclick: () => { rtPage = Math.max(0, rtPage - 1); rtRender(true); } }, "← Earlier"),
+      el("button", { type: "button", disabled: rtPage >= pages - 1 || undefined, onclick: () => { rtPage = Math.min(pages - 1, rtPage + 1); rtRender(true); } }, "Later races →"));
+    $("rt-track").replaceChildren(...(pager ? [pager] : []), head, ...capLanes(lanes, String(rtype), () => rtRender(true)));
     // M-768: the Ruler's words (M-739) for "No handicap this hour", once under the board when a lane shows it.
     { const n = $("rt-sitsout"); if (n) { const any = !!card && order.some((a) => !hm.has(a)); n.hidden = !any; n.textContent = any ? SITS_OUT : ""; } }
   }
@@ -1013,6 +1105,7 @@
     if (pts) pts.textContent = chipText(t);
   }
   function rtSelect(t) {
+    if (t !== rtype) rtPage = 0;   // a new card starts on its next 3 races
     rtype = t;
     heroSteps(t);
     for (const id of ["rt-track", "rt-picks"]) { const z = $(id); if (z) z.replaceChildren(); }   // L-9: no row of the old type stays on screen
@@ -1024,8 +1117,11 @@
     rtTabs();
     if (t) { rtLoadMine().then(() => rtRender(true)); }
   }
+  /** The upcoming races a card offers for picks: 9 one-hour, 6 two-hour (3 a page, RT_PER_PAGE), the next daily and weekly. */
+  const RT_PER_PAGE = 3;
+  let rtPage = 0;
   const upcoming = (type) => {
-    const i = M.typedIndex(type, Date.now()), n = type === 1 ? 6 : type === 2 ? 6 : 1;
+    const i = M.typedIndex(type, Date.now()), n = type === 1 ? 9 : type === 2 ? 6 : 1;
     return Array.from({ length: n }, (_, k) => M.typedRace(type, i + 1 + k));
   };
   async function rtLoadMine() {

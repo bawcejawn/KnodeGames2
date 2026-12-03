@@ -36,17 +36,28 @@ test("guests are held to the free budget as well; other wallets are not", () => 
   assert.equal(stateOf(cfg(), use(10), use(500), "kondor", TODAY), "ok");
 });
 
-test("plain words for each wallet and state; no raw errors, no gambling words", () => {
-  assert.match(words("guest", "ok").who, /^Free: Knode Games' Mana sponsor pays/);
-  assert.match(words("kondor", "ok").who, /your wallet asks to use your own Mana/);
+test("plain words for each wallet and state: one short line (RL6 audit #8); times in ET; no gambling words", () => {
+  assert.equal(words("", "ok").who, "Free to play. Mana paid by Knode Games.");
+  assert.equal(words("guest", "ok").who, "Free to play. Mana paid by Knode Games.");
+  assert.match(words("kondor", "ok").who, /^Free while Knode Games' free Mana lasts, then your own Mana \(a wallet with 25\+ Mana of its own pays first\)\.$/, "Vault #312: 25+ Mana pays first");
   assert.match(words("vault", "ok").who, /KOIN Vault chooses who pays/);
-  assert.match(words("", "ok").who, /Connect a wallet or play as a guest/);
-  assert.match(words("guest", "used").now, /00:00 UTC\. Connect a wallet to keep playing\.$/);
-  assert.match(words("", "used").now, /00:00 UTC\. Connect a wallet to keep playing\.$/, "no wallet: not \"your own Mana still works\"");
-  assert.doesNotMatch(JSON.stringify(words("guest", "used")), /\bET\b/);
+  assert.equal(words("guest", "ok").now, "", "nothing more to say when free Mana is there");
+  assert.match(words("guest", "used").now, /^Free Mana is used up until \d{1,2}:00 PM ET\. Connect a wallet to keep playing\.$/);
+  assert.match(words("", "used").now, /Connect a wallet to keep playing\.$/, "no wallet: not \"your own Mana still works\"");
   assert.match(words("kondor", "used").now, /Your own Mana still works/);
+  assert.doesNotMatch(JSON.stringify(words("guest", "used")), /UTC/);
   assert.equal(words("kondor", "unknown").now, "", "an unreadable sponsor says nothing rather than guessing");
-  for (const k of ["guest", "kondor", "vault", ""]) for (const s of ["ok", "low", "used", "off", "unknown"]) assert.doesNotMatch(JSON.stringify(words(k, s)), /\b(earn|bet|odds|gambl\w*|guaranteed|APY)\b/i);
+  for (const k of ["guest", "kondor", "vault", ""]) for (const s of ["ok", "low", "used", "off", "unknown"]) {
+    const w = words(k, s);
+    assert.doesNotMatch(JSON.stringify(w), /\b(earn|bet|odds|gambl\w*|guaranteed|APY)\b/i);
+    assert.ok((w.who + " " + w.now).length <= 180, `${k}/${s} stays short`);
+  }
+});
+
+test("reset time: 00:00 UTC in ET (7 PM in winter, 8 PM in summer)", () => {
+  const { resetTime } = win.KWhoPays;
+  assert.equal(resetTime(Date.UTC(2026, 11, 2, 15)), "7:00 PM ET");
+  assert.equal(resetTime(Date.UTC(2026, 6, 2, 15)), "8:00 PM ET");
 });
 
 test("read-only: the page script only reads the sponsor and builds text", () => {
@@ -55,37 +66,27 @@ test("read-only: the page script only reads the sponsor and builds text", () => 
   assert.doesNotMatch(js, /innerHTML|\.send\(|signer|sendTransaction|localStorage/);
 });
 
-// R4-93 L-1: the first paint (state unknown, so no second line) must not hand "null" to replaceChildren.
-test("paint: every child is a real element, so the page never shows the word 'null'; min-height keeps the page still", () => {
-  const made = [];
-  const node = (tag) => ({ tag, children: [], attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...a) { this.children.push(...a); }, replaceChildren(...a) { this.children = a; }, set textContent(v) { this.t = v; }, get textContent() { return this.t; } });
-  const main = node("main"), anchor = { tagName: "H1", nextSibling: null, parentNode: { insertBefore(n) { made.push(n); } } };
-  const doc = { hidden: false, head: node("head"), createElement: (t) => node(t), getElementById: () => null, querySelector: (q) => (q === "main" ? main : q === "main h1" ? anchor : null) };
+// R4-93 L-1 + RL6 audit #8: the first paint never shows "null"; the line sits right under the page title, even when the
+// page has a notice box; min-height keeps the page still while the sponsor is read.
+test("paint: one line right under the title; every child is a real element; min-height keeps the page still", () => {
+  const node = (tag) => ({ tag, children: [], attrs: {}, className: "", setAttribute(k, v) { this.attrs[k] = v; }, append(...a) { this.children.push(...a); }, replaceChildren(...a) { this.children = a; }, set textContent(v) { this.t = v; }, get textContent() { return this.t; } });
+  const made = [], aside = node("aside"); aside.tagName = "ASIDE";
+  const main = node("main"), h1 = { tagName: "H1", nextSibling: null, parentNode: { insertBefore(n) { made.push(n); } } };
+  const doc = { hidden: false, head: node("head"), createElement: (t) => node(t), getElementById: () => null, querySelector: (q) => (q === "main" ? main : q === "main h1" ? h1 : q === "main .page-box" ? aside : null) };
   new Function("window", "document", read("web/who-pays.js"))({}, doc);
-  const box = made.find((n) => n.tag === "div");
-  assert.ok(box, "the box was placed");
-  assert.ok(box.children.length >= 1 && box.children.every((c) => c && typeof c === "object"), "no null child");
-  assert.match(read("web/who-pays.js"), /\.wp\{min-height:110px\}/);
+  assert.equal(made.length, 1, "placed under the h1");
+  assert.equal(aside.children.length, 0, "not inside the notice box");
+  const line = made[0];
+  assert.equal(line.tag, "p");
+  assert.match(line.className, /^wp /);
+  assert.ok(line.children.length >= 1 && line.children.every((c) => c && typeof c === "object"), "no null child");
+  const js = read("web/who-pays.js");
+  assert.match(js, /\.wp\{margin:2px 0 12px;[^}]*min-height:22px/);
+  assert.doesNotMatch(js, /#[0-9a-fA-F]{3,8}\b|rgba?\(/, "site variables only");
 });
 
-// D-1026: on a game page the line goes INSIDE the page's one notice box (a second paragraph), not into a second box.
-test("paint: with a notice box on the page the line is added inside it; without one it stays a box of its own", () => {
-  const node = (tag) => ({ tag, children: [], attrs: {}, className: "", setAttribute(k, v) { this.attrs[k] = v; }, append(...a) { this.children.push(...a); }, replaceChildren(...a) { this.children = a; }, set textContent(v) { this.t = v; }, get textContent() { return this.t; } });
-  const run = (anchor) => {
-    const main = node("main"), made = [];
-    if (anchor && !anchor.parentNode) anchor.parentNode = { insertBefore(n) { made.push(n); } };
-    const doc = { hidden: false, head: node("head"), createElement: (t) => node(t), getElementById: () => null, querySelector: (q) => (q === "main" ? main : q === "main .page-box" ? (anchor && anchor.tagName === "ASIDE" ? anchor : null) : q === "main h1" ? anchor : null) };
-    new Function("window", "document", read("web/who-pays.js"))({}, doc);
-    return { made, anchor };
-  };
-  const aside = node("aside"); aside.tagName = "ASIDE";
-  const a = run(aside);
-  assert.equal(a.made.length, 0, "no second box next to it");
-  assert.equal(aside.children.length, 1);
-  assert.match(aside.children[0].className, /^wp-in /);
-  const h1 = node("h1"); h1.tagName = "H1"; h1.nextSibling = null;
-  const b = run(h1);
-  assert.equal(b.made.length, 1);
-  assert.match(b.made[0].className, /^wp /);
-  assert.match(read("web/who-pays.js"), /\.wp-in\{margin:8px 0 0;[^}]*min-height:44px/);
+// RL3 (Tue 1 Dec 5 PM): the two sentences in the box never run together ("…as a guest.The free plays…").
+test("who-pays: a space separates the two sentences", () => {
+  const src = fs.readFileSync(new URL("../../web/who-pays.js", import.meta.url), "utf8");
+  assert.match(src, /el\("span", \{ text: " " \+ w\.now \}\)/);
 });

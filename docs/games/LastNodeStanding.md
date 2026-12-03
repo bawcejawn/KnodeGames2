@@ -1,45 +1,47 @@
 # Last Node Standing (game 13)
 
-> **Sources:** `claude/repo-history/CHAT_KNOWLEDGE.md` (Claude project, private) (Last Node Standing chat), `DECISIONS.md` (D-054, D-055), the repo (branch `lastnode`). **Last updated:** 5 Nov 2026; previous version `../archive/2026-11-04b/games/LastNodeStanding.md`.
-> **Legend:** ✅ verified · 💬 from a chat · 👤 owner · ❓ unknown
+> **Last updated:** Tue 1 Dec 2026 by the Last Node chat (DoD-4/5/6). Replaces the 5 Nov version, which described the old handicap rules and a paused branch. Rules file: `web/lastnode-math.js` (the page and the recorder run the same file).
 
-## Purpose
-A daily elimination event among block producers: each hour the weakest node (by handicapped production) is cut, and players ride a node they think will last. A pick of a start node plus a backup adds strategy, and anti-gaming checks protect the result.
+## What it is
+A daily elimination race among Koinos block producers ("nodes"). Every hour the unluckiest node still standing is knocked out; players ride a node they think will last. Free to play; staked players share the game's weekly rewards.
 
-## Gameplay
-- **One event a day:** cuts hourly from 14:00 UTC. Rounds target 13:55 UTC; picks open 24 h ahead and lock at 13:50 UTC. 💬
-- **Picks:** a start node plus an optional backup (a Picks list of 2, 5 changes, 10 picks a day). The backup takes over automatically at the start node's first cut, if still standing — one jump. 💬
-- **Field:** taken from the race card at 12:00 UTC the day before (or the next leg's card if taken before picks open); nodes at ≥ 20 blocks an hour by VHP, at most 23. **This bar is to be lowered** (D-091; target k ≥ 10 expected blocks in the scoring window, value set by simulation, R-LN-4). Handicap h = (kTop/k)(1 − c/√k)/(1 − c/√kTop), 4 decimals; c on a 0–2.5 grid from 20,000 seeded simulations. 💬
-- **Form:** 48 h of blocks ÷ the blocks the VHP share gives, hour by hour against 5-minute VHP samples; kept within 0.80–1.20; needs at least 24 usable hours. 💬
-- **Race-time cut:** VHP added after the field card can only lower a multiplier; each window is judged by the first race card at or after its end. Hours are recorded ~30 minutes after they end. 💬
-- The page uses the chain's clock and sends one transaction: a Picks `pick` of [start, backup]. 💬
+## The event
+- **One event a day**, starting 14:00 UTC (9 AM ET), first cut at 15:00 UTC, one cut every hour until one node is left (about 9 hours with 10 nodes). Picks open 24 hours before and lock at 13:50 UTC; the page sends until 13:49.
+- **Field:** the VHP ruler's field card from the hour before 10:00 UTC the day before: producers with entry (at least 10 expected blocks an hour and a steady 14-day record), the biggest 23 by VHP.
+- **The cut:** each hour the ruler measures every node's luck (blocks signed against what its VHP expects, compared with the whole network, so size doesn't matter). The standing node with the worst luck is cut; equal luck: the larger address. A node whose VHP leaves the hour's band (down more than 5%, up more than 25%) is void and cut that hour, as is a node without entry.
+- **Week-7 rule (AB-076, owner D3 option B, #145):** from vault week 7 (Mon 7 Dec 00:00 UTC), a void or no-entry node that still has its luck can't end the event by itself. If cutting it would leave at most one node, it joins that hour's luck cut and only the lowest luck goes. `FINAL_LUCK_FROM_WEEK = 7`.
+- **Timing:** the ruler's card for an hour lands 1 to 2.5 hours after the hour (D-921). The page says "Next cut soon" and "waiting for the ruler's data" until then, and "late" after about 3 hours.
 
-## Scoring
-- **1 point per cut survived**, plus **+5** for riding the last node without jumping or **+3** after a jump. 💬
-- **Board:** points, then rides, then fewer jumps; exact ties share. 💬
-- **Watch-and-hold:** a node at weekly z ≥ 3.4 with 2+ wins, or z ≥ 5 in one event it won, is flagged; the week's vault file is held until released with `LASTNODE_RELEASE_WEEKS` (D-055). 💬
+## Picks and points
+- A start node plus an optional backup (one Picks transaction). The backup takes over automatically at the first cut of your node, if it's still standing (one jump per event).
+- **Points:** 1 for each cut your node survives, plus 5 for riding the winner without jumping, or 3 after a jump. Board order: points, then rides, then fewer jumps; exact ties share.
+- **Void event:** if every remaining node goes out in the same hour, there is no winner and no one scores that event.
 
 ## Rewards
-- **Staked:** vault file `{game: 13, week, final, rows: [{player, points 1–255}], first: [], second: []}` as built — rows are wallets staked in game 13 that week with ≥ 1 point; **to change:** `first` / `second` must now hold the free winners (D-081, next line). Timing: `../standards/WEEK_CYCLE.md` (built as "12 h to 3 days after the week"; moves to the shared rhythm before launch, D-125). 💬
-- **Free play:** **yes — Free play and Staked boards** (D-081, 3 Nov; was staked-only, D-071). **The Free board pays the 2 + 1 VHP weekly prize from the start** (owner, 3 Nov): the results file fills `first` / `second`, and the free-prize switch (D-082) stays on for game 13. The branch was built staked-only — the Last Node chat must add the free board. 👤
+- **Staked board:** wallets with at least 1 VHP staked in game 13 that week share the game's weekly part by the standard rules.
+- **Free play board:** everyone else, guests included (D-957). The top two win 2 VHP and 1 VHP **when the free prize is on**.
+- **Free-prize switch** (`prize-settings` branch, `free-prizes.json`): game 13 is **off through week 6 and on from week 7** (set Mon 30 Nov). The page reads the same switch, so its prize line changes by itself.
+- **Results file:** `games-data/lastnode/vault/W<week>.json`. A void day scores nobody.
 
-## Dependencies
-- **The VHP sampler** (`race-samples.yml`): 48 h of readings before launch; no field without form unless `LASTNODE_ALLOW_NO_FORM=true`, and the owner chose to wait (D-054). Running since 3 Nov 15:58 UTC, up to 12 samples a run since PR #67 ✅; whether that changes the 48 h readiness: R-LN-2.
-- **Picks contract:** game 13 announce (owner key) → 48 h → apply; `bot/picks.ts` registers only Block X on mainnet so far. 💬
-- Race cards (`race-data`), two nodes, `lastnode.yml` with its own publish-job JSON-RPC client. 💬
-- Vault v6 (staked list and HOLD files: built in PR #74; Last Node publishes a RELEASE marker, R-LN-3); sponsor coverage for game-13 picks to confirm (R-LN-5). 💬
+## Watch-and-hold
+- A suspicious week (watch-and-hold) is published as `vault/HOLD-W<week>.json` instead of being paid. The recorder's error says how to release it after review: `gh variable set LASTNODE_RELEASE_WEEKS --body "<week>"`.
+- **Known gap (AB-068, fix in Audit-fix's PR G):** the recorder does not yet write `vault/RELEASE-W<week>.json`, which the vault bot needs to lift a hold. Until PR G merges, **a held Last Node week rolls over**: its bucket stays in the game and pays nobody that week; no money is lost. PR G also adds the results seal to `lastnode.yml`.
 
-## Current status (5 Nov)
-- **⏸ Paused (D-113): no new-game work until the core is done; branch kept.**
-- Branch `lastnode` @ `adf95be` ✅ — pushed, **not merged, nothing deployed**; behind `main`. Tests: 718 (708 pass, 0 fail).
-- Round-2 fix-check done except L-9 and part of L-7; round-3 review prompt ready (`claude/lastnode/FIXCHECK-3-PROMPT.md`), not yet run.
-- To add: the Free play board with its prize (free-winner rule to decide, `claude/lastnode/FREE-PLAY-PROPOSAL.md`), the RELEASE marker for held weeks, and the lower entry bar.
-- Work list: `../platform/CHAT_REQUESTS.md` → Last Node Standing.
+## How it runs
+- **Recorder:** `.github/workflows/lastnode.yml`, every 20 minutes (`2,22,42 * * * *`) plus the Cloudflare Worker trigger; publishes to `games-data/lastnode/` (`D<date>.json`, `index.json`, `board.json`, `vault/`).
+- **Data:** ruler cards on `vhp-data` (`h/<block-hour>.json`); the page reads through the `data.knodegames.com` mirror.
+- **Kit move (batch 1):** replay weeks 5 and 6; shadow from Mon 7 Dec (weeks 7 and 8, the first weeks of the week-7 rule); switch Wed 23 Dec after 7 PM ET. The old recorder publishes until the switch.
 
-## Known issues
-- **I-058:** c, form and the staked list are trusted to the record job; the publish job's JSON-RPC client has never run against real mainnet nodes; L-9 sample averages aren't time-weighted; N-6 (accepted) — a steady 3% form-skim is largely undetectable; `games.yml` lost `lastnode`'s push-retry loop; the branch is behind `main`.
-- **Vault check (PR #74, merged):** the vault bot honours HOLD files and verifies the staked list; a released week stays held until Last Node publishes `RELEASE-W<week>.json` next to the HOLD file, with the reason in a `reason` field (R-LN-3).
-- Windows: other games' tests need Linux (expected).
+## If something goes wrong (runbook)
+| What you see | What it means | What to do |
+|---|---|---|
+| Page: "waiting for the ruler's data" | Normal: the hour's card lands 1 to 2.5 h after the hour | Nothing. |
+| Page: "late" (after about 3 h) | The ruler card is overdue | Tell the Ruler chat and the Last Node chat. Don't edit scores by hand. |
+| A red "Last Node" run in Actions | The recorder or its publish check refused | Open the run, copy the red line to the Last Node chat. Don't re-run all jobs. |
+| Red run: "HELD for your review" | Watch-and-hold flagged last week | Review with Vault first. Until PR G merges a release can't pay out (the week rolls over). |
+| Free-prize line wrong on the page | The switch and the page disagree | Run `npm run prizes -- list` (read-only) and send the output to the Last Node chat. |
 
-## Future plans
-Launch path (`../platform/ROADMAP.md`): clean round-3 review → lower the entry bar (D-091) → add the Free play board and free-winner rule (D-081; proposal `claude/lastnode/FREE-PLAY-PROPOSAL.md`) → announce game 13 on Picks, apply after 48 h → 48 h of sampler data → `lastnode` → `main` (owner OK) → `LASTNODE_ENABLED=true` → watch the first live day. Later: a 4-week rolling form check or a shorter form window against slow skimming.
+**Turning the free prize on or off** (owner, with Vault reading; never Sun 6:30 to Mon 7:30 PM ET): `npm run prizes -- list`, then a preview `npm run prizes -- on 13` (or `off 13`), then after Vault's OK `npm run prizes -- on 13 --send --from <week>`. The full steps are in `claude/lastnode/DRYRUN-LASTNODE-PRIZE-2026-12-01.md`.
+
+## The page (DoD-4)
+Title and clock, then **Your run** (the pick area) on the first screen, then the arena (the leader, your node, the node at risk and the 4 nearest the cut; "Show all" for the rest), then the Scouting report, leaderboard and How it works, folded. "Copy my race" share text once a run is over (#235).
