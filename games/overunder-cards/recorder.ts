@@ -13,6 +13,7 @@
 import { PENDING, VOID, NotYet, type GameModule, type Round, type Score, type Pick } from "../../kit/recorder/types.ts";
 import type { RawPick } from "../../kit/recorder/sources/picks-contract.ts";
 import { rulerLib } from "../../kit/recorder/sources/vhp-ruler.ts";
+import { dayOf } from "../../kit/recorder/clock.ts";
 import * as C from "./math.js";
 import { WEEK0, WEEK_MS } from "../overunder/math.js";
 
@@ -21,13 +22,14 @@ const DAY = 86_400_000;
 export const RESOLVE_AFTER_MS = DAY + C.HOUR_MS;
 const idOf = (r: number) => `c${r}`;
 
-/** The week's rounds: every Picks round whose start T(r) = r x 6 min falls in the week, and that is a card round. */
+/** The week's rounds: every card round whose lock (T(r) - 5 min, T(r) = r x 6 min) falls in the week (KC-30: a round's
+ *  day is dayOf(locksAt), inside its week). */
 export function cardRounds(span: { start: number; end: number }): Round[] {
   const out: Round[] = [];
-  for (let r = Math.ceil(span.start / C.ROUND_MS); C.roundTime(r) < span.end; r++) {
-    if (!C.cardOfRound(r)) continue;
+  for (let r = Math.ceil((span.start + C.LEAD_MS) / C.ROUND_MS); C.lockTime(r) < span.end; r++) {
+    if (!C.cardOfRound(r) || C.lockTime(r) < span.start) continue;
     const t = C.roundTime(r);
-    out.push({ id: idOf(r), day: Math.floor(t / DAY) * DAY, locksAt: C.lockTime(r), resolvesAt: t + RESOLVE_AFTER_MS, pickRound: r });
+    out.push({ id: idOf(r), day: dayOf(C.lockTime(r)), locksAt: C.lockTime(r), resolvesAt: t + RESOLVE_AFTER_MS, pickRound: r });
   }
   return out;
 }
@@ -44,7 +46,8 @@ const answerOf = (p: Pick<RawPick>, round: number) => {
 export async function resultOfCards(round: Round, ctx: any, sha256: (s: string) => Uint8Array): Promise<CardsResult | typeof PENDING | typeof VOID> {
   const r = Number(round.pickRound), c = C.cardOfRound(r);
   if (!c) return VOID;
-  const mine: Pick<RawPick>[] = ctx?.picks ?? [];
+  if (!Array.isArray(ctx?.picks)) throw new NotYet("More or Fewer cards: the kit didn't hand over this round's picks (card mode)");
+  const mine: Pick<RawPick>[] = ctx.picks;
   if (!mine.length) return VOID;                                                       // nobody answered this card number
   if (typeof ctx?.picksOf !== "function" || typeof ctx?.blockIdAt !== "function") throw new NotYet("More or Fewer cards: the kit doesn't give picksOf / blockIdAt yet");
   if (!ctx.vhp || typeof ctx.blockAt !== "function") throw new NotYet("More or Fewer cards: no ruler data or block clock yet");

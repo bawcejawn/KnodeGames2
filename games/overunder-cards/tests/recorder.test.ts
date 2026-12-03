@@ -16,7 +16,7 @@ const N = C.fileHourOf(SEED.height);
 const FILE = { v: 1, asOfBlock: (N + 1) * 1200 - 1, producers: [{ a: BIG, share: "300000", form: "980000" }] };
 const B0 = 41600000;
 const idOf = (r: number) => `c${r}`;
-const roundObj = (k: number) => cardRounds({ start: C.roundTime(C.roundOf(H, k)), end: C.roundTime(C.roundOf(H, k)) + 1 })[0];
+const roundObj = (k: number) => cardRounds({ start: C.lockTime(C.roundOf(H, k)), end: C.lockTime(C.roundOf(H, k)) + 1 })[0];
 const pick = (wallet: string, k: number, number: number, height: number, late = false): Pick<any> => {
   const r = C.roundOf(H, k), time = late ? C.lockTime(r) : C.lockTime(r) - 60000;
   return { wallet, round: idOf(r), pick: { number, height, time }, at: time };
@@ -39,7 +39,7 @@ test("rounds: one kit round per Picks round, 10 an hour, start T = r x 6 min, lo
   assert.equal(rs.length, 7 * 24 * 10);
   for (const r of rs.slice(0, 12)) {
     const t = C.roundTime(r.pickRound as number);
-    assert.ok(t >= span.start && t < span.end);
+    assert.ok(r.locksAt >= span.start && r.locksAt < span.end);
     assert.equal(r.locksAt, t - C.LEAD_MS);
     assert.equal(r.resolvesAt, t + RESOLVE_AFTER_MS);
     assert.equal(r.id, `c${r.pickRound}`);
