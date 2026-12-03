@@ -123,7 +123,7 @@
       say("Loading recent blocks…");
       const r = await (await fetch(SNAPSHOT, { cache: "no-cache" })).json();
       const n = r && Array.isArray(r.sig) ? r.sig.length : 0;
-      if (!n || r.v !== 1 || r.dts.length !== n || r.ntx.length !== n || r.top !== r.from + n - 1 || r.from > needFrom || r.top > top) return null;
+      if (!n || r.v !== 1 || r.dts.length !== n || r.ntx.length !== n || r.top !== r.from + n - 1 || r.top > top) return null;   // a snapshot that starts later than asked is still used: it is the part that needs no reads
       if (!r.signers.every(isAddr) || !r.sig.every((i) => Number.isInteger(i) && i >= 0 && i < r.signers.length)) return null;
       const ts = new Array(n); let t = r.t0;
       for (let i = 0; i < n; i++) { t += r.dts[i]; ts[i] = t; }
@@ -139,14 +139,14 @@
     } catch { return null; }
   }
 
-  let olderSkipped = false;
+  let olderSkipped = false, olderMissing = false, olderAsked = false;
   async function ensureBlocks(needFrom, head) {
-    olderSkipped = false;
+    olderSkipped = false; olderMissing = false;
     const top = Number(head.head_topology.height), headId = head.head_topology.id;
     needFrom = Math.max(needFrom, top - MAX_BLOCKS + 1);
     if (!B) B = loadStore();
     // Nothing (or too little) kept in this browser: start from the bot's snapshot when it is good.
-    if (!B || B.from > needFrom || B.top < top - 1200) { const snap = await loadSnapshot(needFrom, top, headId); if (snap && (!B || snap.top > B.top || snap.from < B.from)) B = snap; }
+    if (!B || B.from > needFrom || B.top < top - 1200) { const snap = await loadSnapshot(needFrom, top, headId); if (snap && (!B || (snap.top > B.top && (snap.from <= B.from || B.top < snap.from)) || snap.from < B.from)) B = snap; }
     sIdx.clear(); if (B) B.signers.forEach((a, i) => sIdx.set(a, i));
     if (!B || B.top < needFrom - 1 || B.top > top || B.sig.length === 0) { B = { from: top + 1, top, signers: [], sig: [], ts: [], ntx: [] }; sIdx.clear(); }
     else { // the newest ~60 blocks can still change: re-read them
@@ -159,7 +159,14 @@
       for (let i = 0; i < r.signers.length; i++) { B.sig.push(signerIndex(r.signers[i])); B.ts.push(r.ts[i]); B.ntx.push(r.ntx[i]); }
       B.top = top;
     }
-    if (needFrom < B.from) {
+    if (B.sig.length === 0) {   // nothing kept and no snapshot: the first read is the newest 2 days at most; older days are the button
+      const first = olderAsked ? needFrom : Math.max(needFrom, top - 57600 + 1);
+      const r = await readRange(first, top, headId, "Reading new blocks:");
+      B.from = first;
+      for (let i = 0; i < r.signers.length; i++) { B.sig.push(signerIndex(r.signers[i])); B.ts.push(r.ts[i]); B.ntx.push(r.ntx[i]); }
+    }
+    if (needFrom < B.from && !olderAsked) olderMissing = true;   // 3 / 7 days / week: show what is here first; the older read is a button
+    if (needFrom < B.from && olderAsked) {
       // Only here, when the player picked 3 days, 7 days or the week: a Cancel button, and what was read stays usable.
       cancelRead = false;
       const stop = el("button", { type: "button", class: "link", id: "nd-cancel" }, "Cancel");
@@ -170,8 +177,8 @@
         B.sig = r.signers.map(signerIndex).concat(B.sig); B.ts = r.ts.concat(B.ts); B.ntx = r.ntx.concat(B.ntx); B.from = needFrom;
       } catch (err) {
         if (!cancelRead) throw err;   // only a cancel is quietly accepted: the shorter window is shown
-        olderSkipped = true;
-      } finally { stop.remove(); }
+        olderSkipped = true; olderMissing = true;
+      } finally { stop.remove(); cancelRead = false; }   // a cancel must not break the next read (RL4 C-1)
     }
     const cut = B.sig.length - MAX_BLOCKS;
     if (cut > 0) { B.sig.splice(0, cut); B.ts.splice(0, cut); B.ntx.splice(0, cut); B.from += cut; }
@@ -351,13 +358,14 @@
   let busy = false, current = null;
   async function show(addr, mode, quiet = false) {
     if (busy) return; busy = true; current = { addr, mode };
+    if (!quiet) { const old = $("nd-older"); if (old) old.remove(); }
     try {
       const head = await provider.getHeadInfo();
       const top = Number(head.head_topology.height), now = Number(head.head_block_time) || Date.now();
       const monday = lastMondayUtc();
       const n = mode === "week" ? Math.min(MAX_BLOCKS, Math.ceil((now - monday) / 3000 * 1.05) + 200) : Number(mode);
       await ensureBlocks(top - n + 1, head);
-      if (!quiet) say(olderSkipped ? "Cancelled. Showing the blocks already read; reading VHP balances…" : "Reading VHP balances…");
+      if (!quiet) say(olderSkipped ? "Cancelled. Showing the shorter window; reading VHP balances…" : "Reading VHP balances…");
 
       let i0 = Math.max(0, (top - n + 1) - B.from);
       if (mode === "week") while (i0 < B.ts.length && B.ts[i0] < monday) i0++;
@@ -498,8 +506,14 @@
         stat("Blocks a day", fmt(perDay, 0)),
       );
 
-      say(`${name} · ${fmt(total)} blocks over ${dur(t1 - t0)}, to block #${fmt(top)}. Updated ${new Date().toLocaleTimeString()}, refreshes every 5 minutes.`);
+      say(`${name} · ${fmt(total)} blocks over ${dur(t1 - t0)}, to block #${fmt(top)}. Updated ${new Date().toLocaleTimeString()}, refreshes every 5 minutes.${olderMissing ? " Older days are not loaded." : ""}`);
       $("out").hidden = false;
+      const old = $("nd-older"); if (old) old.remove();
+      if (olderMissing) {   // the 2-day result is on screen; reading the rest from the chain is slow, so it is the player's choice
+        const more = el("button", { type: "button", class: "btn", id: "nd-older" }, "Read older days (slow)");
+        more.onclick = () => { olderAsked = true; more.remove(); show(addr, mode); };
+        $("status").after(more);
+      }
     } catch (e) {
       progress(null);
       say(`Couldn't read the chain: ${(e && e.message) || e}. Try again in a minute.`);
@@ -546,7 +560,7 @@
     remember("nd-addr", a); remember("nd-win", m);
     const b = $("cmp-addr").value.trim();
     history.replaceState(null, "", `?a=${a}&w=${m}${isAddr(b) && b !== a ? `&b=${b}` : ""}`);
-    show(a, m);
+    olderAsked = false; show(a, m);
   }
   $("form").addEventListener("submit", (e) => { e.preventDefault(); go(); });
   $("cmp-form").addEventListener("submit", (e) => { e.preventDefault(); compare($("cmp-addr").value.trim()); });

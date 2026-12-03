@@ -22,10 +22,25 @@ test("each block request is limited to 8 seconds and then goes to the other node
   assert.match(rr, /readBlocks\(/);
 });
 
-test("Cancel appears only while older blocks are read, and a cancel keeps the shorter window", () => {
-  const older = js.slice(js.indexOf("if (needFrom < B.from)"), js.indexOf("const cut = B.sig.length - MAX_BLOCKS"));
+test("Cancel appears only while older blocks are read, a cancel keeps the shorter window and never breaks the next read", () => {
+  const older = js.slice(js.indexOf("if (needFrom < B.from && olderAsked)"), js.indexOf("const cut = B.sig.length - MAX_BLOCKS"));
   assert.match(older, /id: "nd-cancel"/);
-  assert.match(older, /finally \{ stop\.remove\(\); \}/);
+  assert.match(older, /finally \{ stop\.remove\(\); cancelRead = false; \}/, "RL4 C-1: the flag is reset so the next read runs");
   assert.match(older, /if \(!cancelRead\) throw err;/, "only a cancel is swallowed; real errors still show");
   assert.equal((js.match(/nd-cancel/g) || []).length, 1, "no Cancel on the new-blocks read");
+  assert.match(js, /Cancelled\. Showing the shorter window; reading VHP balances…/);
+});
+
+test("3 days, 7 days and the week never start the older read by themselves", () => {
+  assert.match(js, /if \(needFrom < B\.from && !olderAsked\) olderMissing = true;/);
+  assert.match(js, /id: "nd-older" \}, "Read older days \(slow\)"/);
+  assert.match(js, /more\.onclick = \(\) => \{ olderAsked = true;/);
+  assert.match(js, /olderAsked = false; show\(a, m\);/, "a new lookup starts without the older read");
+  assert.match(js, /Older days are not loaded\./);
+});
+
+test("a snapshot that starts later than the window is still used (it was rejected before: the whole 7 days came from the chain)", () => {
+  const snap = js.slice(js.indexOf("async function loadSnapshot"), js.indexOf("async function ensureBlocks") > 0 ? js.indexOf("let olderSkipped") : undefined);
+  assert.doesNotMatch(snap, /r\.from > needFrom/);
+  assert.match(snap, /r\.top > top\) return null/);
 });
