@@ -70,7 +70,10 @@
     return box;
   }
   let onClose = null;
-  function close(byUser = false) { if (modal) { modal.remove(); modal = null; } const f = onClose; onClose = null; if (byUser && f) f(); }
+  // The guest key is shown only inside the backup sheet. Closing the sheet (or opening another) hides and forgets it.
+  let keyView = null;
+  function wipeKey() { if (keyView) { keyView.el.textContent = ""; keyView.el.hidden = true; keyView.wif = null; keyView = null; } }
+  function close(byUser = false) { wipeKey(); if (modal) { modal.remove(); modal = null; } const f = onClose; onClose = null; if (byUser && f) f(); }
 
   // ── KOIN Vault API ──
   async function vaultApi(path, { body, query } = {}) {
@@ -281,6 +284,7 @@
   // ── Guest (site/guest.js) ──
   const GUEST_WARN = "Play-only wallet stored in this browser. Never send KOIN or VHP to it.";
   // Audit (guest) M-2: say plainly that the browser itself can delete the key.
+  const GUEST_KEY_WARN = "Anyone with this key controls this guest wallet. Never share it. Enter it only in Kondor's own import screen, or in \"Restore a guest key\" in this site's wallet menu. Knode Games never asks you to send it, and no one from Knode Games ever will.";
   const GUEST_EVICT = "Your browser can delete this guest by itself (Safari does after 7 days without a visit). Back up the key to keep your points.";
   // Audit (guest) L-1: a key someone hands you is theirs, not yours.
   const RESTORE_WARN = "Only paste a key you backed up yourself. Anyone who gives you a key can take it back.";
@@ -400,17 +404,28 @@
         h("p", {}, "The guest key stored on this device isn't the guest this page is connected as (it was changed in another tab). Reload the page, then back it up."));
       return;
     }
-    const key = h("div", { class: "kw-key", hidden: "" }, wif);
-    const reveal = h("button", { class: "kw-btn", type: "button", onclick: () => { key.hidden = false; reveal.hidden = true; copy.hidden = false; } }, "Tap to reveal");
-    const copy = h("button", { class: "kw-btn", type: "button", hidden: "", onclick: async () => { try { await navigator.clipboard.writeText(wif); copy.textContent = "Copied"; } catch { copy.textContent = "Select and copy it"; } } }, "Copy");
-    open(h("h3", {}, "Back up your guest key"),
-      h("p", { class: "kw-warn" }, "Anyone with this key controls this guest wallet. Keep it private: never paste it into a website or message."),
+    // Vault M-754: the key stays hidden until the player confirms, is hidden again when the sheet closes (wipeKey), is
+    // never put in the address bar, the page title or a log, and nothing about key storage or signing changes.
+    const key = h("div", { class: "kw-key", hidden: "" });
+    const ask = h("div", { class: "kw-row", hidden: "" });
+    const copy = h("button", { class: "kw-btn", type: "button", hidden: "", onclick: async () => {
+      if (!keyView || !keyView.wif) return;
+      try { await navigator.clipboard.writeText(keyView.wif); copy.textContent = "Copied"; W.toast && W.toast("Key copied. Paste it only into Kondor's import screen.", 8000); }
+      catch { copy.textContent = "Select and copy it"; }
+    } }, "Copy");
+    const reveal = h("button", { class: "kw-btn", type: "button", onclick: () => { reveal.hidden = true; ask.hidden = false; } }, "Tap to reveal");
+    ask.append(h("p", {}, "Show key? Anyone near your screen could see it."),
+      h("button", { class: "kw-btn", type: "button", onclick: () => { ask.hidden = true; reveal.hidden = false; } }, "Cancel"),
+      h("button", { class: "kw-btn", type: "button", onclick: () => { keyView = { el: key, wif }; key.textContent = wif; key.hidden = false; ask.hidden = true; copy.hidden = false; } }, "Show"));
+    open(h("h3", {}, "Back up or move my wallet"),
+      h("p", { class: "kw-warn" }, GUEST_KEY_WARN),
       h("p", {}, GUEST_WARN),
       h("p", {}, "Guest ", h("b", {}, keyAddress)),
-      reveal, key, h("div", { class: "kw-row" }, copy),
+      reveal, ask, key, h("div", { class: "kw-row" }, copy),
+      h("h4", { class: "kw-h" }, "Move it to Kondor (to collect prizes)"), guestSteps(),
+      h("p", {}, "More help: ", h("a", { href: "learn.html#guest-wallet" }, "Your guest wallet: keep it or move it"), "."),
       h("p", { class: "kw-warn" }, GUEST_EVICT),
-      h("p", {}, "To restore it on another phone: Connect wallet → Play as a guest → Restore a guest key."),
-      h("h4", { class: "kw-h" }, "Turn your guest into a real wallet (to collect prizes)"), guestSteps());
+      h("p", {}, "To restore it on another phone: Connect wallet → Play as a guest → Restore a guest key."));
   }
   async function restoreGuest() {
     const input = h("input", { class: "kw-in", type: "password", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "Paste your guest key (starts with K or L)" });
@@ -448,10 +463,10 @@
   /** Explain why a guest can't do something, instead of failing silently. */
   // Owner, 11 Nov: a guest's prize is claimed by turning the guest into a real wallet (same key, imported into Kondor).
   const guestSteps = () => h("ol", { class: "kw-steps" },
-    h("li", {}, "Tap ", h("b", {}, "Back up guest key"), ", then ", h("b", {}, "Tap to reveal"), " and ", h("b", {}, "Copy"), ". Keep it private."),
+    h("li", {}, "Tap ", h("b", {}, "Back up guest key"), ", then ", h("b", {}, "Tap to reveal"), ", ", h("b", {}, "Show"), " and ", h("b", {}, "Copy"), ". Keep it private."),
     h("li", {}, "On a computer, install the Kondor browser extension and set up your Kondor wallet."),
     h("li", {}, "In Kondor choose ", h("b", {}, "Import account"), " (private key), paste the key, and name the account."),
-    h("li", {}, "Keep a little KOIN in that account: collecting a prize uses a little Mana."),
+    h("li", {}, "Knode Games usually pays the Mana to collect a prize; a little KOIN in that wallet means you can always collect it yourself."),
     h("li", {}, "Back here tap ", h("b", {}, "Connect wallet → Kondor"), " and pick that account. Your points and prize are there: tap Collect."));
   function guestCant(ops) {
     const game = guestGame();
@@ -569,9 +584,16 @@
   /** M-903 W1: one place for the progress line. The page's own status line (W.status) works as before, and every step is
    *  also announced as a window event "kwallet:status" with detail { phase, text }: phase is "signing" (asking the wallet or
    *  sending), "sent" (it is out, waiting for a block), "done" (in a block) or "failed". UI Hub shows the progress from it. */
+  let curOpts = null;   // the send now running (sends run one at a time, so this is always the right one)
   function progress(phase, text, extra) {
     if (phase !== "done" && phase !== "failed" && W.status) W.status(text);
-    try { window.dispatchEvent(new CustomEvent("kwallet:status", { detail: { phase, text: String(text || ""), ...extra } })); } catch { /* no events here (a test) */ }
+    const key = (extra && extra.key !== undefined) ? extra.key : curOpts && curOpts.key;
+    const { onState: _o, ...rest } = extra || {};
+    const detail = { phase, text: String(text || ""), ...rest };
+    if (key !== undefined) detail.key = key;
+    try { window.dispatchEvent(new CustomEvent("kwallet:status", { detail })); } catch { /* no events here (a test) */ }
+    const cb = (extra && extra.onState) || (curOpts && curOpts.onState);
+    if (typeof cb === "function") try { cb(phase); } catch { /* a page callback must never stop a send */ }
   }
 
   const MAINNET_CHAIN_ID = "EiBZK_GGVP0H_fXVAM3j6EAuz3-B-l3ejxRSewi7qIBfSA==";
@@ -607,12 +629,33 @@
     }
   }
 
-  async function send(label, ops, opts = {}) {
+  const NONCE_LINE = "Your last action is still being added. Wait a few seconds, then try again.";
+  const isNonceErr = (e) => /\bnonce\b/i.test(String((e && e.message) || e || ""));
+  async function sendOne(label, ops, opts = {}) {
     try {
       const own = W.kind !== "vault" && !!W.address;   // KOIN Vault signs and numbers its own sends
       if (own) await waitForNonce();
-      const base = own ? await nonceNow() : null;
-      const id = await sendInner(label, ops, opts);
+      let base = own ? await nonceNow() : null;
+      let id;
+      try {
+        id = await sendInner(label, ops, opts);
+      } catch (e) {
+        // D-1009: a nonce refusal never reached a block, so one more try cannot answer twice. Guest: silent. Kondor: the
+        // player confirms again. KOIN Vault numbers its own sends: no automatic retry, just plain words.
+        if (!isNonceErr(e)) throw e;
+        if (!own) throw new Error(NONCE_LINE);
+        const firstBase = base;
+        progress("retrying", W.kind === "kondor" ? `Trying again. Confirm it again in ${label_()}.` : "Trying again…");
+        const t0 = Date.now();
+        for (;;) {   // wait for the nonce to move: at least 3 s, at most 30 s
+          const n = await nonceNow(), waited = Date.now() - t0;
+          if (n !== null) base = n;   // R4 L-2: the base for lastSend is the nonce read at the retry, not the first one
+          if (waited >= NONCE_RETRY_MIN_MS && (n === null || firstBase === null || n > firstBase)) break;
+          if (waited >= NONCE_WAIT_MS) break;
+          await sleep(NONCE_POLL_MS);
+        }
+        try { id = await sendInner(label, ops, opts); } catch (e2) { throw isNonceErr(e2) ? new Error(NONCE_LINE) : e2; }
+      }
       lastSend = own && !id ? { address: W.address, base } : null;
       progress("done", id ? "Done. It is in a block." : "Sent. It can take a minute to show.", { inBlock: !!id });   // UI Hub #192 says "Done" only when inBlock
       return id;
@@ -620,6 +663,18 @@
       progress("failed", failText(e));
       throw e;
     }
+  }
+  const label_ = () => (window.KWallet && window.KWallet.label ? window.KWallet.label() : "your wallet");
+  const NONCE_RETRY_MIN_MS = 3000;
+  /** One line for the whole page (D-1009): a send starts only when the one before it has ended, whichever wallet and page.
+   *  A send waiting its turn says so ("waiting"); opts.key and opts.onState follow the events. */
+  let line = Promise.resolve(), queued = 0;
+  function send(label, ops, opts = {}) {
+    if (queued > 0) progress("waiting", "Waiting for your last action to finish…", { key: opts.key, onState: opts.onState });
+    queued++;
+    const run = line.then(() => { curOpts = opts; return sendOne(label, ops, opts); }).finally(() => { curOpts = null; queued--; });
+    line = run.catch(() => {});
+    return run;
   }
 
   async function sendInner(label, ops, opts = {}) {
@@ -633,7 +688,9 @@
     // D-278: a pick change is never paid by the Knode Mana sponsor. A guest wallet has no Mana of its own, so it can't send one.
     if (opts.noSponsor && W.kind === "guest") throw new Error("A guest wallet can't change a pick (a change uses your own Mana). Connect a wallet to change a pick. Nothing was sent.");
     if (W.kind === "guest") { if (!guestOn()) throw new Error("Guest play is paused for now. Connect Kondor or KOIN Vault to play."); return sendGuest(label, ops, opts); }
-    return W.kind === "vault" ? sendVault(label, ops, opts) : sendKondor(label, ops, opts);
+    // Combo (2 Dec): a single send (one Combo card, one pick, a change) gets the same plain words as a batch, never "insufficient rc".
+    try { return await (W.kind === "vault" ? sendVault(label, ops, opts) : sendKondor(label, ops, opts)); }
+    catch (e) { throw plainSendError(e); }
   }
 
   /** opts.ownMana: the player's own account must pay the Mana, never the contract. The transaction names the player as
@@ -670,7 +727,15 @@
     // Audit BX-10: an explicit Mana limit (not "all of it"): 1 Mana for answers and picks, 10 for anything else, never
     // more than the account has. The chain charges only what is used; the limit is only held aside until it settles.
     let own = answerOnly || (ops.length && ops.every((o) => o.call_contract && [ANSWER, PICK].includes(Number(o.call_contract.entry_point)))) ? 100000000n : 1000000000n;
-    try { const have = BigInt(await W.provider.getAccountRc(W.address)); if (have > 0n && have < own) own = have; } catch { /* keep the limit */ }
+    // Hub F1 (owner, 2 Dec): a batch of picks burns about 3 to 4 Mana, so the flat 1 Mana limit above made every batch on the
+    // player's own Mana run out ("insufficient rc"). A batch asks for its measured estimate (batchRc), or 10 Mana when it has none.
+    const estimate = ops.length > 1 ? batchRc(W.sponsor, ops) : null;
+    if (ops.length > 1) own = estimate !== null ? estimate : 1000000000n;
+    try {
+      const have = BigInt(await W.provider.getAccountRc(W.address));
+      if (estimate !== null && have < estimate) throw Object.assign(new Error(ownManaLow(ops.length, estimate, have)), { lowOwnMana: true });
+      if (have > 0n && have < own) own = have;
+    } catch (e) { if (e && e.lowOwnMana) throw e; /* a failed read: keep the limit */ }
     return sendKondorWith(label, ops, { ...opts, ownMana: true, rcLimit: own.toString() });
   }
 
@@ -812,8 +877,61 @@
     if (typeof v !== "string" || !/^[0-9]{1,12}$/.test(v) || BigInt(v) <= 0n || BigInt(v) > 100000000000n) return false;
     try { return BigInt(await W.provider.getAccountRc(W.address)) >= BigInt(v); } catch { return false; }
   }
-  /** "Send my picks": up to 10 pending picks or answers in one transaction (one signature). `stillOpen(op)` is asked right
-   *  before signing and drops any whose round has locked, so a locked pick cannot make the whole transaction fail. */
+  const manaText = (x) => (Number(x) / 1e8).toFixed(1);
+  const SPONSORED_MAX = 10;  // the sponsor takes 1 to 10 operations a send; its limit is 4.5 Mana a send, which batchRc stays under (Vault, 2 Dec)
+  const ownManaLow = (n, need, have) => `Your own Mana is too low to send ${n} picks together (about ${manaText(need)} Mana needed, you have ${manaText(have)}). Nothing was sent and your picks are still here. Send fewer picks, or try again when your Mana has refilled.`;
+  const MANA_RAN_OUT = "This send needed more Mana than the paying wallet had at that moment. Nothing was sent and your picks are still here. Try again in a few minutes, or send fewer picks at once.";
+  /** A raw "insufficient rc" (or a Mana limit message) never reaches a player: one plain sentence, who pays, and the picks stay. */
+  function plainSendError(e) {
+    const m = String((e && e.message) || e || "");
+    if (!(e && e.lowOwnMana) && /insufficient[ _]?rc|rc_limit|resource credit/i.test(m)) { const err = new Error(MANA_RAN_OUT); err.manaRanOut = true; return err; }
+    return e instanceof Error ? e : new Error(m);
+  }
+  function answerOnlyOps(sp, ops) {
+    return !!sp && ops.every((o) => o.call_contract && ((o.call_contract.contract_id === sp.covers[0] && Number(o.call_contract.entry_point) === ANSWER)
+      || (sp.race && o.call_contract.contract_id === sp.race && Number(o.call_contract.entry_point) === PICK)
+      || (sp.picks && o.call_contract.contract_id === sp.picks && Number(o.call_contract.entry_point) === PICK)));
+  }
+  /** The groups a batch goes out in, and who pays, BEFORE anything is signed (owner F1, 2 Dec; D-1095). The sponsor takes up to
+   *  10 picks in one send (4.5 Mana at most), so 10 free picks go in one send. A wallet with its own Mana (selfPayMin), or a day's
+   *  free Mana that is used up, pays with its own Mana, also in one send. A pick with no measured Mana row goes alone. Returns { groups: [ops...], payer: "sponsor"|"own", est: [base units or null per group],
+   *  have (own Mana, base units, or null), enough, line (a plain sentence for the card) }. Never signs or sends. */
+  async function planBatch(ops, opts = {}) {
+    const live = typeof opts.stillOpen === "function" ? ops.filter((o) => opts.stillOpen(o)) : ops.slice();
+    if (!live.length) return { groups: [], payer: "own", est: [], have: null, enough: true, line: "" };
+    const bt = batchReady() ? W.sponsor.batch.perOp : null;
+    const together = bt ? live.filter((o) => typeof bt[opKey(o)] === "string") : live.slice(0, 1);
+    const alone = live.filter((o) => !together.includes(o));
+    const sp = together.length ? sponsorFor(together) : null;
+    let have = null; try { have = BigInt(await W.provider.getAccountRc(W.address)); } catch { have = null; }
+    let payer = "own";
+    if (sp) {
+      const ownPays = await hasOwnMana(sp);
+      if (!ownPays) {
+        const first = together.slice(0, SPONSORED_MAX);
+        const said = await sponsorAnswer(sp, rcFor(sp, first, String(sp.rcLimitOther || "100000000")), gamesOfOps(sp, first), answerOnlyOps(sp, first));
+        if (said && said.ok) payer = "sponsor";
+      }
+    }
+    const size = payer === "sponsor" ? SPONSORED_MAX : 10;
+    const groups = [];
+    for (let k = 0; k < together.length; k += size) groups.push(together.slice(k, k + size));
+    for (const o of alone) groups.push([o]);
+    const est = groups.map((g) => (g.length > 1 ? batchRc(W.sponsor, g) : null));
+    const need = est.every((x) => x !== null) ? est.reduce((a, b) => a + b, 0n) : null;
+    const biggest = est.reduce((a, b) => (b !== null && (a === null || b > a) ? b : a), null);
+    const enough = payer === "sponsor" || biggest === null || have === null || have >= biggest;
+    const split = groups.map((g) => g.length).join(" + ");
+    const cost = need !== null ? ` (about ${manaText(need)} Mana)` : "";
+    const line = payer === "sponsor"
+      ? `Free Mana pays for this${groups.length > 1 ? `: ${split} picks in ${groups.length} sends` : ""}${cost}.`
+      : enough ? `Your own Mana pays for this${groups.length > 1 ? `: ${split} picks` : ""}${cost}${have !== null ? `. You have ${manaText(have)}` : ""}.`
+        : ownManaLow(live.length, biggest, have);
+    return { groups, payer, est, have, enough, line };
+  }
+  /** "Send my picks": up to 10 pending picks or answers, sent as planBatch says (one signature per group). `stillOpen(op)` is asked
+   *  right before signing and drops any whose round has locked, so a locked pick cannot make the whole transaction fail.
+   *  A failure says which picks already went in (error.sentOps) so the page keeps only the rest in the basket. */
   async function sendBatch(label, ops, opts = {}) {
     if (!Array.isArray(ops) || !ops.length) throw new Error("There is nothing to send.");
     // D-278: a pick change always goes alone with the player's own Mana, never inside a batch.
@@ -822,15 +940,27 @@
     if (!live.length) throw new Error("Those picks have all locked, so nothing was sent.");
     if (live.length > 10) throw new Error("Send at most 10 picks at a time.");
     const { stillOpen, ...rest } = opts;
-    // Repo Lens #G-85: the same gate as the card, so a page that skips batchReady() still sends each pick alone.
-    const bt = batchReady() ? W.sponsor.batch.perOp : null;
-    // An operation with no measured row is sent alone, as today; the rest go together.
-    const together = bt ? live.filter((o) => typeof bt[opKey(o)] === "string") : live.slice(0, 1);
-    const alone = live.filter((o) => !together.includes(o));
+    // Repo Lens #G-85: the same gate as the card, so a page that skips batchReady() still sends each pick alone (planBatch applies it).
+    const plan = await planBatch(live);
+    if (!plan.enough) throw Object.assign(new Error(plan.line), { lowOwnMana: true, sentOps: [], sent: 0 });
+    const sentOps = [];
     let id = null;
-    if (together.length) id = await send(label, together, rest);
-    for (const o of alone) id = await send(label, [o], rest);
-    return { id, sent: live.length, dropped: ops.length - live.length };
+    for (const g of plan.groups) {
+      try { id = await send(label, g, rest); sentOps.push(...g); }
+      catch (e) {
+        const err = plainSendError(e);
+        err.sentOps = sentOps.slice(); err.sent = sentOps.length;
+        if (sentOps.length) {
+          // RL4 C-1 / RL7 L-1: after a partial send never say "Nothing was sent".
+          const left = live.length - sentOps.length, s = (k) => (k === 1 ? "" : "s");
+          err.message = err.manaRanOut
+            ? `The first ${sentOps.length} pick${s(sentOps.length)} went in. The other ${left} did not: the paying wallet ran out of Mana. They are still here. Try again in a few minutes, or send fewer picks at once.`
+            : `The first ${sentOps.length} pick${s(sentOps.length)} went in. The other ${left} are still here. Check My activity before you try again.`;
+        }
+        throw err;
+      }
+    }
+    return { id, sent: live.length, dropped: ops.length - live.length, sends: plan.groups.length, payer: plan.payer };
   }
   /** The calls' games for would_pay (audit SP-22, SP-38: as the sponsor's authorize reads them): race picks are game
    *  7; a KnodeGames pick and the vault's own calls (deposit_to, withdraw_from, move_stake, claim_game) name it in
@@ -994,7 +1124,7 @@
     /** Growth change 3 (M-632): a page's own "Play free: lock in" starts the guest in one tap (the same connectGuest the wallet
      *  sheet's "Play as a guest" runs). Only while guest play is ready (the sponsor pays); otherwise null and nothing happens. */
     guestReady: () => guestReady(), playGuest: () => (guestReady() ? connectGuest() : Promise.resolve(null)),
-    init, setGuestConfig, connect, disconnect, send, sendBatch, batchReady: batchReady, isPhone, manageGuest, guestInfo: () => { guestCant([]); }, switchTo, forget,
+    init, setGuestConfig, connect, disconnect, send, sendBatch, planBatch, batchReady: batchReady, isPhone, manageGuest, guestInfo: () => { guestCant([]); }, switchTo, forget,
     accounts: () => remembered(), subscribe: (f) => { listeners.add(f); return () => listeners.delete(f); },
     get address() { return W.address; }, get kind() { return W.kind; },
     /** R-BX-21: true when this page sends through the Mana sponsor (deployment.json "payer": "sponsor"). */

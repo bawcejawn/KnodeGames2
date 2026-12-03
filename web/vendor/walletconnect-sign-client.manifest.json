@@ -1,0 +1,10 @@
+{
+  "package": "@walletconnect/sign-client",
+  "version": "2.26.1",
+  "file": "walletconnect-sign-client-2.26.1.js",
+  "sha384": "HzyFH/YeoWsPaVyS56cbavD7XHJHciknJ+T78eENtr/TetgDKwNZiueFj4VwATQk",
+  "sha256": "7e6d1bc4bcd83ab3d6fb7c61089fd7ffe8c5d3fc4df95ba0ab0023ee526e039d",
+  "built-with": "esbuild 0.28.2: --bundle --minify --format=iife --target=es2020 --legal-comments=none --define:process.env.NODE_ENV=\"production\" --define:global=globalThis",
+  "entry": "import SignClient from \"@walletconnect/sign-client\"; window.KWC = { SignClient };",
+  "how": "tools/build-walletconnect.mjs rebuilds it in a temp folder (npm install of the exact version, then esbuild) and prints the hashes. License: Apache-2.0 (WalletConnect)."
+}

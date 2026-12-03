@@ -296,6 +296,7 @@ jobs:
     # Block X's recorder must have succeeded; the Bracket's may have failed (its files then stay as they were).
     if: ${{ always() && vars.GAMES_ENABLED == 'true' && github.ref == 'refs/heads/main' && needs.record.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: seal           # SEC-01: RESULTS_SEAL_KEY lives in the "seal" environment, which only main may use
     timeout-minutes: 10
     permissions:
       contents: write         # push the games-data branch (never main)
@@ -1075,7 +1076,7 @@ jobs:
                   raise ValueError("window order must be W0 <= W1 <= L <= S0 <= S1")
 
 
-          def make_card(L, game, rnd, window, c, own_rule, paying, pooled=(), min_k=10, pool_rule="min", mode=None, include=None, version=RULE_VERSION, no_void=False):
+          def make_card(L, game, rnd, window, c, own_rule, paying, pooled=(), min_k=10, pool_rule="min", mode=None, include=None, version=RULE_VERSION, no_void=False, row_history=False):
               w = window
               _check_window(w)
               if own_rule not in OWN_RULES:
@@ -1118,7 +1119,7 @@ jobs:
                   rate, steady = rate_of(L, a, T, f)   # owner, 5 Nov: steady producers play at full size; rate is shown only
                   rows.append({"a": a, "own": o, "avg": av, "k": k, "form": f["form"], "rate": rate,
                                "entry": k >= min_k * M and (steady or f["form"] >= FORM_GATE) and history and (a in act_set or f["signed"] > 0), "pooled": a in pooled,
-                               "isNew": is_new, "quality": "ok"})
+                               "isNew": is_new, **({"history": history} if row_history else {}), "quality": "ok"})
                   if a not in act_set:
                       rows[-1]["listed"] = True   # here only because of include (Repo Lens #G-40 G40-2), as in vhp-ruler.js
               rows.sort(key=lambda r: (-r["own"], r["a"]))
@@ -1136,6 +1137,8 @@ jobs:
                   out["include"] = list(include)
               if no_void:   # D-312/D-317: the game never voids (Knode Games VS); the key is there only when set, so no other card changes
                   out["noVoid"] = True
+              if row_history:   # the history flag on each row (M-731), only when the game asks for it, so no other card changes
+                  out["rowHistory"] = True
               out.update({"total": tot, "formFrom": form_from, "producers": rows})
               return out
 
@@ -1332,7 +1335,7 @@ jobs:
 
 
           _SETTINGS, _WKEYS = ("game", "round", "window", "c", "minK", "poolRule", "ownRule", "paying", "pooled"), ("W0", "W1", "L", "S0", "S1")
-          _OPTIONAL = ("mode", "include", "version", "noVoid")
+          _OPTIONAL = ("mode", "include", "version", "noVoid", "rowHistory")
 
 
           def check_settings(g):
@@ -1349,6 +1352,8 @@ jobs:
                   check_include(g["include"])
               if "noVoid" in g and g["noVoid"] is not True:
                   raise ValueError("noVoid must be true")
+              if "rowHistory" in g and g["rowHistory"] is not True:
+                  raise ValueError("rowHistory must be true")
               _dec(g["game"], "game")
               _dec(g["round"], "round")
               w = g["window"]
@@ -1398,7 +1403,7 @@ jobs:
                   w = game["window"]
                   try:
                       mine = make_card(L, game["game"], game["round"], w, int(game["c"]), game["ownRule"], game["paying"], game["pooled"],
-                                       game["minK"], game["poolRule"], game.get("mode"), game.get("include"), game.get("version", RULE_VERSION), game.get("noVoid") is True)
+                                       game["minK"], game["poolRule"], game.get("mode"), game.get("include"), game.get("version", RULE_VERSION), game.get("noVoid") is True, game.get("rowHistory") is True)
                       if pub_d["scored"]:
                           mine = score_card(L, mine)
                   except ValueError as e:
@@ -1413,17 +1418,18 @@ jobs:
               want["version"] = game.get("version", RULE_VERSION)
               want["include"] = json.dumps(game.get("include"), separators=(",", ":"))
               want["noVoid"] = game.get("noVoid")
+              want["rowHistory"] = game.get("rowHistory")
               want.update({"W0": w["W0"], "W1": w["W1"], "L": w["L"], "S0": w["S0"], "S1": w["S1"]})
               got = {"game": pub.get("game"), "round": pub.get("round"), "ownRule": pub.get("ownRule"), "paying": pub.get("paying"),
                      "c": str(pub.get("c")), "minK": pub.get("minK"), "poolRule": pub.get("poolRule"), "mode": pub.get("mode"),
-                     "version": pub.get("ruleVersion"), "include": json.dumps(pub.get("include"), separators=(",", ":")), "noVoid": pub.get("noVoid")}
+                     "version": pub.get("ruleVersion"), "include": json.dumps(pub.get("include"), separators=(",", ":")), "noVoid": pub.get("noVoid"), "rowHistory": pub.get("rowHistory")}
               got.update(pub.get("window") or {})
               for k in want:
                   if got.get(k) != want[k] or type(got.get(k)) is not type(want[k]):
                       return False, "setting %s: the card says %s, the game says %s" % (k, json.dumps(got.get(k)), json.dumps(want[k])), None
               try:
                   mine = make_card(L, game["game"], game["round"], w, int(game["c"]), game["ownRule"], game["paying"], game["pooled"],
-                                   game["minK"], game["poolRule"], game.get("mode"), game.get("include"), game.get("version", RULE_VERSION), game.get("noVoid") is True)
+                                   game["minK"], game["poolRule"], game.get("mode"), game.get("include"), game.get("version", RULE_VERSION), game.get("noVoid") is True, game.get("rowHistory") is True)
                   if any("credited" in p for p in pub.get("producers", [])):
                       mine = score_card(L, mine)
               except ValueError as e:
@@ -2659,6 +2665,30 @@ jobs:
                   hold(pre + "/board.json", "VHP ruler, week %d: %s" % (lwk, why), True)
                   if os.path.isfile(os.path.join(d, "P%03d.json" % lwk)): hold(pre + "/P%03d.json" % lwk, "VHP ruler: the board it comes from is held", True)
                   if os.path.isfile(os.path.join(vdir, "W%d.json" % lwk)): hold(pre + "/vault/W%d.json" % lwk, "VHP ruler: the board it comes from is held", True)
+          # M-1008 (as Bracket #195, after Bracket's week 6 went void on a held file): two loud alerts, whatever held the files.
+          # Alerts only: they hold nothing more (holding more could never publish the missing file). After every other check,
+          # so they speak even when every file is held (a stop earlier in this script is its own alert).
+          def bx_unpublished(now_, pub_):
+              if not pub_: return []
+              H_ = 3600000; cw_ = (now_ - GENESIS) // WEEK; out = []
+              def there(rel):   # published already, or published by this run (in this run's files and not held)
+                  return os.path.isfile(os.path.join(pub_, rel)) or (os.path.isfile(os.path.join(d, rel)) and (pre + "/" + rel) not in held)
+              try: idx = json.load(open(os.path.join(pub_, "index.json"), encoding="utf-8"))
+              except Exception: return []
+              weeks_ = idx.get("weeks") if type(idx) is dict else None
+              if type(weeks_) is not list or (cw_ - 1) not in weeks_ or not there("W%03d.json" % (cw_ - 1)): return []   # only when the game ran last week
+              since = now_ - (GENESIS + cw_ * WEEK)
+              if since > 2 * H_ and not there("W%03d.json" % cw_):
+                  out.append("week %d started %d h ago and has never been published (no W%03d.json in games-data); players can't see it" % (cw_, since // H_, cw_))
+              lw_ = cw_ - 1
+              pfw = idx.get("prizesFromWeek")   # vault files exist only from the prize start week (D-125). 24 h: a week is final about 2 h after it ends, and the vault's results deadline is days later
+              if type(pfw) is int and lw_ >= pfw and since > 24 * H_ and there("W%03d.json" % lw_) and not there("vault/W%d.json" % lw_):
+                  out.append("week %d ended %d h ago and its results file (vault/W%d.json) has never been published; the vault needs it before its results deadline" % (lw_, since // H_, lw_))
+              return out
+          try:
+              for m_ in bx_unpublished(now, pub): print("::error::Who Signs Block X: " + m_); held.append("!alert")
+          except Exception as e:
+              print("::error::Who Signs Block X: the unpublished-week check could not run (%s)" % type(e).__name__); held.append("!alert")
           if heldf: open(heldf, "w").write("".join(x + "\n" for x in held))
           elif held: sys.exit("held: " + ", ".join(x for x in held if x != "!alert"))
 
@@ -3775,6 +3805,13 @@ jobs:
             done < <(find "$IN" -type f -name '*.json' -print0 | sort -z)
             rm -f "$RUNNER_TEMP/seal.pem" "$RUNNER_TEMP/seal.msg" "$RUNNER_TEMP/seal.json"
           else
+            # Repo Lens I-5: once game-data/deployment.json (this run's commit) has resultsSealKey, a run without the secret
+            # publishes nothing rather than unsealed files. If that file can't be read, the job warns and goes on as before.
+            dep="${SEAL_DEPLOYMENT_URL:-}"
+            [ -n "$dep" ] || [ -z "${GITHUB_SHA:-}" ] || dep="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/game-data/deployment.json"
+            if [ -n "$dep" ] && curl -fsS --max-time 20 "$dep" 2>/dev/null | grep -Eq '"resultsSealKey"[[:space:]]*:[[:space:]]*"[^"]'; then
+              echo "::error::deployment.json has resultsSealKey, but the RESULTS_SEAL_KEY secret is not set, so nothing is published unsealed. Add the secret (docs/ops/RESULTS-SEAL.md)."; exit 1
+            fi
             echo "::warning::RESULTS_SEAL_KEY is not set: results files and boards go out unsealed (the vault bot holds unsealed weeks once deployment.json has resultsSealKey)."
           fi
           # END results-seal

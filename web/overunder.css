@@ -83,7 +83,8 @@
 .ou-actions .btn { min-height: 48px; padding: 12px 22px; font-size: 1rem; }
 /* phones: the Send bar sticks to the bottom once a pick is chosen (owner default) */
 @media (max-width: 720px) {
-  .ou-actions.ready { position: sticky; bottom: calc(var(--ou-tabbar-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; margin: 8px -14px; padding: 10px 14px; background: var(--surface, #fff); box-shadow: var(--ou-bar-shadow); }
+  .ou-actions.ready { position: fixed; left: 0; right: 0; bottom: calc(var(--ou-tabbar-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; margin: 0; padding: 10px 14px; background: var(--surface, #fff); box-shadow: var(--ou-bar-shadow); }
+  main { padding-bottom: calc(var(--ou-tabbar-h) + 84px); }
   .ou-actions.ready .btn { flex: 1; }
 }
 .ou-small { font-size: 12px; color: var(--muted, #4B4766); margin: 4px 0; }
@@ -92,3 +93,18 @@
 .ou-board { margin-top: 28px; }
 .ou-help { margin-top: 24px; }
 .ou-help summary { cursor: pointer; font-weight: 700; }
+
+/* D-1094 card mode (page-only): one card at a time, progress dots, a calm enter (none with reduced motion) */
+.ou-progress { margin: 0 0 4px; font-weight: 700; color: var(--muted, #4B4766); font-size: 14px; }
+.ou-dots { display: flex; gap: 6px; margin: 0 0 10px; }
+.ou-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line, #E2E4EA); }
+.ou-dots i.on { background: var(--ou-accent); }
+.ou-skip { margin: 8px 0 0; text-align: center; }
+.ou-done { background: var(--surface, #fff); border: 1px solid var(--line, #E2E4EA); border-radius: var(--r-md, 14px); padding: 16px; text-align: center; }
+.ou-done h3 { margin: 0 0 4px; }
+.ou-answers { margin-top: 12px; }
+.ou-answers ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.ou-answers li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line, #E2E4EA); }
+@keyframes ou-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+.ou-enter { animation: ou-in .22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .ou-enter { animation: none; } }
