@@ -91,10 +91,11 @@ test("who-pays: a space separates the two sentences", () => {
   assert.match(src, /el\("span", \{ text: " " \+ w\.now \}\)/);
 });
 
-test("free Mana off: one honest line, no \"Free to play\" (RL3, 2 Dec)", () => {
+test("free Mana off: one honest line, no \"Free to play\"; a guest is told to connect a wallet (RL3 2 Dec, RL4 3 Dec)", () => {
   for (const k of ["", "guest", "kondor", "vault"]) {
     const w = words(k, "off");
-    assert.equal(w.who, "Free Mana is off right now, so your own Mana pays.");
+    const own = k === "kondor" || k === "vault";
+    assert.equal(w.who, own ? "Free Mana is off right now, so your own Mana pays." : "Free Mana is off right now. Connect a wallet to play.", k || "no wallet");
     assert.equal(w.now, "");
     assert.doesNotMatch(w.who + w.now, /Free to play|paid by Knode Games/);
   }

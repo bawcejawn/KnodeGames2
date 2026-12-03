@@ -11,7 +11,8 @@
   /** The two sentences for a wallet kind and the sponsor's state ("ok" | "low" | "used" | "off" | "unknown"). Pure. */
   function words(kind, state) {
     // RL3 (2 Dec 6:40 PM): with free Mana off, "Free to play. Mana paid by Knode Games." would contradict the rest.
-    if (state === "off") return { who: "Free Mana is off right now, so your own Mana pays.", now: "" };
+    // RL4 (3 Dec): a guest or a visitor with no wallet has no Mana of its own, so they are told to connect one.
+    if (state === "off") return { who: kind === "kondor" || kind === "vault" ? "Free Mana is off right now, so your own Mana pays." : "Free Mana is off right now. Connect a wallet to play.", now: "" };
     // RL6 audit #8 (owner 2:45 PM, 2 Dec): one short line under the title, not a box that pushes the game down.
     // The full "who pays" detail is shown next to Send on every page (INBOX rule 16).
     const who = kind === "vault" ? "KOIN Vault chooses who pays the Mana."
