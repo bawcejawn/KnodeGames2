@@ -839,7 +839,14 @@
     // The race types (option A): their ruler files too, once the types are live (R<week>-<type>.json).
     const names = (x) => [`R${String(x).padStart(3, "0")}.json`].concat(typesLive() ? [1, 2, 3, 4].map((t) => `R${String(x).padStart(3, "0")}-${t}.json`) : []);
     const failed = new Set();
-    for (const x of [w - 1, w]) for (const n of names(x)) { try { const j = await fetchJson(`${DATA}${n}`); if (j && j.v === 1 && j.week === x && Array.isArray(j.races)) files.push(Object.assign(j, { _type: /-([1-4])\.json$/.test(n) ? Number(n.slice(-6, -5)) : 0 })); } catch (e) { if (String(e && e.message) !== "404") failed.add(x); /* 404: none yet */ } }
+    // D-1065 (Option B): in a split week the 1-hour races' results come in two parts, R<w>-1.json (Mon-Wed UTC) and
+    // R<w>-5.json (Thu-Sun UTC); they are read as ONE type-1 file. A part that fails to load marks the week failed.
+    const one = async (x, n) => { try { const j = await fetchJson(`${DATA}${n}`); return j && j.v === 1 && j.week === x && Array.isArray(j.races) ? j : null; } catch (e) { if (String(e && e.message) !== "404") failed.add(x); return null; /* 404: none yet */ } };
+    for (const x of [w - 1, w]) for (const n of names(x)) {
+      const t = /-([1-4])\.json$/.test(n) ? Number(n.slice(-6, -5)) : 0;
+      const j = t === 1 && M.r1SplitOn(x) ? M.r1Join(await one(x, n), await one(x, `R${String(x).padStart(3, "0")}-${M.R1_PART2}.json`)) : await one(x, n);
+      if (j) files.push(Object.assign(j, { _type: t }));
+    }
     rulerFiles = files; rulerFailed = failed; rulerReady = true;
     if ($("ruler-types")) $("ruler-types").hidden = !typesLive();
     const cur = files.find((j) => j.week === w) || files[files.length - 1];
@@ -880,6 +887,30 @@
   let rtype = 0, tweeks = new Map(), rtPicks = new Map(), rtKey = "";
   const rtDrafts = new Map(), tuned = new Map();
   try { const v = Number(localStorage.getItem("pr-type")); if ([0, 1, 2, 3, 4].includes(v)) rtype = v; } catch { /* per-viewer convenience only */ }
+  // Simple Race mode (owner wish, Library GO 2 Dec, IDEAS A2): the page opens on the next 1-hour race with one rule line and
+  // big Pick buttons; the other lengths, the windows and the View / Sort bars sit under "All races". A new player (no tab
+  // ever chosen) starts in Simple; a player who already picked a tab keeps the full page. The choice is remembered.
+  let simple = false;
+  try { const s = localStorage.getItem("pr-simple"); simple = s === "1" || (s == null && localStorage.getItem("pr-type") == null); } catch { /* per-viewer convenience only */ }
+  // RL3 (2 Dec): save the new player's Simple at once, or Simple's own rtSelect(1) saves pr-type and visit 2 opens in All races.
+  if (simple && localStorage.getItem("pr-simple") == null) { try { localStorage.setItem("pr-simple", "1"); } catch { /* per-viewer convenience only */ } }
+  const simpleOn = () => simple && typesLive();
+  function rtMode() {
+    const box = $("rt-mode"); if (!box) return;
+    document.body.classList.toggle("rt-simple", simpleOn());
+    box.hidden = !typesLive();
+    if (box.hidden) return;
+    box.replaceChildren(el("span", { class: "rt-wl", text: "View:" }),
+      ...[["Simple", true, "The next 1-hour race only, with big Pick buttons"], ["All races", false, "Every race length, the handicap details and more races to pick"]].map(([t, v, tip]) =>
+        el("button", { type: "button", title: tip, "aria-pressed": String(simpleOn() === v), onclick: () => setSimple(v) }, t)));
+  }
+  function setSimple(v) {
+    if (simple === v) return;
+    simple = v;
+    try { localStorage.setItem("pr-simple", v ? "1" : "0"); } catch { /* per-viewer convenience only */ }
+    rtPage = 0;
+    if (v) rtSelect(1); else { rtTabs(); rtRender(true); }
+  }
   async function loadTypeWeeks(ws) {
     for (const w of ws) {
       try { const j = await fetchJson(`${DATA}T${String(w).padStart(3, "0")}.json`); if (j && j.v === 1 && j.week === w && Array.isArray(j.races) && Array.isArray(j.hours)) tweeks.set(w, j); }
@@ -970,7 +1001,7 @@
     const allUp = upcoming(rtype), pages = Math.max(1, Math.ceil(allUp.length / RT_PER_PAGE));
     if (rtPage >= pages) rtPage = pages - 1;
     const upc = allUp.slice(rtPage * RT_PER_PAGE, rtPage * RT_PER_PAGE + RT_PER_PAGE);
-    const grid = `grid-template-columns:minmax(0,230px) minmax(120px,1fr) 104px repeat(${upc.length},62px)`;
+    const grid = `grid-template-columns:minmax(0,230px) minmax(120px,1fr) 104px repeat(${upc.length},${simpleOn() ? 112 : 62}px)`;
     const head = el("div", { class: "pr-lane rt-lane rt-head", style: grid }, el("div", { text: "Producer" }), packView ? el("div", { class: "pr-packlbl", text: "← further back · leading →" }) : rulerEl(cur.end - cur.start, { 1: 15 * 60000, 2: 30 * 60000, 3: 6 * HOURMS, 4: DAYMS }[rtype] || HOURMS), el("div", { class: "pr-gap", text: "Standing" }),
       ...upc.map((r) => el("div", { class: "rt-pc", title: `Race starting ${dayTime(r.start)}` }, el("b", { text: rtype >= 3 ? dayTime(r.start).replace(/ UTC$/, "") : clock(r.start) }), el("span", { text: `locks ${dur(r.start - now)}` }))));
     const lanes = shown.map((a) => {
@@ -1030,7 +1061,8 @@
       }
       return;
     }
-    nav.hidden = false; nav.classList.remove("soon");
+    rtMode();
+    nav.hidden = simpleOn(); nav.classList.remove("soon");
     nav.replaceChildren(...ORDER.map((t) => el("button", { type: "button", "aria-pressed": String(t === rtype), onclick: () => rtSelect(t) },
       M.TYPES[t].name, el("small", { text: chipText(t) }))));
   }
@@ -1121,7 +1153,7 @@
   const RT_PER_PAGE = 3;
   let rtPage = 0;
   const upcoming = (type) => {
-    const i = M.typedIndex(type, Date.now()), n = type === 1 ? 9 : type === 2 ? 6 : 1;
+    const i = M.typedIndex(type, Date.now()), n = simpleOn() ? 1 : type === 1 ? 9 : type === 2 ? 6 : 1;   // Simple: the next race only
     return Array.from({ length: n }, (_, k) => M.typedRace(type, i + 1 + k));
   };
   async function rtLoadMine() {
@@ -1156,14 +1188,16 @@
       const tot = card.field.concat(card.paddock || []).reduce((t, x) => t + x.vhp, 0), need = card.blocksPerRace > 0 ? Math.ceil(M.MIN_K * tot / card.blocksPerRace) : 0;
       notes.push(`The Knode Games pool sits out ${T.name.toLowerCase()} races for now: a producer needs about ${fmt(need)} VHP (10 expected blocks) to enter one this short.`);
     }
+    if (simpleOn()) { notes.length = 0; notes.push(`Pick the producer you think finishes 1st in the next 1-hour race. A right pick scores ${PL[0]} point${PL[0] === 1 ? "" : "s"}. Picks lock when the race starts.`); }
     $("rt-note").textContent = notes.join(" ");
     const st = liveStandings(cur);
     rtBoard(cur, card, st);
+    rtToday(cur, st, who);
     // Picks: the next races of this type.
     const key = JSON.stringify([who, rtype, cur.index, [...rtPicks], sending, card && card.at]);
     if (force || key !== rtKey) {
       rtKey = key;
-      $("rt-who").textContent = who ? `Picking as ${nameOf(who)}. Tap Pick next to a producer, in the column of the race you want. Picks lock when a race starts.` : "Connect a wallet to pick.";
+      $("rt-who").textContent = who ? `Picking as ${nameOf(who)}. ${simpleOn() ? "Tap Pick next to a producer." : "Tap Pick next to a producer, in the column of the race you want. Picks lock when a race starts."}` : "Connect a wallet to pick.";
       const rows = [];
       const mineCur = rtPicks.get(`${rtype}:${cur.index}`);
       rows.push(el("div", { class: "pk-row live" }, el("div", { class: "pk-when" }, el("b", { text: "Live now" }), el("span", { text: `ends ${rtype >= 3 ? dayTime(cur.end) : clock(cur.end)}` })),
@@ -1186,6 +1220,39 @@
       $("rt-results").replaceChildren(...done);
     }
   }
+  /** IDEAS A1 (Race IDEAS v2, D-1093): "Your picks today" strip at the top of the card: each of today's picks of this
+   *  race length (since local midnight) with its time and a mark, and one summary line. Display only: the marks come from
+   *  the same published results and Ruler places as the results list (pickOutcome), and the live race from the board. */
+  function rtToday(cur, st, who) {
+    const box = $("rt-today"); if (!box) return;
+    if (!who) { box.hidden = true; box.replaceChildren(); return; }
+    const day = new Date(Date.now()); day.setHours(0, 0, 0, 0);
+    const chips = [];
+    let wins = 0, running = 0;
+    for (let i = cur.index - 1, n = 0; n < 48; i--, n++) {
+      const r = M.typedRace(rtype, i); if (r.start < day.getTime()) break;
+      const res = (typedRec(rtype, r.id) || {}).result;
+      const p = res && Array.isArray(res.picks) ? res.picks.find((x) => x[0] === who) : null;
+      if (!p) continue;
+      let mark = "checking", cls = "";
+      if (res.final && !res.missed) {
+        const o = pickOutcome(r, rtype, res, p);
+        if (o.wait) mark = "checking";
+        else if (o.ok) { const won = /^✓ (1st|Win)\b/.test(o.mark); mark = won ? "won" : "placed"; cls = "ok"; if (won) wins++; }
+        else { mark = "missed"; cls = "no"; }
+      } else if (res.final && res.missed) mark = "not run";
+      chips.unshift(el("span", { class: `rt-tchip ${cls}`, title: `${nameOf(p[1])} · ${dayTime(r.start)}` }, el("b", { text: clock(r.start) }), ` ${nameOf(p[1])} · ${mark}`));
+    }
+    const mine = rtPicks.get(`${rtype}:${cur.index}`);
+    if (mine && cur.start >= day.getTime()) {
+      const rk = (st || []).findIndex((x) => x.a === mine) + 1;
+      running++;
+      chips.push(el("span", { class: "rt-tchip live", title: `${nameOf(mine)} · live now` }, el("b", { text: clock(cur.start) }), ` ${nameOf(mine)} · ${rk ? `running ${ord(rk)}` : "running"}`));
+    }
+    box.hidden = !chips.length;
+    if (!chips.length) { box.replaceChildren(); return; }
+    box.replaceChildren(el("p", { class: "rt-tsum", text: `Today: ${chips.length} pick${chips.length === 1 ? "" : "s"}, ${wins} win${wins === 1 ? "" : "s"}, ${running} running` }), el("div", { class: "rt-tchips" }, ...chips));
+  }
   setInterval(() => { if (!document.hidden && rtype) rtRender(); }, 6000);
 
   // ── start ──
@@ -1196,7 +1263,8 @@
     try { await refresh(true); }
     catch (e) { say("Couldn't reach the Koinos network. Trying again in a moment…"); }
     await picksReady; renderPicks();
-    rtTabs(); if (typesLive() && rtype) rtSelect(rtype); else rtype = 0;
+    rtTabs(); if (simpleOn()) rtype = 1;
+    if (typesLive() && rtype) rtSelect(rtype); else rtype = 0;
     heroSteps(rtype);
     if (location.hash === "#pick-zone" && !landed) { landed = true; setTimeout(() => goPick(false), 0); setTimeout(() => { if (window.scrollY > 0 && !userScrolled) goPick(false); }, 1500); }   // M-696: again once the board has its lanes
     loadBoard(); loadRuler();

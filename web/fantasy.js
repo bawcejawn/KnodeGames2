@@ -37,9 +37,16 @@ function start() {
   const fmt = (n, d = 0) => (n == null || !Number.isFinite(Number(n)) ? "–" : Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }));
   const pts = (h) => (h == null ? null : h / 100);                       // hundredths → points
   const when = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
-  const hm = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  /** Clock time in ET, as every lock line on the site (RL6, #325): "6:55 PM ET". */
+  const hm = (t) => { try { return new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET"; } catch { return new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); } };
   const dur = (ms) => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
-  const clock = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`; };
+  /** Time to a lock in the site's one countdown wording and clock (owner bot review bug 2: one countdown for every game):
+   *  "28 min", "1 h 5 min", "under a minute", "Wed 7:00 PM ET". Falls back to this page's own wording if countdown.js is missing. */
+  const left = (lockMs) => {
+    const K = window.KCountdown;
+    if (K && typeof K.text === "function") { const t = K.text(lockMs, K.now()); return t ? t.replace(/^(in|on) /, "") : "Locked"; }
+    return dur(lockMs - Date.now());
+  };
   const say = (t) => { $("status").textContent = t; $("status").hidden = !t; };
   const same = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
   /** The week players see on the Fantasy page is the platform's real (vault) week, the same number as the week files and
@@ -105,14 +112,20 @@ function start() {
   }
 
   // ── the kit's files ──
-  const files = { board: null, alltime: null, weeks: new Map(), lists: new Map() };
+  const files = { board: null, alltime: null, live: null, weeks: new Map(), lists: new Map() };
+  /** This week's ranking so far: live.json (the kit's display-only live ranking, liveBoard), only for this week. Until
+   *  the week ends its stakes aren't read (kit B3), so every team is ranked together; the Staked / Free play boards
+   *  come with board.json once the week is final. Nothing is paid from live.json. */
+  const liveNow = (wNow) => (files.live && files.live.live && files.live.live.week === wNow ? files.live.live : null);
+  const rowNow = (wNow, a) => { const lw = liveNow(wNow); return lw ? lw.rows.find((x) => x.a === a) || null : null; };
   const pad = (w) => String(w).padStart(3, "0");
   async function loadFiles() {
     const wNow = weekOf(Date.now());
     let boardErr = null;
     const get = async (name) => { try { return await fetchJson(DATA + name); } catch (e) { if (name === "board.json") boardErr = e; return null; } };
-    const [board, alltime] = await Promise.all([get("board.json"), get("alltime.json")]);
+    const [board, alltime, live] = await Promise.all([get("board.json"), get("alltime.json"), get("live.json")]);
     files.board = board && board.v === 1 ? board : null;
+    files.live = live && live.v === 1 && live.live && Array.isArray(live.live.rows) ? live : null;
     // UI Hub: "Couldn't load" line, in the team card (the league card sits inside two closed folds, where nobody would see it)
     filesFailed = failedRead(boardErr);
     if (window.KDataNote) window.KDataNote.set($("sheet"), !window.KDataNote.failed(boardErr), () => loadFiles().then(refreshMine));
@@ -291,7 +304,7 @@ function start() {
     const l = listOf(mine.tw), now = Date.now(), lock = lockOfDay(mine.sd);
     renderPlan();
     $("fx-for").replaceChildren(`Team for ${when(dayStart(mine.sd))}`, el("span", { class: "fx-for-s", text: `${WL(mine.tw)}${mine.sd !== mine.td ? " · planning ahead" : ""}` }));
-    $("fx-lock").replaceChildren(el("span", { text: "Locks in" }), el("b", { text: dur(lock - now) }), el("span", { text: `at ${hm(lock)}, plays from ${hm(dayStart(mine.sd))}` }));
+    $("fx-lock").replaceChildren(el("span", { text: lock - now > 864e5 ? "Locks" : "Locks in" }), el("b", { text: left(lock) }), el("span", { text: lock - now > 864e5 ? `plays from ${hm(dayStart(mine.sd))}` : `at ${hm(lock)}, plays from ${hm(dayStart(mine.sd))}` }));
     renderRule();
     const price = priceMap(l);
     $("fx-slots").replaceChildren(...Array.from({ length: F.TEAM }, (_, i) => {
@@ -426,10 +439,10 @@ function start() {
       tile.querySelector(".bar i").style.setProperty("--p", `${score == null ? 0 : Math.max(3, Math.min(100, (pts(score) / 900) * 100))}%`);
       return tile;
     }));
-    const row = who && files.board && files.board.lastWeek && files.board.lastWeek.week === wNow ? files.board.lastWeek.rows.find((x) => x.a === who) : null;
+    const row = who ? rowNow(wNow, who) : null;
     $("you").hidden = !who;
     $("you-pts").textContent = fmt(pts(total), 0);
-    $("you-rank").textContent = row ? `#${row.place} ${row.board === "staked" ? "Staked" : "Free play"}` : "–";
+    $("you-rank").textContent = row ? `#${row.place} of ${liveNow(wNow).rows.length} so far` : "–";
     const t = scores.get(today);
     $("you-today").textContent = t && t.points != null ? fmt(pts(t.points), 0) : "–";
     $("you-rival").textContent = mine.rivalNow ? nameOf(mine.rivalNow) : "none";
@@ -462,7 +475,7 @@ function start() {
   // ── Weekly Rival (records only) ──
   function renderRival() {
     const who = me(), wNow = weekOf(Date.now()), wf = files.weeks.get(wNow), match = $("fx-match");
-    const ptsOf = (a) => { const r = files.board && files.board.lastWeek && files.board.lastWeek.week === wNow ? files.board.lastWeek.rows.find((x) => x.a === a) : null; return r ? r.pts : 0; };
+    const ptsOf = (a) => { const r = rowNow(wNow, a); return r ? r.pts : 0; };
     if (!who) match.replaceChildren(el("p", { class: "note", text: "Connect a wallet to see your rival." }));
     else if (mine.rivalNow) {
       const pa = ptsOf(who), pz = ptsOf(mine.rivalNow);
@@ -615,7 +628,7 @@ function start() {
   // ── the hero and the rest ──
   function renderHero() {
     const now = Date.now(), lock = lockOfDay(mine.td), l = listOf(mine.tw), v = verdict();
-    $("fx-kick").textContent = clock(lock - now);
+    $("fx-kick").textContent = left(lock);
     $("fx-kick-s").textContent = `at ${hm(lock)}. The day starts ${hm(dayStart(mine.td))}.`;
     $("fx-weekline").textContent = `Fantasy Producers · ${WL(weekOf(now))}`;
     let step, act = null;
@@ -661,7 +674,7 @@ function start() {
     if (!depFailed && !filesFailed) say(!PICKS ? "Teams open when the Knode Games Picks games are live. Until then you can watch the price list and the league." : "");
     await refreshMine();
     setInterval(() => { if (!document.hidden) renderSheet(); }, 15000);
-    setInterval(() => { if (!document.hidden && mine.td != null) $("fx-kick").textContent = clock(lockOfDay(mine.td) - Date.now()); }, 1000);
+    setInterval(() => { if (!document.hidden && mine.td != null) $("fx-kick").textContent = left(lockOfDay(mine.td)); }, 15000);   // same 15 s beat as countdown.js
     setInterval(() => { if (!document.hidden) loadFiles().then(refreshMine); }, 300000);
     setInterval(() => { if (!document.hidden && mine.td !== targetDay()) { draftFor = null; refreshMine(); } }, 20000);
   })();

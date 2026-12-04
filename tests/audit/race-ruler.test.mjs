@@ -427,7 +427,8 @@ test("capacity: every published file warns past 60% of the 2 MB publish limit (1
   assert.match(sizeNote("R005-1.json", 1.3 * 1048576, "the ruler's cards would be held"), /^R005-1\.json is 1\.30 MB, over 60% of the 2 MB publish limit \(the ruler's cards would be held\): tell the Race chat$/);
   // the recorder uses it for the W, T and R files
   const src = fs.readFileSync(path.join(APP, "bot/race.ts"), "utf8");
-  for (const f of ["`W${String(w).padStart(3, \"0\")}.json`", "`T${String(w).padStart(3, \"0\")}.json`", "RR.rulerName(w)", "RR.rulerName(w, t)"]) assert.ok(src.includes(`writeWarned(${f}`), f);
+  for (const f of ["`W${String(w).padStart(3, \"0\")}.json`", "`T${String(w).padStart(3, \"0\")}.json`", "RR.rulerName(w)", "name"]) assert.ok(src.includes(`writeWarned(${f}`), f);
+  assert.ok(src.includes("for (const [name, part] of rulerOutFiles(w, t, rf)) writeWarned(name,"), "the typed R files (and the R-1 half-week parts) go through writeWarned too");
 });
 
 test("page (option A): the ruler box lists the race types' results and their void lines once the types are live (hidden before)", () => {
@@ -500,6 +501,26 @@ test("D-1065: in a split week R###-1 and R###-5 both publish; an entry in the wr
   // 5. the vault recount (typed_ruled) reads a split week's 1-hour races from both parts
   assert.match(yml, /if ty == 1:   # D-1065: the 1-hour races' Thu-Sun half is in R<week>-5\.json\n\s*r5 = week_json\(w, "R%03d-5\.json"\)\n\s*if type\(r5\) is dict and r5\.get\("week"\) == w and r5\.get\("mode"\) == "on" and type\(r5\.get\("races"\)\) is list: rf = \{"races": list\(rf\["races"\]\) \+ list\(r5\["races"\]\)\}/);
   for (const re of [/R\[0-9\]\{3\}-\[1-5\]\)\\\.json\$ \]\]; then git show "FETCH_HEAD/, /R\[0-9\]\[0-9\]\[0-9\]-\[1-5\]\\\)\\\.json/, /R\[0-9\]\{3\}-\[1-5\]\|index\)/, /R\[0-9\]\{3\}\(-\[1-5\]\)\?/]) assert.match(yml, re);
+});
+
+// Repo Lens 1 (REPLY-RL1-NIGHT-2026-12-02-0305, Low on #282): the mirror case was untested. In a split week a Thursday
+// 1-hour race left in R###-1.json must be held (part 1 holds only Monday-Wednesday races), and part 5 still publishes.
+test("D-1065 (RL1): in a split week a Thursday race left in R###-1.json is held alone", async () => {
+  let d = "";
+  for (const t of ["00", "01", "02"]) d = await go(U(`2026-11-02T${t}:37Z`), d, { rulerFrom: 2, typesFrom: 2 });
+  const env = { RACE_RULER_FROM_WEEK: "2", RACE_TYPES_FROM: "2", RACE_R1_SPLIT_FROM: "2" }, at = U("2026-11-02T02:45Z");
+  const b = bareRepo(), w1 = tmp();
+  fs.writeFileSync(path.join(w1, "R001.json"), JSON.stringify({ v: 1, week: 1, rulerFrom: 2, mode: "shadow", shadow: true, races: [] }) + "\n");
+  assert.ok(publish(w1, b, U("2026-10-31T12:00Z"), env).ok);
+  const p1 = read(d, "R002-1.json"), x = p1.races.find((q) => q.card);
+  const w = copy(d);
+  fs.writeFileSync(path.join(w, "R002-1.json"), JSON.stringify({ ...p1, races: [...p1.races, { ...x, id: "H1-2026-11-05T09" }] }) + "\n");   // a Thursday race in part 1
+  fs.writeFileSync(path.join(w, "R002-5.json"), JSON.stringify({ ...p1, races: [] }) + "\n");
+  const r = publish(w, b, at, env);
+  assert.ok(r.ok, r.out);
+  assert.match(r.out, /R002-1\.json \(VHP ruler\) held.*in a split week part 1 holds only Monday-Wednesday 1-hour races/);
+  assert.equal(published(b, "R002-1.json"), null, "part 1 is held");
+  assert.ok(published(b, "R002-5.json"), "part 5 still publishes");
 });
 
 // ── Repo Lens #G-29 G29-1 (Low): a typed race the ruler never scored is waited for like a 6-hour race, then listed in skipped ──

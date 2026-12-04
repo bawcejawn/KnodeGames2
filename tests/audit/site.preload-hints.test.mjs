@@ -51,7 +51,8 @@ test("every published page: one hint per script at the end of the page, same int
 test("the build only adds hint lines: take them out and each page is byte for byte its web/ source after the menu and tag sync (CSP and script tags untouched)", () => {
   for (const p of pages) {
     const src = synced(p, fs.readFileSync(path.join(ROOT, "web", p), "utf8"));
-    const out = fs.readFileSync(path.join(DIST, p), "utf8");
+    // The build also adds ?v=<commit> to same-site file links (tools/ci/cache-version.mjs, own test); take it out here.
+    const out = fs.readFileSync(path.join(DIST, p), "utf8").replace(/\?v=[0-9a-f]{7}"/g, '"');
     if (out === src) continue;   // a page that already has its own hints (index.html after #119), or no scripts
     assert.equal(out.replace(NOTE, "").replace(HINT, ""), src.replace(HINT, ""), `${p}: only hint lines added`);
     const head = out.slice(0, out.indexOf("</head>"));
@@ -81,6 +82,6 @@ test("RL4 on #258: a page whose menu is stale in web/ is still accepted once pub
   assert.ok(nav, `${p} has a menu`);
   const stale = fresh.replace(nav[0], nav[0].replace(/<a\b[^>]*>[\s\S]*?<\/a>/, ""));   // one menu link missing, as after a site-nav change
   assert.notEqual(stale, fresh, "the stale copy really differs");
-  const out = fs.readFileSync(path.join(DIST, p), "utf8").replace(NOTE, "").replace(HINT, "");
+  const out = fs.readFileSync(path.join(DIST, p), "utf8").replace(/\?v=[0-9a-f]{7}"/g, '"').replace(NOTE, "").replace(HINT, "");   // ?v=: cache-version.mjs, own test
   assert.equal(out, synced(p, stale).replace(HINT, ""), "the published page equals the synced stale source");
 });

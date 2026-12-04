@@ -31,7 +31,8 @@ const READ_FAIL_MS = Number(process.env.WATCH_READ_FAIL_MS || 3 * 3600_000);
 const log = (...a) => console.log(...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readState = () => { try { return JSON.parse(fs.readFileSync(STATE, "utf8")); } catch { return {}; } };
-const writeState = (s) => fs.writeFileSync(STATE, JSON.stringify(s, null, 2));
+// The recorder watchdog (bot/watch-recorders.mjs) keeps its own entry, "recorders", in the same file: kept as is here.
+const writeState = (s) => { const r = readState().recorders; fs.writeFileSync(STATE, JSON.stringify(r ? { ...s, recorders: r } : s, null, 2)); };
 
 async function rpc(method, params) {
   for (let i = 1; ; i++) {

@@ -89,7 +89,7 @@ test("site data: board and results entries from web/games.json; the free-prize s
   const rows = siteRows(games, sw, Date.parse("2026-11-25T12:00:00Z"));       // vault week 5
   const R = (id: string) => rows.find((r) => r.id === id)!;
   assert.equal(R("race").board, true); assert.equal(R("race").results, true);
-  assert.equal(R("survivor").board, false);
+  assert.equal(R("survivor").board, true); assert.equal(R("combo").board, false);   // Survivor joined the Leaderboards (IDEAS A1)
   assert.equal(R("overunder").prizeNextWeek, "OFF"); assert.match(R("overunder").prizeThisWeek, /^ON/);
   assert.equal(R("bracket").prizeThisWeek, "ON");
   assert.match(R("vs").prizeThisWeek, /^none/);

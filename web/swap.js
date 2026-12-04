@@ -313,7 +313,7 @@
       });
       S.desk = new lib.Contract({ id: dep.contract, abi: DESK_ABI, provider: S.provider });
       $("#foot-contract").replaceChildren("Desk contract ", el("a", { href: EXPLORER_ADDRESS + dep.contract, target: "_blank", rel: "noopener" }, short(dep.contract)));
-      try { await loadLive(); } catch (e) { toast(`Couldn't reach the Koinos network: ${e.message}`, 8000); }
+      try { await loadLive(); } catch { toast("Couldn't reach the Koinos network just now. Nothing was lost.", 8000); }
     }
     renderAll();
     // Refresh every 30 s: the available KOIN grows as the desk's node produces blocks.

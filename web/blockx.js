@@ -104,6 +104,16 @@
   let head = null;                 // { height, time }
   let card = null, cardAt = 0;     // the handicap card in force now
   let picksContract = null, myPicks = new Map(), usage = null, sending = false;
+  /** D-1099 Within 5 / Within 10 (games 18, 19; the same rounds as game 12). pickKind 0 = exact (this game's own id).
+   *  withinIdx comes from the recorder's index.json: from = the start block (null: off), count = the first counted week
+   *  (null: shadow, never counted yet). The choice shows only on the hourly game, for targets at or after the start. */
+  const WITHIN_GAME = { 5: 18, 10: 19 };
+  let pickKind = 0, withinIdx = { from: null, count: null };
+  const pickGame = () => (pickKind ? WITHIN_GAME[pickKind] : G.GAME_ID);
+  const withinOpen = (r) => G.GAME_ID === X.MAINNET_HOURLY.id && withinIdx.from !== null && G.target(r) >= withinIdx.from;
+  const withinShadow = (r) => withinIdx.count === null || M.weekOf(about(G.target(r))) < withinIdx.count;
+  /** The rounds offered for the chosen kind: all for exact; only the within-open ones for Within 5 / 10. */
+  const offerK = () => (pickKind ? offer().filter(withinOpen) : offer());
   let weeks = new Map(), board = null;
   const drafts = new Map();
   const me = () => (W && W.address) || null;
@@ -225,17 +235,21 @@
   }
   async function loadMine() {
     if (!picksContract || !head) { renderTargets(true); return; }
-    const who = me();
+    // RL4 C-2: read into local maps for the kind asked; a load that finishes after a tab switch writes nothing.
+    const who = me(), k = pickKind, g = pickGame(), mine = new Map();
+    let use = null;
     myPicks = new Map(); usage = null;
     if (who) {
       const rounds = G.openRounds(head.height).filter(inPlay);
       try {
-        const got = await Promise.all(rounds.map((r) => picksContract.functions.get_pick({ game: G.GAME_ID, round: String(r), player: who })
+        const got = await Promise.all(rounds.map((r) => picksContract.functions.get_pick({ game: g, round: String(r), player: who })
           .then((x) => [r, x.result && x.result.pick && Array.isArray(x.result.pick.producers) ? x.result.pick : null])));
-        for (const [r, p] of got) if (p) myPicks.set(r, p);
-        usage = (await picksContract.functions.get_usage({ game: G.GAME_ID, player: who })).result || null;
+        for (const [r, p] of got) if (p) mine.set(r, p);
+        use = (await picksContract.functions.get_usage({ game: g, player: who })).result || null;
       } catch { /* shown as unknown */ }
     }
+    if (k !== pickKind) return;   // the kind changed while reading: that tab's own load fills the page
+    myPicks = mine; usage = use;
     renderTargets(true);
   }
 
@@ -262,7 +276,7 @@
     const line = $("lock-line");
     line.replaceChildren(el("b", { id: "lock-clock", text: mmss(left) }), `until picks lock for block ${fmt(x)}`);
     // D-1081: this round's pick on its own line, right above the one button.
-    if ($("your-pick")) $("your-pick").textContent = mineP ? `Your pick: ${nameOf(mineP)}` : "You haven't picked this round yet.";
+    if ($("your-pick")) $("your-pick").textContent = mineP ? `Your ${pickKind ? `Within ${pickKind} ` : ""}pick: ${nameOf(mineP)}` : "You haven't picked this round yet.";
     const span = G.ROUND, done = Math.min(span, Math.max(0, head.height - (lock - span)));
     $("lock-bar").style.setProperty("--p", `${(done / span) * 100}%`);
     $("cta").textContent = mineP ? "Change your pick" : "Pick who signs it";
@@ -278,8 +292,8 @@
     const funAt = (r) => X.restDay(about(G.target(r)));
     // Repo Lens #E-18 F-1: one due in Saturday's last 10 minutes may land either side of midnight.
     const edgeAt = (r) => { const t = about(G.target(r)); return !X.restDay(t) && X.restDay(t + 10 * 60000); };
-    const who = me(), rounds = offer(), ps = producers(), funs = rounds.filter((r) => funAt(r) || edgeAt(r)).length;
-    const key = JSON.stringify([who, W && W.kind, rounds[0], funs, sending, !!picksContract, cardAt, ps.map((p) => p.a).join(), usage && usage.picks_today, [...myPicks.entries()].map(([r, p]) => [r, p.producers && p.producers[0], p.changes]), [...drafts.entries()]]);
+    const who = me(), rounds = offerK(), ps = producers(), funs = rounds.filter((r) => funAt(r) || edgeAt(r)).length;
+    const key = JSON.stringify([pickKind, withinIdx.from, who, W && W.kind, rounds[0], funs, sending, !!picksContract, cardAt, ps.map((p) => p.a).join(), usage && usage.picks_today, [...myPicks.entries()].map(([r, p]) => [r, p.producers && p.producers[0], p.changes]), [...drafts.entries()]]);
     if (!force && key === targetsKey && list.childElementCount) { updateTimes(); return; }
     targetsKey = key;
     const max = usage ? Number(usage.max_picks_per_day) || G.PICKS_PER_DAY : G.PICKS_PER_DAY, used = usage ? Number(usage.picks_today) || 0 : 0;
@@ -294,6 +308,7 @@
     if (funs) whoLine.append(el("span", { class: "bx-rest", text: " Sunday is review day: results are checked, and rewards can be collected once the week's results are final (by Thursday). Sunday (UTC) targets are fun rounds: they count on Today and All time, not the week." }));
     // R-BX-25: once the every-2-hours game's last target has passed, point to the hourly game.
     const ended = PERIOD.to !== Infinity && about(head.height) >= PERIOD.to - 10 * 60000 - G.LEAD * X.BLOCK_MS;
+    renderKinds();
     if (!picksContract || !rounds.length) { list.replaceChildren(el("div", { class: "bx-empty" }, !picksContract ? "Picks open soon." : ended ? el("span", {}, `Block X is hourly from ${new Date(X.periodOf(X.MAINNET_SCHEDULE[1]).from).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}: `, el("a", { href: `#game-${X.MAINNET_HOURLY.id}`, text: "pick the hourly targets" }), ".") : "No target is open right now.")); return; }
     const cards = rounds.map((r, i) => {
       const h = G.target(r), mine = myPicks.get(r), mineP = mine && mine.producers && mine.producers[0];
@@ -302,7 +317,7 @@
       const chips = el("div", { class: "bx-chips", role: "radiogroup", "aria-label": `Who signs block ${fmt(h)}` },
         ...(ps.length ? ps : []).map((p) => el("button", { type: "button", class: "bx-chip" + (p.a === mineP || p.a === queue.get(r) ? " picked" : ""), role: "radio", "aria-checked": String(p.a === choice), "data-chip": `${r}:${p.a}`, disabled: sending || noChanges ? "" : null,
           onclick: () => choose(r, p.a) },
-          dot(p.a), el("span", { class: "bx-name", text: nameOf(p.a) }), el("span", { class: "bx-share", text: shareText(p.share) }), el("span", { class: "bx-mult", text: multText(card ? X.multiplier(card, p.a, about(h)) : p.mult) }))));
+          dot(p.a), el("span", { class: "bx-name", text: nameOf(p.a) }), el("span", { class: "bx-share", text: shareText(p.share) }), pickKind ? null : el("span", { class: "bx-mult", text: multText(card ? X.multiplier(card, p.a, about(h)) : p.mult) }))));
       if (!ps.length) chips.append(el("div", { class: "bx-empty", text: "Loading producers…" }));
       const changed = choice && choice !== mineP;
       const tap = !who && oneTap();
@@ -311,7 +326,7 @@
       if (tap && (sending || !choice)) btn.disabled = true;
       if (who && (sending || !changed || used >= max || noChanges)) btn.disabled = true;
       const foot = el("div", { class: "bx-t-foot" },
-        mineP ? el("span", { class: "bx-yours", text: `Yours: ${nameOf(mineP)}${noChanges ? " (no changes left)" : ""}` }) : el("span", { text: who && used >= max ? "Today's picks are used up" : choice ? `${nameOf(choice)} · about ${multText(card ? X.multiplier(card, choice, about(h)) : ps.find((p) => p.a === choice)?.mult)} if right` : "Choose a producer", title: "By the current handicap card. The card taken at or before the lock decides the score." }), btn);
+        mineP ? el("span", { class: "bx-yours", text: `Yours: ${nameOf(mineP)}${noChanges ? " (no changes left)" : ""}` }) : el("span", { text: who && used >= max ? "Today's picks are used up" : choice ? (pickKind ? `${nameOf(choice)} · within ${pickKind}` : `${nameOf(choice)} · about ${multText(card ? X.multiplier(card, choice, about(h)) : ps.find((p) => p.a === choice)?.mult)} if right`) : "Choose a producer", title: "By the current handicap card. The card taken at or before the lock decides the score." }), btn);
       return el("article", { class: "bx-t" + (i === 0 ? " first" : "") + (mineP ? " mine" : ""), id: `t-${r}` },
         el("div", { class: "bx-t-top" }, el("b", { text: `Block ${fmt(h)}` }), el("span", { "data-h": String(h), class: "bx-eta", text: etaText(r) }), i === 0 ? el("em", { text: "Next up" }) : null,
           funAt(r) ? el("em", { class: "bx-fun", title: "Sunday (UTC): counts on Today and All time, not the week", text: "Fun round · not the week" })
@@ -339,6 +354,29 @@
     list.replaceChildren(...cards);
     renderQueue();
   }
+  /** D-1099: "Exact · Within 5 · Within 10" above the open blocks, only while Within is on for an offered block. */
+  function renderKinds() {
+    let box = $("bx-kinds");
+    const list = $("targets");
+    if (!box) { if (!list || !list.parentNode) return; box = el("div", { id: "bx-kinds", class: "bx-kinds" }); list.parentNode.insertBefore(box, list); }
+    const any = offer().some(withinOpen);
+    if (!any) { if (pickKind) setKind(0); box.hidden = true; box.replaceChildren(); return; }
+    box.hidden = false;
+    const tab = (k, label) => el("button", { type: "button", class: "bx-kind" + (pickKind === k ? " on" : ""), "aria-pressed": String(pickKind === k), onclick: () => setKind(k) }, label);
+    const r0 = offerK()[0];
+    const how = pickKind === 0 ? "Exact: right if your producer signs the target block itself."
+      : `Within ${pickKind}: right if your producer signs the target block or any of the next ${pickKind - 1}. A smaller producer is worth more.`;
+    const shadow = pickKind && r0 != null && withinShadow(r0)
+      ? `Shadow week: not counted yet. You see your result, but Within picks join the board ${withinIdx.count === null ? "once it opens" : `from week ${withinIdx.count}`}.` : "";
+    box.replaceChildren(el("div", { class: "bx-kind-tabs", role: "group", "aria-label": "Kind of pick" }, tab(0, "Exact"), tab(5, "Within 5"), tab(10, "Within 10")),
+      el("p", { class: "note bx-kind-how", text: how }), ...(shadow ? [el("p", { class: "note bx-kind-shadow", text: shadow })] : []));
+  }
+  /** Switch the kind of pick: its own picks, daily count and "Send my picks" list (a send is one game). */
+  function setKind(k) {
+    if (k === pickKind || !(k === 0 || k === 5 || k === 10)) return;
+    pickKind = k; queue = queues[k]; stepRound = null; showAll = false;
+    loadMine();
+  }
   let showAll = false, stepRound = null, slideIn = false;   // D-1094: the block shown in card mode (null = the next one up)
   /** Owner 2 Dec 2:10 PM (auto-advance): in card mode a first pick on a wallet that can batch goes straight into "Send my
    *  picks" and the next open block without a pick comes up by itself. Nothing is sent until Send. A change, a guest or a
@@ -353,7 +391,7 @@
       return true;
     }
     queue.set(r, a); drafts.delete(r);
-    const rs = offer(), i = rs.indexOf(r), free = (x) => !queue.has(x) && !(myPicks.get(x) && myPicks.get(x).producers && myPicks.get(x).producers[0]);
+    const rs = offerK(), i = rs.indexOf(r), free = (x) => !queue.has(x) && !(myPicks.get(x) && myPicks.get(x).producers && myPicks.get(x).producers[0]);
     const nx = rs.slice(i + 1).find(free) ?? rs.slice(0, Math.max(0, i)).find(free);
     if (nx != null) { stepRound = nx; slideIn = true; }
     renderTargets(true);
@@ -387,7 +425,7 @@
     // D-743: a change is never in a batch, so only a first pick can be added to "Send my picks".
     const add = batchOn() && !mineP ? el("button", { class: "btn ghost", type: "button", onclick: () => { queue.set(r, a); closeModal(); renderQueue(); } }, "Add to my picks") : null;
     pickModal("info", `${nameOf(a)} for block ${fmt(h)}?`, [
-      el("p", {}, "About ", el("b", { text: dayTime(about(h)) }), ` · ${multText(mult)} if right`),
+      el("p", {}, "About ", el("b", { text: dayTime(about(h)) }), pickKind ? ` · Within ${pickKind}: right if ${nameOf(a)} signs it or one of the next ${pickKind - 1} blocks` : ` · ${multText(mult)} if right`),
       ...(mineP ? [`Your pick now: ${nameOf(mineP)}. You can change it ${changesWord()}, with your own Mana, until it locks.`] : []),
     ], add ? [pick, add, other] : [pick, other]);
     // The ✕ in the corner, as well as a tap outside, closes it to choose another.
@@ -532,12 +570,13 @@
 
   // "Send my picks" (Capacity, 13 Nov): only while the wallet reports batch settings (sponsor "batch" row, from the testnet
   // numbers). Until then nothing here shows and every pick goes one by one, as before.
-  const queue = new Map();   // round -> producer, waiting to be sent together
+  const queues = { 0: new Map(), 5: new Map(), 10: new Map() };   // D-1099: one list per kind (a send is one game)
+  let queue = queues[0];   // round -> producer, waiting to be sent together
   const batchOn = () => !!(W && typeof W.batchReady === "function" && W.batchReady() && typeof W.sendBatch === "function");
   function renderQueue() {
     let bar = $("bx-queue");
     if (!bar) { const list = $("targets"); if (!list || !list.parentNode) return; bar = el("div", { id: "bx-queue", class: "bx-queue", role: "status" }); list.parentNode.insertBefore(bar, list); }
-    for (const r of [...queue.keys()]) if (!offer().includes(r)) queue.delete(r);
+    for (const r of [...queue.keys()]) if (!offerK().includes(r)) queue.delete(r);
     if (!batchOn() || !queue.size) { bar.hidden = true; bar.replaceChildren(); return; }
     bar.hidden = false;
     const n = Math.min(queue.size, SEND_MAX), est = batchMana(n);
@@ -574,7 +613,7 @@
     // read from the chain right before; any round that already has a pick is left out and stays in the list.
     let changes = 0;
     try {
-      const have = await Promise.all(rounds.map((r) => picksContract.functions.get_pick({ game: G.GAME_ID, round: String(r), player: who })
+      const have = await Promise.all(rounds.map((r) => picksContract.functions.get_pick({ game: pickGame(), round: String(r), player: who })
         .then((x) => !!(x.result && x.result.pick && x.result.pick.producers && x.result.pick.producers.length))));
       const keep = rounds.filter((r, i) => !have[i]); changes = rounds.length - keep.length; rounds = keep;
     } catch { return pickModal("bad", "Couldn't check your picks", ["Nothing was sent. Try again in a moment."], [okBtn("OK")]); }
@@ -586,7 +625,7 @@
     pickModal("busy", W.kind === "guest" || W.kind === "test" ? "Sending your picks…" : `Confirm in ${wallet}`, [`${rounds.length} pick${rounds.length === 1 ? "" : "s"} in one go.`, "Free when the Knode Mana sponsor can pay; if it can't, your wallet asks to use your own Mana."]);
     try {
       const ops = [];
-      for (const r of rounds) { const { operation } = await picksContract.functions.pick({ player: who, game: G.GAME_ID, round: String(r), producers: [queue.get(r)], number: "0" }, { onlyOperation: true }); operation.__round = r; ops.push(operation); }
+      for (const r of rounds) { const { operation } = await picksContract.functions.pick({ player: who, game: pickGame(), round: String(r), producers: [queue.get(r)], number: "0" }, { onlyOperation: true }); operation.__round = r; ops.push(operation); }
       // Dropped right before signing: any round that locked while the box was open.
       try { await readHead(); } catch { /* use the last head */ }
       const res = await W.sendBatch(`${rounds.length} Block X picks`, ops.map((o) => { const { __round, ...op } = o; return Object.defineProperty(op, "__round", { value: __round, enumerable: false }); }), { stillOpen: (o) => open(o.__round) });
@@ -664,7 +703,7 @@
     if (!isAddr(producer)) return pickModal("info", "Choose a producer first", ["Pick who you think signs the block, then press Pick."], [okBtn("OK")]);
     // D-743 / D-278: read the pick from the chain right before deciding (this page's list can be a minute old).
     let mine = myPicks.get(r);
-    try { const x = await picksContract.functions.get_pick({ game: G.GAME_ID, round: String(r), player: who }); mine = (x.result && x.result.pick && x.result.pick.producers && x.result.pick.producers.length) ? x.result.pick : null; if (mine) myPicks.set(r, mine); }
+    try { const x = await picksContract.functions.get_pick({ game: pickGame(), round: String(r), player: who }); mine = (x.result && x.result.pick && x.result.pick.producers && x.result.pick.producers.length) ? x.result.pick : null; if (mine) myPicks.set(r, mine); }
     catch { return pickModal("bad", "Couldn't check your pick", ["Nothing was sent. Try again in a moment."], [okBtn("OK")]); }
     if (mine && mine.producers && mine.producers[0] === producer) return pickModal("info", "That is already your pick", [`${nameOf(producer)} for block ${fmt(h)}.`], [okBtn("OK")]);
     // A change replaces a pick you already have: never on one tap, never in a batch, and paid with your own Mana (the
@@ -689,19 +728,19 @@
       : W.kind === "guest" ? "Free: the Knode Mana sponsor pays the Mana."
       : W.kind === "vault" ? "KOIN Vault chooses who pays the Mana for this pick."
       : "Free when the Knode Mana sponsor can pay; if it can't, your wallet asks to use your own Mana.";
-    pickModal("busy", W.kind === "guest" || W.kind === "test" ? "Sending your pick…" : `Confirm in ${wallet}`, [what, `${fmt(mult, 2)} points if right.`, change ? "A change: your own Mana pays. Approve it in your wallet." : mana]);
+    pickModal("busy", W.kind === "guest" || W.kind === "test" ? "Sending your pick…" : `Confirm in ${wallet}`, [what, pickKind ? `Within ${pickKind}: right if ${nameOf(producer)} signs block ${fmt(h)} or one of the next ${pickKind - 1}.` : `${fmt(mult, 2)} points if right.`, change ? "A change: your own Mana pays. Approve it in your wallet." : mana]);
     try {
-      const { operation } = await picksContract.functions.pick({ player: who, game: G.GAME_ID, round: String(r), producers: [producer], number: "0" }, { onlyOperation: true });
+      const { operation } = await picksContract.functions.pick({ player: who, game: pickGame(), round: String(r), producers: [producer], number: "0" }, { onlyOperation: true });
       const id = await W.send(`${change ? "change your pick to" : "pick"} ${nameOf(producer)} for block ${fmt(h)}`, [operation], change ? { noSponsor: true } : {});
       pickModal("busy", "Sent. Checking the chain…", [what]);
       let onChain = false;
       for (let t = 0; t < 10 && !onChain; t++) {
-        try { const x = await picksContract.functions.get_pick({ game: G.GAME_ID, round: String(r), player: who }); onChain = !!(x.result && x.result.pick && x.result.pick.producers && x.result.pick.producers[0] === producer); } catch { /* again */ }
+        try { const x = await picksContract.functions.get_pick({ game: pickGame(), round: String(r), player: who }); onChain = !!(x.result && x.result.pick && x.result.pick.producers && x.result.pick.producers[0] === producer); } catch { /* again */ }
         if (!onChain) await new Promise((res) => setTimeout(res, 3000));
       }
       drafts.delete(r);
       // D-1094: the answered card leaves; the next open block is the one shown when the box closes.
-      if (onChain) { const rs = offer(), i = rs.indexOf(r); if (i >= 0 && i + 1 < rs.length) { stepRound = rs[i + 1]; slideIn = true; } }
+      if (onChain) { const rs = offerK(), i = rs.indexOf(r); if (i >= 0 && i + 1 < rs.length) { stepRound = rs[i + 1]; slideIn = true; } }
       if (onChain) pickModal("ok", "Pick confirmed", [el("p", {}, "Your pick: ", el("b", { text: nameOf(producer) }), ` for block ${fmt(h)}.`),
         el("p", { class: "bx-result-at" }, "Result about ", el("b", { text: clock(about(h)) })),
         el("div", { class: "bx-after" }, remindButtons(h), shareButton(h)),
@@ -731,7 +770,7 @@
     label: "Block X leaderboard",
     columns: [{ key: "points", label: "Points" }, { key: "correct", label: "Right" }, { key: "picks", label: "Picks", wide: true }, { key: "days", label: "Days", wide: true }],
     summary: (r) => `${fmt(r.points, 2)} pts · ${r.correct} right`,
-    scored: (r) => r.pts > 0,
+    scored: (r) => (r.pts10 !== undefined ? r.pts10 : r.pts) > 0,   // within 5 / 10: a list in tenths ranks on pts10 (RL7)
     link: (a) => (NET && NET.explorer ? NET.explorer + a : null),
     name: nameOf,
     unranked: "The Staked board is for wallets with at least 1 VHP staked in Block X that week (holding VHP, or a stake in another game, doesn't count).",
@@ -742,16 +781,18 @@
       const m = new Map();
       if (!weekly) return m;
       if (part && Array.isArray(part.prizes) && part.final) { for (const p of part.prizes) m.set(p.player, Math.min(2, Number(p.place) || 2)); return m; }
-      const ok = rows.filter((r) => r.days >= 3 && r.pts > 0);
+      const sc = (r) => (r.pts10 !== undefined ? r.pts10 : r.pts);   // within 5 / 10: pts10 when the list has it (RL7)
+      const ok = rows.filter((r) => r.days >= 3 && sc(r) > 0);
       let place = 0;
-      ok.forEach((r, i) => { const p = ok[i - 1]; if (!p || p.pts !== r.pts || p.correct !== r.correct || p.lastCorrect !== r.lastCorrect) place = i + 1; if (place <= 2) m.set(r.a, place); });
+      ok.forEach((r, i) => { const p = ok[i - 1]; if (!p || sc(p) !== sc(r) || p.correct !== r.correct || p.lastCorrect !== r.lastCorrect) place = i + 1; if (place <= 2) m.set(r.a, place); });
       return m;
     },
   }) : null;
-  /** The recorder's rows carry points in hundredths (pts); the board shows them as points. */
+  /** The recorder's rows carry points in hundredths (pts); the board shows them as points. A list with within 5 / 10
+   *  picks also carries pts10 (tenths of pts, exact): the points then come from it, not from the rounded pts. */
   const withPoints = (b) => {
     if (!b) return b;
-    const fix = (part) => (part && Array.isArray(part.rows) ? { ...part, rows: part.rows.map((r) => ({ ...r, points: (Number(r.pts) || 0) / 100 })) } : part);
+    const fix = (part) => (part && Array.isArray(part.rows) ? { ...part, rows: part.rows.map((r) => ({ ...r, points: r.pts10 !== undefined ? (Number(r.pts10) || 0) / 1000 : (Number(r.pts) || 0) / 100 })) } : part);
     return { ...b, today: fix(b.today), week: fix(b.week), lastWeek: fix(b.lastWeek), allTime: fix(b.allTime) };
   };
   async function loadResults() {
@@ -771,7 +812,14 @@
   // latest targets' ruler scores (marked "trial: counts for nothing" in the shadow week). In an ON week the cap reads ×120.
   async function loadRuler() {
     const now = Date.now(), wNow = M.weekOf(now), files = [];
-    try { const ix = await fetchJson(NET.data + "index.json"); if (ix && typeof ix === "object" && "rulerFrom" in ix) rulerFromIdx = ix.rulerFrom; } catch { /* keep */ }
+    try {
+      const ix = await fetchJson(NET.data + "index.json");
+      if (ix && typeof ix === "object" && "rulerFrom" in ix) rulerFromIdx = ix.rulerFrom;
+      // D-1099: Within 5 / 10 (absent while off). Whole numbers only; anything else keeps it off.
+      const wf = ix && Number.isSafeInteger(ix.withinFrom) && ix.withinFrom > 0 ? ix.withinFrom : null;
+      const wc = ix && Number.isSafeInteger(ix.withinCount) && ix.withinCount > 0 ? ix.withinCount : null;
+      if (wf !== withinIdx.from || wc !== withinIdx.count) { withinIdx = { from: wf, count: wc }; renderTargets(true); }
+    } catch { /* keep */ }
     const modeAt = (w, fileMode) => (rulerFromIdx === undefined ? fileMode : rulerFromIdx === null || w < rulerFromIdx - 1 ? "off" : w < rulerFromIdx ? "shadow" : "on");
     for (const w of [wNow - 1, wNow]) {
       if (w < 0) continue;

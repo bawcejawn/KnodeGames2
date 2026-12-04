@@ -20,7 +20,8 @@ const SEAL = fs.readFileSync(path.join(ROOT, "kit/publish/results-seal.sh"), "ut
 const { tsImport } = await import("tsx/esm/api");
 const V = await tsImport("../../bot/vault.ts", import.meta.url);
 const JOBS = { "race.yml": ["publish", "race-data"], "games.yml": ["publish", "games-data"], "golf.yml": ["publish", "games-data"],
-  "combo.yml": ["publish", "games-data"], "kit-games.yml": ["publish-kit", "games-data"] };
+  "combo.yml": ["publish", "games-data"], "kit-games.yml": ["publish-kit", "games-data"],
+  "lastnode.yml": ["publish", "games-data"] };   // AB-068
 
 test("every data-branch publish job seals with kit/publish/results-seal.sh, byte for byte, right before it writes its tree", () => {
   for (const [f, [job, branch]] of Object.entries(JOBS)) {
