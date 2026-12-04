@@ -96,7 +96,18 @@
       },
       "hashRule": 2,
       "paramsHash": "080a293aa00189a737c24da093775541b6dae261ee0119abddd009cd9d3933bd",
-      "chainId": 238
+      "chainId": 238,
+      "vhpReadings": [
+        {
+          "height": 41630008,
+          "readAt": "2026-12-04T14:08:26.562Z",
+          "values": {
+            "15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ": "163468309517789"
+          },
+          "seal": "df100b01ea7c00353201c10dfb392dc6bc3b16305f5ffa8df3926fd06badbf75"
+        }
+      ],
+      "vhpSeal": "0fe2b1c149b2049797ca141cc9ea19ff9223a1b107c71a24b43c9d23904dc621"
     },
     {
       "id": "W006-D5-00-2",
@@ -205,7 +216,18 @@
       },
       "hashRule": 2,
       "paramsHash": "bb60e38ae769254c89e637ee3de89e9315c0051c0f9bc0789077f401a1f3d0bb",
-      "chainId": 239
+      "chainId": 239,
+      "vhpReadings": [
+        {
+          "height": 41630008,
+          "readAt": "2026-12-04T14:08:26.562Z",
+          "values": {
+            "1GGxRhLN7Ek54xycG5XaZBE4bCgwV2xtvk": "107861683534879"
+          },
+          "seal": "9d4d81357aa64ebad244bbfe8881b3a25c739e1a865181b426d9ebe27a9365c5"
+        }
+      ],
+      "vhpSeal": "7e543643def50495c5a285c2d5ae0dd5a8f41936b8bab7f7d96eefe83655d462"
     },
     {
       "id": "W006-D5-00-3",
@@ -298,7 +320,18 @@
       },
       "hashRule": 2,
       "paramsHash": "3750e5f68b8fe325c7a5317aede825d9d8d12b0b8692925fc8425ee6d6ff17aa",
-      "chainId": 240
+      "chainId": 240,
+      "vhpReadings": [
+        {
+          "height": 41630008,
+          "readAt": "2026-12-04T14:08:26.562Z",
+          "values": {
+            "1G2QjRtNwEfqGwX7SMD8LNjWgJdWA7XtSU": "87062879549949"
+          },
+          "seal": "0402f6bedb4eed8302c865a8dd5a13e4f3a914b2be5ce5a3ad6e4e4d8c42984c"
+        }
+      ],
+      "vhpSeal": "9961cbb9de5d4ce3ead39910866653290218d2443019c48c10b2d5c4dd0c261e"
     },
     {
       "id": "W006-D5-00-4",
@@ -407,7 +440,18 @@
       },
       "hashRule": 2,
       "paramsHash": "54702df8a4b02364e6af023a5a1d5eae2e424e312e78e9c9e13165778f9f91b6",
-      "chainId": 241
+      "chainId": 241,
+      "vhpReadings": [
+        {
+          "height": 41630008,
+          "readAt": "2026-12-04T14:08:26.562Z",
+          "values": {
+            "18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m": "71013832894333"
+          },
+          "seal": "1aa72e6bc4ada33ead94a9acbe942a4f77ac212efcd0ce0db919de7fcddd9a67"
+        }
+      ],
+      "vhpSeal": "d6ab14fe3a54bc90720d60b772a7cc10dc7d1d34aa512d0fa41ac39351df5c36"
     }
   ],
   "daySeal": "bbe700f3f565d3e0ce5a9bb43d158a40a986f652b2e6a5649811666feadf581a"
