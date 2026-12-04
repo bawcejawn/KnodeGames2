@@ -147,7 +147,7 @@ test("staking shows only when the vault takes stakes in Survivor (Vault, M-773)"
   assert.ok(/id="board-tabs" hidden/.test(html) && /id="stake-link" hidden/.test(html) && /<div id="stake-panel" hidden><\/div>/.test(html), "Staked tab, Stake link and panel start hidden");
   assert.ok(html.includes('<p class="note" id="stake-closed">Staking in Survivor opens when Survivor joins the vault. Until then everyone plays on the Free play board.</p>'));
   assert.ok(!/weekly bucket|staked board\./i.test(html), "no promise of a staked bucket while Survivor isn't a vault game");
-  assert.ok(/<script src="stake-panel\.js"><\/script>\s*<script src="lib-check\.js"><\/script>\s*<script type="module" src="survivor\.js">/.test(html), "stake-panel.js loads before survivor.js");
+  assert.ok(/<script src="stake-panel\.js"><\/script>\s*<script src="lib-check\.js"><\/script>\s*<script src="countdown\.js"><\/script>\s*<script type="module" src="survivor\.js">/.test(html), "stake-panel.js loads before survivor.js");
   assert.ok(/ids\.includes\(S\.GAME_ID\)/.test(js) && /K\.stakeable\(\)/.test(js), "the same check as the Stake page: KStake.stakeable() lists game 3");
   assert.ok(/const pays = \(n\) => Number\.isInteger\(n\) && S\.freePrizeOn\(switches, n\) && stakeOpen;/.test(js), "prize text needs the switch on AND game 3 in the vault (M-790)");
   assert.ok(/id="prize-on" hidden/.test(html) && !/first paid season/.test(html) && html.includes("Season 2 starts Mon 14 Dec."), "no paid-season promise");
@@ -268,7 +268,8 @@ test("Owner bot review: a newcomer sees when to join the next season (day 1 open
 test("RL6 #329: every time a player reads is in ET (no device-time helper left), one capital-S 'Season', and no 'Season is on' while picks aren't open", () => {
   const js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
   assert.ok(!/localTime\(/.test(js), "no device-time helper");
-  assert.ok(/`locks \$\{etWhen\(S\.lockTime\(d\)\)\} · in/.test(js) && /`locks \$\{etWhen\(t\)\} · in/.test(js), "day rows and their ticking countdown in ET");
+  // A5 (one countdown): the "· in …" part now comes from lockLeft (KCountdown); the day and time stay in ET.
+  assert.ok(/`locks \$\{etWhen\(S\.lockTime\(d\)\)\}\$\{lockLeft\(/.test(js) && /`locks \$\{etWhen\(t\)\}\$\{lockLeft\(t\)\}`/.test(js), "day rows and their ticking countdown in ET");
   assert.ok(!/Join season/.test(js), "Season with a capital S");
   assert.ok(js.includes(`is on\${!picksContract || gameChanged ? ", but picks aren't open yet" : ""}.`));
 });
@@ -288,4 +289,24 @@ test("Copy my run: the line, its hidden cases, and the button in the hero card",
   assert.match(html, /id="night-line"[^>]*><\/p>\s*<p class="sv-copy"><button class="btn btn-ghost" type="button" id="copy-run" hidden>Copy my run<\/button><\/p>/);
   assert.match(js, /navigator\.clipboard\.writeText\(run\)/);
   assert.match(js, /catch \{ \$\("copy-run-text"\)\.textContent = run;/, "no clipboard: the line is shown to copy by hand");
+});
+
+// IDEAS A5 / owner bot review bug 2 (Thu 3 Dec): Survivor's lock lines use the site's one countdown (countdown.js), the
+// same wording and rounding as every other game, on this page's chain clock.
+test("one countdown: Survivor's lock lines come from KCountdown.text, on the page's clock", () => {
+  const html = fs.readFileSync(path.join(ROOT, "web/survivor.html"), "utf8"), js = fs.readFileSync(path.join(ROOT, "web/survivor.js"), "utf8");
+  assert.match(html, /<script src="countdown\.js"><\/script>\s*<script type="module" src="survivor\.js"><\/script>/, "countdown.js loads before the page");
+  assert.match(js, /locks \$\{etWhen\(S\.lockTime\(d\)\)\}\$\{lockLeft\(S\.lockTime\(d\)\)\}/);
+  assert.match(js, /n\.textContent = `locks \$\{etWhen\(t\)\}\$\{lockLeft\(t\)\}`/);
+  assert.match(js, /window\.KCountdown\.setChainOffset\(Date\.now\(\) \+ skew, Date\.now\(\)\)/);
+  const src = js.match(/const lockLeft = \(lockMs\) => \{[\s\S]*?\n  \};/)![0];
+  const K = new Function("module", "window", fs.readFileSync(path.join(ROOT, "web/countdown.js"), "utf8") + "; return module.exports;")({ exports: {} }, undefined);
+  const T = Date.parse("2026-12-03T20:00:00Z");
+  const make = (KC: any) => new Function("window", "now", "dur", `${src}; return lockLeft;`)({ KCountdown: KC }, () => T, (ms: number) => `${Math.ceil(ms / 60000)} min`);
+  const ll = make(K);
+  assert.equal(ll(T + 28 * 60000 + 30000), " · in 28 min");
+  assert.equal(ll(T + (3 * 60 + 40) * 60000), " · in 3 h 40 min");
+  assert.equal(ll(T + 3 * 86400000), "", "more than a day away: the ET day and time in the row are enough");
+  assert.equal(ll(T - 1000), " · locked");
+  assert.equal(make(undefined)(T + 28 * 60000), " · in 28 min", "no countdown.js: the page's own wording");
 });

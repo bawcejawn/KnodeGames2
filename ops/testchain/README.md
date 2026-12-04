@@ -19,3 +19,18 @@ powershell -ExecutionPolicy Bypass -File ops\testchain\testchain.ps1 reset
 - The KOIN contract file comes from the npm package `@roamin/local-koinos@0.4.16` (MIT) and is checked by SHA-256 in
   `tools/testchain.ts`. It is a testing build: on this chain only, KOIN's own key can mint.
 - Chats never run it. The owner does.
+
+## Stress harness (task #54; PR1 = the base)
+After the test chain is bootstrapped:
+```powershell
+cd C:\knodegames2
+cd contracts\picks; npm ci; cd ..\..                       # once: the contracts' pinned toolchain
+node contracts\testtoken\scripts\build.cjs                 # test-only token (tVHP); prints its sha256
+node node_modules\tsx\dist\cli.mjs tools/testchain-scenarios.ts deploy
+node node_modules\tsx\dist\cli.mjs tools/testchain-scenarios.ts run all
+```
+- `deploy`: the name service (our contracts find KOIN/VHP by name) and tVHP, our test-only KCS-4 token with
+  approve/allowance (the test chain's KOIN build has none), registered as "vhp"; funds rich/spare/poor with tVHP. Safe to re-run.
+- `run`: one `SCENARIO <name>: PASS|FAIL|CHECK — why` line each. Paste the block to the owning chat.
+- `upload <contract>`: uploads `contracts/<name>/build/release/contract.wasm` (sha-checked against contracts/hashes.json) from a new test key.
+- `contracts/testtoken` is test-only: never on mainnet, not in contracts/hashes.json.
