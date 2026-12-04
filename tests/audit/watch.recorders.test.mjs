@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { findProblems, decide, kitGamesFrom, weekEnd, DEADLINE_AFTER_END_MS, REMIND_MS } from "../../bot/watch-recorders.mjs";
+import { findProblems, decide, kitGamesFrom, weekEnd, DEADLINE_AFTER_END_MS, REMIND_MS, OLD_RECORDERS, CLOSE_START_AFTER_END_MS } from "../../bot/watch-recorders.mjs";
 
 const APP = process.env.APP || ".";
 const H = 3_600_000;
@@ -93,4 +93,28 @@ test("Bracket: the by-hand test alert names the week, says TEST, and mails every
   assert.match(p.text, /^TEST: Producer Bracket week 99 is not published\. .*nothing is wrong/);
   const a = decide([p], {}, 1000);
   assert.equal(decide([p], a.state, 1001).email.length, 1);
+});
+
+test("task #22 (Combo DoD-2): combo.yml is timed by combo/index.json; only 'no run finished in 2 h' alarms", () => {
+  const combo = OLD_RECORDERS.find((o) => o.id === "combo");
+  assert.ok(combo && combo.index === "combo/index.json" && combo.targetMs === H);
+  const now = weekEnd(6) - 2 * 86_400_000;
+  const idx = (ms) => ({ "combo/index.json": JSON.stringify({ v: 2, updated: new Date(ms).toISOString(), days: [] }) });
+  const run = (files, t = now) => findProblems({ now: t, trees: { "games-data": tree(files) }, kitGames: [], folders: [], oldRecorders: OLD_RECORDERS });
+  assert.deepEqual(run(idx(now - 2 * H)), [], "a cancelled queue run in between doesn't matter: the newest finished run is 2 h old");
+  const p = run(idx(now - 2 * H - 60_000));
+  assert.deepEqual(p.map((x) => x.id), ["stale:combo"]);
+  assert.match(p[0].text, /no combo recorder run has finished since .* over 2 x its 1 h target/);
+  assert.deepEqual(run({}).map((x) => [x.id, x.notice]), [["old:combo", true]], "no index yet: a notice");
+  assert.deepEqual(run(idx(now - 10 * H), combo.until), [], "after its kit switch (Thu 31 Dec) the old recorder isn't watched");
+});
+
+test("task #22: Combo's vault file missing when the payout close starts (Mon 7 AM ET) emails early; before that, quiet", () => {
+  const closeStart = weekEnd(5) + CLOSE_START_AFTER_END_MS;
+  const files = { "combo/index.json": JSON.stringify({ updated: new Date(closeStart).toISOString() }), "combo/vault/W4.json": "{}" };
+  const run = (t, f = files) => findProblems({ now: t, trees: { "games-data": tree(f) }, kitGames: [], folders: [], oldRecorders: OLD_RECORDERS }).map((x) => x.id);
+  assert.deepEqual(run(closeStart - 1), []);
+  assert.deepEqual(run(closeStart), ["vault-early:combo:W5"]);
+  assert.deepEqual(run(closeStart, { ...files, "combo/vault/W5.json": "{}" }), [], "written: quiet");
+  assert.equal(CLOSE_START_AFTER_END_MS, 12 * H, "week ends Mon 00:00 UTC = Sun 7 PM ET; close starts Mon 7 AM ET");
 });
