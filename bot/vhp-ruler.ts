@@ -40,6 +40,8 @@ export interface RulerNode {
   read(a: string): Promise<Read>;
   /** the id of block h */
   blockId(h: number): Promise<string>;
+  /** the time of block h (ms); used only for the producers file's week start */
+  blockTime?(h: number): Promise<number>;
 }
 
 // ── a real node (koilib) ──
@@ -86,6 +88,14 @@ export function chainNode(url: string, name: string): RulerNode {
       const res: any = await withRetry(`${name} block ${h}`, () => p.call("block_store.get_blocks_by_height", { head_block_id: hd.id, ancestor_start_height: String(h), num_blocks: 1, return_block: false, return_receipt: false }));
       const it = res?.block_items?.[0]; if (!it || Number(it.block_height) !== h) throw new Error(`${name}: block ${h} not returned`);
       return String(it.block_id);
+    },
+    async blockTime(h) {
+      const hd = await headNow();
+      const res: any = await withRetry(`${name} block ${h} time`, () => p.call("block_store.get_blocks_by_height", { head_block_id: hd.id, ancestor_start_height: String(h), num_blocks: 1, return_block: true, return_receipt: false }));
+      const it = res?.block_items?.[0]; if (!it || Number(it.block_height) !== h) throw new Error(`${name}: block ${h} not returned`);
+      const t = Number(it.block?.block?.header?.timestamp ?? it.block?.header?.timestamp);
+      if (!Number.isSafeInteger(t) || t <= 0) throw new Error(`${name}: block ${h} has no time`);
+      return t;
     },
     async blocks(from, to) {
       const hd = await headNow();
@@ -240,9 +250,10 @@ async function chainedHours(A: RulerNode, B: RulerNode, prevText: string, first:
   return texts;
 }
 /** One recorder run: the next irreversible block-hours after the newest published one (prevText), as hour texts. */
-export async function recordHours(A: RulerNode, B: RulerNode, prevText: string, opts: { maxHours?: number; maxChained?: number; waitMs?: number; pollMs?: number; rounds?: number; log?: (s: string) => void } = {}) {
+export async function recordHours(A: RulerNode, B: RulerNode, prevText: string, opts: { maxHours?: number; maxChained?: number; waitMs?: number; pollMs?: number; rounds?: number; nearBlocks?: number; nearWaitMs?: number; log?: (s: string) => void } = {}) {
   const log = opts.log || console.log, prev = JSON.parse(prevText);
-  const [ha, hb] = await Promise.all([A.head(), B.head()]), lib = Math.min(ha.lib, hb.lib);
+  const [ha, hb] = await Promise.all([A.head(), B.head()]);
+  let lib = Math.min(ha.lib, hb.lib);
   const first = prev.n + 1;
   if (lib - prev.to > BEHIND_ALERT) {
     const h = ((lib - prev.to) / 1200).toFixed(1);
@@ -256,6 +267,20 @@ export async function recordHours(A: RulerNode, B: RulerNode, prevText: string, 
   }
   let last = first - 1;
   while (last + 1 - first < (opts.maxHours ?? 6) && (last + 2) * D.HOUR - 1 <= lib) last++;
+  // D-921/D-922 (M-899): a near miss. If the next block-hour's last block is only a few blocks from irreversible
+  // (default 100 blocks, about 5 minutes), wait for it here instead of leaving it to the next start (30 to 60 minutes
+  // later). Same rule as always: the hour is recorded only once its last block is irreversible on BOTH nodes.
+  const end = (first + 1) * D.HOUR - 1, near = opts.nearBlocks ?? 100, nearWait = opts.nearWaitMs ?? 6 * 60000;
+  if (last < first && end - lib <= near && nearWait > 0) {
+    log(`block-hour ${first} ends at ${end}, irreversible is ${lib} (${end - lib} blocks short): waiting up to ${nearWait / 60000} minutes`);
+    const t0 = Date.now();
+    while (lib < end && Date.now() - t0 <= nearWait) {
+      await sleep(opts.pollMs ?? 15000);
+      const [a2, b2] = await Promise.all([A.head(), B.head()]);
+      lib = Math.min(a2.lib, b2.lib);
+    }
+    if (lib >= end) last = first;
+  }
   if (last < first) { log(`nothing to record: block-hour ${first} ends at ${(first + 1) * D.HOUR - 1}, irreversible is ${lib}`); return []; }
   const from = first * D.HOUR, to = (last + 1) * D.HOUR - 1;
   log(`recording block-hours ${first} … ${last} (blocks ${from} … ${to}) on ${A.name} and ${B.name}`);
@@ -317,6 +342,51 @@ export function rollup(hourTexts: Map<number, string>, dayNs: Set<number>, newes
   return { days, remove };
 }
 
+/** The ruler ledger over the published days (prevDir/d) and every hour text (published and new). */
+export function ledgerOf(prevDir: string, hourTexts: Map<number, string>, removed: string[] = []): any {
+  const gone = new Set(removed);
+  const texts = new Map<number, string>(), dd = path.join(prevDir, "d");
+  for (const f of fs.existsSync(dd) ? fs.readdirSync(dd) : []) {
+    if (!/^(0|[1-9][0-9]*)\.json$/.test(f) || gone.has(`d/${f}`)) continue;
+    const day = JSON.parse(fs.readFileSync(path.join(dd, f), "utf8"));
+    day.hours.forEach((h: any, i: number) => texts.set(day.n * 24 + i, D.canon(h)));
+  }
+  for (const [n, t] of hourTexts) if (!gone.has(`d/${Math.floor(n / 24)}.json`)) texts.set(n, t);
+  const ns = [...texts.keys()].sort((x, y) => x - y), hours: any[] = [], checks: any[] = [];
+  let prev = "";
+  for (const n of ns) {
+    const t = texts.get(n)!, c = prev === "" ? D.checkKept(t) : D.checkHour(prev, t);
+    if (!c.ok) throw new Error(`vhp-data h/${n}: ${c.why}`);
+    checks.push(c); hours.push(JSON.parse(t)); prev = t;
+  }
+  return R.ledger(D.timelineFrom(hours, checks));
+}
+
+const GENESIS_MS = 1792368000000, WEEK_MS = 604800000;   // vault week 0: Mon 19 Oct 2026 00:00 UTC (vhp-ruler.js weekOfStart)
+/** The vault week of block `last` and the first block of that week (time ≥ the week's start), on both nodes, pinned to
+ *  `last` (irreversible, so the answer never changes). The two nodes must agree. `prev`: the last published file's
+ *  week and start, reused when the week is the same (no reads). */
+export async function weekStart(A: RulerNode, B: RulerNode, last: number, prev?: { week: number; weekFromBlock: number } | null) {
+  const { blockAt } = await import("../kit/recorder/sources/block-at.ts");
+  const asKit = (n: RulerNode) => { if (!n.blockTime) throw new Error(`${n.name} can't read block times`); return { label: n.name, blockTime: (h: number) => n.blockTime!(h), head: n.head }; };
+  const [ta, tb] = [await A.blockTime!(last), await B.blockTime!(last)];
+  if (ta !== tb) throw new Error(`the nodes give block ${last} different times (${ta}, ${tb}); tried again next run`);
+  const week = R.weekOfStart(ta);
+  if (prev && prev.week === week && Number.isSafeInteger(prev.weekFromBlock) && prev.weekFromBlock <= last) return { week, weekFromBlock: prev.weekFromBlock };
+  const ms = GENESIS_MS + week * WEEK_MS;
+  const [ha, hb] = [await blockAt(asKit(A) as any, ms, last), await blockAt(asKit(B) as any, ms, last)];
+  if (ha !== hb) throw new Error(`the nodes disagree on the first block of week ${week} (${ha}, ${hb}); tried again next run`);
+  return { week, weekFromBlock: ha };
+}
+
+/** p/producers.json for the data as it stands (M-719, D-1094): rebuilt byte for byte by the publish job's Python twin. */
+export async function producersText(A: RulerNode, B: RulerNode, L: any, prevText: string | null) {
+  let prev: any = null;
+  try { prev = prevText ? JSON.parse(prevText) : null; } catch { prev = null; }
+  const { week, weekFromBlock } = await weekStart(A, B, L.to, prev);
+  return R.producersFile(L, week, weekFromBlock) as string;
+}
+
 async function main() {
   const E = process.env;
   const ra = E.RPC || "https://koinos.armana.io", rb = E.RPC_CHECK || "https://api.koinosblocks.com";
@@ -334,6 +404,18 @@ async function main() {
   const { days, remove } = rollup(hourTexts, dayNs, Math.max(...hourTexts.keys()), keep);
   if (Object.keys(days).length) { fs.mkdirSync(path.join(out, "d"), { recursive: true }); for (const [d, t] of Object.entries(days)) fs.writeFileSync(path.join(out, "d", `${d}.json`), t); }
   if (remove.length) fs.writeFileSync(path.join(out, "remove.txt"), remove.join("\n") + "\n");
-  console.log(`wrote ${texts.length} hour(s), ${Object.keys(days).length} day file(s), ${remove.length} removal(s)`);
+  // the public producers file (M-719): only when new hours came in; a failure here never holds the hours back
+  let prodNote = "";
+  if (texts.length) {
+    try {
+      const pf = path.join(prevDir, "p", "producers.json");
+      const text = await producersText(A, B, ledgerOf(prevDir, hourTexts, remove), fs.existsSync(pf) ? fs.readFileSync(pf, "utf8") : null);
+      fs.mkdirSync(path.join(out, "p", "h"), { recursive: true }); fs.writeFileSync(path.join(out, "p", "producers.json"), text);
+      // the same bytes kept by block-hour, so a card can pin the file it was built from (#314; the publish job keeps 360: the kit re-reads this week and last)
+      fs.writeFileSync(path.join(out, "p", "h", `${Math.floor(JSON.parse(text).asOfBlock / D.HOUR)}.json`), text);
+      prodNote = ", producers file";
+    } catch (e) { console.log(`::warning::producers file not written this run: ${(e as Error).message}`); }
+  }
+  console.log(`wrote ${texts.length} hour(s), ${Object.keys(days).length} day file(s), ${remove.length} removal(s)${prodNote}`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((e) => { console.error(`::error::${(e as Error).message}`); runSummary(["## VHP ruler data: this run failed", "", `Error: ${(e as Error).message}`, "", OWNER_STEP]); process.exit(1); });

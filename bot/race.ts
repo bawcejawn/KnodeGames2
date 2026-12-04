@@ -614,7 +614,7 @@ export async function run({ p, check, prev, out, vhpOf, vhpCheckOf, raceContract
   }
   // The ruler file of every week this run handles, in every mode (it records the switch value the run used).
   for (const [w, rf] of rulerAll) if (weeks.has(w)) writeWarned(RR.rulerName(w), JSON.stringify(rf) + "\n", problems, "the ruler's cards would be held", now);
-  for (const [k, rf] of rulerTyped) { const [w, t] = k.split("-").map(Number); if (weeks.has(w)) writeWarned(RR.rulerName(w, t), JSON.stringify(rf) + "\n", problems, "the ruler's cards would be held", now); }
+  for (const [k, rf] of rulerTyped) { const [w, t] = k.split("-").map(Number); if (weeks.has(w)) for (const [name, part] of rulerOutFiles(w, t, rf)) writeWarned(name, JSON.stringify(part) + "\n", problems, "the ruler's cards would be held", now); }
   fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify({ v: 1, updated: new Date(now).toISOString(), weeks: [...known].sort((x, y) => x - y) }) + "\n");
   if (board) fs.writeFileSync(path.join(OUT, "board.json"), JSON.stringify(board) + "\n");
   // #85 merge check L-1: a NEW pending file is dated at the end of the run (the head block's time now), not its start,
@@ -684,12 +684,25 @@ function rulerLedger(problems: string[]) {
 /** The previous run's R file for week w, if it is the recorder's own form for that week (else a fresh one: every card is
  *  made again from the data, which gives the same bytes, so nothing is lost). */
 function loadRuler(w: number, type = 0): RR.RulerFile {
-  const fresh = RR.emptyRuler(w, rulerFromWeek), old = readPrev(RR.rulerName(w, type));
+  const fresh = RR.emptyRuler(w, rulerFromWeek), old = type === 1 && M.r1SplitOn(w) ? prevR1Joined(w) : readPrev(RR.rulerName(w, type));
   if (!old || old.v !== 1 || old.week !== w || !Array.isArray(old.races) || fresh.mode === "off") return fresh;
   const isWin = (x: any) => x && typeof x === "object" && ["W0", "W1", "L", "S0", "S1"].every((k) => Number.isSafeInteger(x[k]));
   for (const e of old.races) if (e && typeof e.id === "string" && typeof e.round === "string" && isWin(e.window) && (e.card === null || typeof e.card === "string")
     && Array.isArray(e.placings) && e.placings.every(isAddr)) fresh.races.push({ id: e.id, round: e.round, window: e.window, card: e.card, note: typeof e.note === "string" ? e.note : null, placings: e.placings });
   return fresh;
+}
+/** R-1 half-week split (D-1065, Option B): the previous run's two 1-hour parts, R<w>-1.json and R<w>-5.json, read back
+ *  as one week file. A part that isn't this week's own form is left out (its cards are made again from the data, which
+ *  gives the same bytes). Before the split's week only R<w>-1.json is read, exactly as before. */
+function prevR1Joined(w: number): any {
+  const ok = (x: any) => (x && x.v === 1 && x.week === w && Array.isArray(x.races) ? x : null);
+  return M.r1Join(ok(readPrev(RR.rulerName(w, 1))), ok(readPrev(RR.rulerName(w, M.R1_PART2))));
+}
+/** The ruler files to write for a week's type: one, or (1-hour races in a split week) the two half-week parts. */
+export function rulerOutFiles(w: number, type: number, rf: RR.RulerFile): [string, RR.RulerFile][] {
+  if (type !== 1 || !M.r1SplitOn(w)) return [[RR.rulerName(w, type), rf]];
+  const [a, b] = M.r1Split(rf);
+  return [[RR.rulerName(w, 1), a], [RR.rulerName(w, M.R1_PART2), b]];
 }
 /** This run's ruler file for a week: off = no cards; shadow and on = a card for every recorded 6-hour race (Sunday's
  *  rest races too in a shadow week: shadow counts for nothing anyway). */

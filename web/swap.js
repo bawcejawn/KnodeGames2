@@ -143,6 +143,13 @@
   function friendlyError(msg) {
     const m = msg.match(/"([^"]{6,160})"/);
     const text = m ? m[1] : msg;
+    // KOIN Vault's own refusal says what it needs and why (it is KOIN Vault's text, not ours): show it, never our guess about
+    // free Mana, which a KOIN Vault send does not use (the Knode sponsor is not part of that path).
+    // Our own plain line (thrown by KWallet for a nonce refusal) is not KOIN Vault's text: no "KOIN Vault says" in front (R4 L-1).
+    if (/^Your last action is still being added\./.test(text)) return text;
+    if (window.KWallet && window.KWallet.kind === "vault") return `KOIN Vault says: ${text.slice(0, 240)}`;
+    // Plain words for the failures players meet most (FAILURES-HUB causes 1-3, 9, 10). KOIN Vault's own text is kept above.
+    if (/\bnonce\b/i.test(text)) return "Your last action is still being added. Wait a few seconds, then try again.";
     if (/insufficient\s*(rc|mana|resources?)|\bmana\b|\brc[_ ]?limit\b|out of rc/i.test(text)) return `not enough Mana. The free Mana may be used up for today; in KOIN Vault, hold a little KOIN; or wait for Mana to refill. (${text.slice(0, 90)})`;
     return text.slice(0, 180);
   }
@@ -306,7 +313,7 @@
       });
       S.desk = new lib.Contract({ id: dep.contract, abi: DESK_ABI, provider: S.provider });
       $("#foot-contract").replaceChildren("Desk contract ", el("a", { href: EXPLORER_ADDRESS + dep.contract, target: "_blank", rel: "noopener" }, short(dep.contract)));
-      try { await loadLive(); } catch (e) { toast(`Couldn't reach the Koinos network: ${e.message}`, 8000); }
+      try { await loadLive(); } catch { toast("Couldn't reach the Koinos network just now. Nothing was lost.", 8000); }
     }
     renderAll();
     // Refresh every 30 s: the available KOIN grows as the desk's node produces blocks.

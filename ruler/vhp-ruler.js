@@ -453,10 +453,11 @@
     // the entry bar minK (whole expected blocks; 10 as approved) and the pool rule ("min": min(own, eff) per block, §3.2;
     // the only rule since Repo Lens #B-9 B9-1; the setting stays so every card says which rule it used)
     const minKBlocks = opts.minK ?? 10, poolRule = opts.poolRule ?? "min", mode = opts.mode;
-    const version = opts.version ?? RULE_VERSION, include = opts.include, noVoid = opts.noVoid;
+    const version = opts.version ?? RULE_VERSION, include = opts.include, noVoid = opts.noVoid, rowHistory = opts.rowHistory;
     if (!RULE_VERSIONS.includes(version)) throw new Error("version must be 4 or 5");
     if (include !== undefined) checkInclude(include);
     if (noVoid !== undefined && noVoid !== true) throw new Error("noVoid must be true");
+    if (rowHistory !== undefined && rowHistory !== true) throw new Error("rowHistory must be true");
     if (!Number.isSafeInteger(minKBlocks) || minKBlocks < 1 || minKBlocks > 100000) throw new Error("minK must be a whole number of blocks from 1");
     if (mode !== undefined && !MODES.includes(mode)) throw new Error("mode must be A, B, C or D");
     if (!POOL_RULES.includes(poolRule)) throw new Error("poolRule must be min");
@@ -478,7 +479,7 @@
       // full size whatever its level; anyone else needs form ≥ 0.80. Out is never for good: it re-enters once steady or
       // back above 0.80. rate is shown on the card (its steady 14-day rate, or 1) and changes no number
       const seen = actSet.has(a) || f.signed > 0;
-      return { a, own: o, avg: av, k, form: f.form, rate, entry: k >= minK && (steady || f.form >= FORM_GATE) && history && seen, pooled: pooled.has(a), isNew, quality: "ok", ...(actSet.has(a) ? {} : { listed: true }) };
+      return { a, own: o, avg: av, k, form: f.form, rate, entry: k >= minK && (steady || f.form >= FORM_GATE) && history && seen, pooled: pooled.has(a), isNew, ...(rowHistory ? { history } : {}), quality: "ok", ...(actSet.has(a) ? {} : { listed: true }) };
     }).sort((x, y) => (x.own > y.own ? -1 : x.own < y.own ? 1 : x.a < y.a ? -1 : 1));
     // quality, for the whole card: every producer's numbers feed everyone's total and form (Repo Lens #E-12 L-2), so a bad
     // range for any active producer in the look-back flags every producer. On a paying card, a rebuilt or unverified
@@ -489,7 +490,7 @@
     return {
       ruleVersion: version, game: Number(dec(opts.game, "game")), round: dec(opts.round, "round"), ownRule, paying,
       T, seedBlock, seedBlockId, seedProducer: L.signer(seedBlock),
-      window: { W0: w.W0, W1: w.W1, L: w.L, S0: w.S0, S1: w.S1 }, c, minK: minKBlocks, poolRule, ...(mode === undefined ? {} : { mode }), ...(include === undefined ? {} : { include: [...include] }), ...(noVoid === undefined ? {} : { noVoid: true }), total: tot, formFrom, producers,
+      window: { W0: w.W0, W1: w.W1, L: w.L, S0: w.S0, S1: w.S1 }, c, minK: minKBlocks, poolRule, ...(mode === undefined ? {} : { mode }), ...(include === undefined ? {} : { include: [...include] }), ...(noVoid === undefined ? {} : { noVoid: true }), ...(rowHistory === undefined ? {} : { rowHistory: true }), total: tot, formFrom, producers,
     };
   }
 
@@ -775,7 +776,7 @@
   /** recompute (§13): rebuild a published card FROM THE GAME'S OWN SETTINGS and compare byte for byte (Repo Lens #E-12
    *  M-1: never from the card's own settings, or a card made with the wrong window, c, own rule, paying flag or pooled
    *  list would pass). game = { game, round, window: { W0, W1, L, S0, S1 }, c, minK, poolRule, ownRule, paying, pooled }. */
-  const SETTINGS = ["game", "round", "window", "c", "minK", "poolRule", "ownRule", "paying", "pooled"], OPTIONAL = ["mode", "include", "version", "noVoid"], WKEYS = ["W0", "W1", "L", "S0", "S1"];
+  const SETTINGS = ["game", "round", "window", "c", "minK", "poolRule", "ownRule", "paying", "pooled"], OPTIONAL = ["mode", "include", "version", "noVoid", "rowHistory"], WKEYS = ["W0", "W1", "L", "S0", "S1"];
   /** The game's settings, strictly (Repo Lens #B-5 N-5): every key, no other key, each of its own type. Same in Python,
    *  with one difference JavaScript can't see: JSON.parse reads 1.0 and 0e0 as plain numbers, which Python refuses
    *  (#B-6 B6-2). The game's publish job runs the Python twin (recompute_main), so Python decides. */
@@ -787,6 +788,7 @@
     if ("version" in g && !RULE_VERSIONS.includes(g.version)) throw new Error("version must be 4 or 5");
     if ("include" in g) checkInclude(g.include);
     if ("noVoid" in g && g.noVoid !== true) throw new Error("noVoid must be true");
+    if ("rowHistory" in g && g.rowHistory !== true) throw new Error("rowHistory must be true");
     dec(g.game, "game"); dec(g.round, "round");
     const w = g.window;
     if (!w || typeof w !== "object" || Array.isArray(w) || Object.keys(w).sort().join() !== [...WKEYS].sort().join()) throw new Error(`window must have exactly: ${WKEYS.join(", ")}`);
@@ -810,7 +812,7 @@
     if (isDigest(pubD)) {   // the compact card: rebuild from the game's own settings, compare the sha256 of the exact bytes
       let mine;
       try {
-        mine = makeCard(L, { game: game.game, round: game.round, window: game.window, c: big(game.c), minK: game.minK, poolRule: game.poolRule, ownRule: game.ownRule, paying: game.paying, pooled: game.pooled, ...("mode" in game ? { mode: game.mode } : {}), ...("noVoid" in game ? { noVoid: game.noVoid } : {}), ...("version" in game ? { version: game.version } : {}), ...("include" in game ? { include: game.include } : {}) });
+        mine = makeCard(L, { game: game.game, round: game.round, window: game.window, c: big(game.c), minK: game.minK, poolRule: game.poolRule, ownRule: game.ownRule, paying: game.paying, pooled: game.pooled, ...("mode" in game ? { mode: game.mode } : {}), ...("noVoid" in game ? { noVoid: game.noVoid } : {}), ...("version" in game ? { version: game.version } : {}), ...("include" in game ? { include: game.include } : {}), ...("rowHistory" in game ? { rowHistory: game.rowHistory } : {}) });
         if (pubD.scored) mine = scoreCard(L, mine);
       } catch (e) { return { same: false, diff: `the data can't make this card: ${e.message}` }; }
       const d = cardDigest(mine).sha256;
@@ -818,12 +820,12 @@
     }
     const pub = typeof published === "string" ? JSON.parse(published) : published;
     const want = { game: Number(dec(game.game, "game")), round: dec(game.round, "round"), ownRule: game.ownRule, paying: game.paying, c: big(game.c).toString(10), minK: game.minK, poolRule: game.poolRule,
-      mode: game.mode, version: game.version ?? RULE_VERSION, include: JSON.stringify(game.include ?? null), noVoid: game.noVoid, W0: game.window.W0, W1: game.window.W1, L: game.window.L, S0: game.window.S0, S1: game.window.S1 };
-    const got = { game: pub.game, round: pub.round, ownRule: pub.ownRule, paying: pub.paying, c: String(pub.c), minK: pub.minK, poolRule: pub.poolRule, mode: pub.mode, version: pub.ruleVersion, include: JSON.stringify(pub.include ?? null), noVoid: pub.noVoid, ...(pub.window || {}) };
+      mode: game.mode, version: game.version ?? RULE_VERSION, include: JSON.stringify(game.include ?? null), noVoid: game.noVoid, rowHistory: game.rowHistory, W0: game.window.W0, W1: game.window.W1, L: game.window.L, S0: game.window.S0, S1: game.window.S1 };
+    const got = { game: pub.game, round: pub.round, ownRule: pub.ownRule, paying: pub.paying, c: String(pub.c), minK: pub.minK, poolRule: pub.poolRule, mode: pub.mode, version: pub.ruleVersion, include: JSON.stringify(pub.include ?? null), noVoid: pub.noVoid, rowHistory: pub.rowHistory, ...(pub.window || {}) };
     for (const k of Object.keys(want)) if (got[k] !== want[k]) return { same: false, diff: `setting ${k}: the card says ${JSON.stringify(got[k])}, the game says ${JSON.stringify(want[k])}` };
     let mine;
     try {
-      mine = makeCard(L, { game: game.game, round: game.round, window: game.window, c: big(game.c), minK: game.minK, poolRule: game.poolRule, ownRule: game.ownRule, paying: game.paying, pooled: game.pooled, ...("mode" in game ? { mode: game.mode } : {}), ...("noVoid" in game ? { noVoid: game.noVoid } : {}), ...("version" in game ? { version: game.version } : {}), ...("include" in game ? { include: game.include } : {}) });
+      mine = makeCard(L, { game: game.game, round: game.round, window: game.window, c: big(game.c), minK: game.minK, poolRule: game.poolRule, ownRule: game.ownRule, paying: game.paying, pooled: game.pooled, ...("mode" in game ? { mode: game.mode } : {}), ...("noVoid" in game ? { noVoid: game.noVoid } : {}), ...("version" in game ? { version: game.version } : {}), ...("include" in game ? { include: game.include } : {}), ...("rowHistory" in game ? { rowHistory: game.rowHistory } : {}) });
       if ((pub.producers || []).some((p) => "credited" in p)) mine = scoreCard(L, mine);
     } catch (e) { return { same: false, diff: `the data can't make this card: ${e.message}` }; }
     const a = cardJson(mine), b = typeof published === "string" ? published : cardJson(published);
@@ -854,10 +856,54 @@
     const e = big(expected);
     return e < 150000n ? 1n : 2n * ((e - 150000n) / M) + 1n;
   }
+  /** Card mode (D-1094): the chance, in millionths, that a Poisson(λ) count lands ABOVE a half-block line
+   *  (lineHalves odd: the line is lineHalves ÷ 2, e.g. 7 = 3.5), so "More" wins at lineHalves ÷ 2 + ½ blocks or more.
+   *  λ in millionths of a block. Same exact arithmetic as pct (terms λ^i/i! on a 2^256 scale, a ratio of sums), rounded
+   *  down once; kept inside [1, 999,999] when λ > 0 so neither side is ever certain. "Fewer" is M − pMore. */
+  function pMoreOf(lam, lineHalves) {
+    lam = big(lam); lineHalves = big(lineHalves);
+    if (lam < 0n) throw new Error("pMoreOf needs λ ≥ 0");
+    if (lineHalves < 1n || lineHalves % 2n !== 1n) throw new Error("pMoreOf needs an odd number of half blocks (a line at x.5)");
+    const k = (lineHalves + 1n) / 2n;   // "More" = at least k blocks
+    if (lam === 0n) return 0n;
+    let q = PCT_SCALE, i = 0n, total = 0n, below = 0n;
+    for (;;) {
+      if (i < k) below += q;
+      total += q;
+      const nx = (q * lam) / (M * (i + 1n));
+      i++;
+      if (nx === 0n && i * M > lam && i > k) break;
+      q = nx;
+    }
+    const r = ((total - below) * M) / total;
+    return r < 1n ? 1n : r > M - 1n ? M - 1n : r;
+  }
   /** D-334: the producers on a game's list at block H: signed in the last 6 hours AND at least 10 blocks in 24 hours. */
   function listAt(L, H) { return L.active(H).filter((a) => L.signedIn(a, H - AVG, H - 1) >= 10).sort(); }
   /** The 'Unreliable' label: form below the 80% gate. */
+  /** The public producers file (p/producers.json; M-719, D-1094): every producer that signed in the last 28,800 blocks
+   *  of the data, as of its last block. Integers only; the publish job's Python twin (producers_file) must give the same
+   *  bytes. share, form: the inputs a card-mode line needs (λ = blocks × share × min(form, 104%)); expected*: millionths
+   *  of a block, the same sum a card's form uses; luck*: signed ÷ expected in millionths (null when expected is 0). */
+  function producersFile(L, week, weekFrom) {
+    if (!Number.isSafeInteger(week) || week < 0 || !Number.isSafeInteger(weekFrom)) throw new Error("producersFile: week and weekFrom must be whole numbers");
+    const H = L.to + 1, d0 = imax(L.validFrom, H - AVG), w0 = imax(L.validFrom, weekFrom), N = big(L.N(H));
+    const luck = (s, e) => (e > 0n ? ((BigInt(s) * M * M) / e).toString(10) : null);
+    const rows = [];
+    for (const a of L.addrs) {
+      const b24 = L.signedIn(a, d0, H - 1);
+      if (b24 === 0) continue;
+      const vhp = big(L.eff(a, H)), e24 = L.shareSum(a, d0, H - 1);
+      const bW = w0 <= H - 1 ? L.signedIn(a, w0, H - 1) : 0, eW = w0 <= H - 1 ? L.shareSum(a, w0, H - 1) : 0n;
+      const last = L.signedBlocks(a, L.from, L.to).slice(-1)[0];
+      rows.push({ a, vhp: vhp.toString(10), share: (N > 0n ? (vhp * M) / N : 0n).toString(10), form: formOf(L, a, H).form.toString(10),
+        blocks24h: b24, expected24h: e24.toString(10), luck24h: luck(b24, e24), blocksWeek: bW, expectedWeek: eW.toString(10), luckWeek: luck(bW, eW),
+        lastBlock: last, active: L.signedIn(a, H - ACTIVE, H - 1) > 0, listed: L.signedIn(a, H - ACTIVE, H - 1) > 0 && b24 >= 10 });
+    }
+    rows.sort((x, y) => { const d = big(y.vhp) - big(x.vhp); return d > 0n ? 1 : d < 0n ? -1 : x.a < y.a ? -1 : x.a > y.a ? 1 : 0; });
+    return JSON.stringify({ v: 1, asOfBlock: L.to, week, weekFromBlock: weekFrom, producers: rows });
+  }
   function isUnreliable(row) { return big(row.form) < BigInt(FORM_GATE); }
-  root.KRuler = { VHP_CONTRACT, DELAY, ACTIVE, HIGH, AVG, FORM, HISTORY, SEED_AFTER, M, MIN_K, FORM_GATE, RULE_VERSION, RULE_VERSIONS, OWN_RULES, POOL_RULES, STEADY_BAND, CORE_LINE, BAND_SD, LUCK_CAP, voidBand, MODES, MODE_CAP, LIFT_SKIP, LIFT_SPAN, STRETCHES, LIFT_SD, liftForm, checkInclude, versionSchedule, versionAt, versionChange, modeSchedule, modeAt, modeChange, effectiveSchedule, cardMode, cardVersion, weekSummary, SWITCH_MAX, switchFrom, rulerMode, switchChange, GENESIS_MS, WEEK_MS, weekOfStart, FORECAST_FORM_MAX, forecastExpected, medianLineHalves, listAt, isUnreliable,
-    sha256, hex, dec, cardTime, isqrt, trim, pct, fpct, rateOf, creditOf, kOf, vhpDeltas, ledger, own, avg, total, formOf, newcomer, makeCard, scoreCard, cardJson, cardDigest, checkSettings, recompute };
+  root.KRuler = { VHP_CONTRACT, DELAY, ACTIVE, HIGH, AVG, FORM, HISTORY, SEED_AFTER, M, MIN_K, FORM_GATE, RULE_VERSION, RULE_VERSIONS, OWN_RULES, POOL_RULES, STEADY_BAND, CORE_LINE, BAND_SD, LUCK_CAP, voidBand, MODES, MODE_CAP, LIFT_SKIP, LIFT_SPAN, STRETCHES, LIFT_SD, liftForm, checkInclude, versionSchedule, versionAt, versionChange, modeSchedule, modeAt, modeChange, effectiveSchedule, cardMode, cardVersion, weekSummary, SWITCH_MAX, switchFrom, rulerMode, switchChange, GENESIS_MS, WEEK_MS, weekOfStart, FORECAST_FORM_MAX, forecastExpected, medianLineHalves, pMoreOf, listAt, isUnreliable,
+    sha256, hex, dec, cardTime, isqrt, trim, pct, fpct, rateOf, creditOf, kOf, vhpDeltas, ledger, own, avg, total, formOf, newcomer, producersFile, makeCard, scoreCard, cardJson, cardDigest, checkSettings, recompute };
 })(typeof window !== "undefined" ? window : globalThis);

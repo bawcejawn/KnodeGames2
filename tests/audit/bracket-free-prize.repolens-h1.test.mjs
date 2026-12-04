@@ -33,7 +33,7 @@ const GAME9 = { staked: true, free_prize: true, season_weeks: 1 };   // game-add
 
 // Game page standard (GAME-PAGE-STANDARD.md, Bracket row): the Bracket page has no stake panel any more, only a stake line
 // to the Stake page. So the risk H1-1 guarded (the panel promising the 2 + 1 VHP prize in a practice week) can't come back
-// through this page: no panel is mounted in any week, and the only free-prize sentence is the Rules row's, "from Week 5".
+// through this page: no panel is mounted in any week, and the only free-prize sentence is the Rules row's ("…win 2 and 1 VHP, with at least 1 point"; no past start week since #190).
 /** The page at `now`, index.json saying prizes start at `prizesFromWeek`; returns every stake-panel mount. */
 async function mounts(now, prizesFromWeek) {
   const dom = new JSDOM(read("web/bracket.html"), { runScripts: "outside-only", url: "https://knodegames.com/bracket.html" });
@@ -62,10 +62,11 @@ test("H1-1 (Low), standard page: in Week 1 (vault week 4, practice) no stake pan
   assert.doesNotMatch(explain(GAME9, 100000000n, { game: 9, freePrize: false }), /2 \+ 1 VHP|free players play for/);
 });
 
-test("H1-1, standard page: from Week 2 (vault week 5) the free prize is named in the closed Rules row, from Week 5, and staking is one line to the Stake page", async () => {
+test("H1-1, standard page: from Week 2 (vault week 5) the free prize is named in the closed Rules row (Vault's words, no start week), and staking is one line to the Stake page", async () => {
   const { out, doc } = await mounts(BM.seedTime(5) + 3 * 3600000, 5);
   assert.deepEqual(out, []);
-  assert.match(doc.getElementById("rules").textContent, /On the Free play board, 1st and 2nd at the end of the week win 2 and 1 VHP, from Week 5/);
+  assert.match(doc.getElementById("rules").textContent, /On the Free play board, 1st and 2nd at the end of the week win 2 and 1 VHP, with at least 1 point/);
+  assert.doesNotMatch(doc.getElementById("rules").textContent, /from Week 5|Mon 23 Nov/, "no past start week (UI Hub #190, Vault M-910 §3 words)");
   const stake = doc.querySelector('main a[href="stake.html#g9"]');
   assert.ok(stake, "one stake line to the Stake page, game 9");
   assert.match(stake.textContent, /^Stake in Producer Bracket/);

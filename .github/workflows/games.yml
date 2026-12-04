@@ -129,6 +129,9 @@ jobs:
           # The VHP ruler switch (owner, 11 Nov): empty = off; vault week N = shadow in N - 1, on from N (strict).
           BLOCKX_RULER_FROM_WEEK: ${{ vars.BLOCKX_RULER_FROM_WEEK }}
           BLOCKX_VHP_DATA: ${{ vars.BLOCKX_RULER_FROM_WEEK != '' && format('{0}/vhp-data', runner.temp) || '' }}
+          BLOCKX_WITHIN_FROM: ${{ vars.BLOCKX_WITHIN_FROM }}
+          # D-1099: within-N picks count from this vault week; empty = shadow (recorded and shown, never counted).
+          BLOCKX_WITHIN_COUNT_FROM_WEEK: ${{ vars.BLOCKX_WITHIN_COUNT_FROM_WEEK }}
       # Daily Questions (game 1), from Vault v6.1's rule week (D-116): games/questions/recorder.ts. Independent of Block X
       # (RECORDER_STANDARD §6.5): its steps may fail without stopping the others; the questions-alert job then fails
       # the run after publishing, so the owner is emailed. Its files go out only if the recorder finished (exit 0) or wrote
@@ -295,6 +298,7 @@ jobs:
     # Block X's recorder must have succeeded; the Bracket's may have failed (its files then stay as they were).
     if: ${{ always() && vars.GAMES_ENABLED == 'true' && github.ref == 'refs/heads/main' && needs.record.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: seal           # SEC-01: RESULTS_SEAL_KEY lives in the "seal" environment, which only main may use
     timeout-minutes: 10
     permissions:
       contents: write         # push the games-data branch (never main)
@@ -453,6 +457,30 @@ jobs:
               mid0, mid1 = 2 * below + qn, 2 * below + 2 * qn + qn1
               r = (mid0 * (M - f) + mid1 * f) * M // (2 * total * M)
               return M - 1 if lam > 0 and r >= M else r
+
+
+          def p_more_of(lam, line_halves):
+              """Card mode (D-1094): P(Poisson(λ) > line_halves ÷ 2) in millionths, as pMoreOf in vhp-ruler.js."""
+              lam, line_halves = _int(lam), _int(line_halves)
+              if lam < 0:
+                  raise ValueError("pMoreOf needs λ ≥ 0")
+              if line_halves < 1 or line_halves % 2 != 1:
+                  raise ValueError("pMoreOf needs an odd number of half blocks (a line at x.5)")
+              k = (line_halves + 1) // 2
+              if lam == 0:
+                  return 0
+              q, i, total, below = PCT_SCALE, 0, 0, 0
+              while True:
+                  if i < k:
+                      below += q
+                  total += q
+                  nx = q * lam // (M * (i + 1))
+                  i += 1
+                  if nx == 0 and i * M > lam and i > k:
+                      break
+                  q = nx
+              r = (total - below) * M // total
+              return 1 if r < 1 else M - 1 if r > M - 1 else r
 
 
           def fpct(n, a, b, x):
@@ -794,6 +822,33 @@ jobs:
               return "not yet: unverified chained hours in the card's windows (from block %d); it is made once the next live hour checks them" % r["h0"]
 
 
+          def producers_file(L, week, week_from):
+              """The public producers file (p/producers.json), byte for byte the same as the JS producersFile."""
+              if not isinstance(week, int) or isinstance(week, bool) or week < 0 or not isinstance(week_from, int) or isinstance(week_from, bool):
+                  raise ValueError("producersFile: week and weekFrom must be whole numbers")
+              H = L.to + 1
+              d0, w0, N = max(L.valid_from, H - AVG), max(L.valid_from, week_from), L.N(H)
+
+              def luck(s, e):
+                  return str(s * M * M // e) if e > 0 else None
+
+              rows = []
+              for a in L.addrs:
+                  b24 = L.signed_in(a, d0, H - 1)
+                  if b24 == 0:
+                      continue
+                  vhp, e24 = L.eff(a, H), L.share_sum(a, d0, H - 1)
+                  bW = L.signed_in(a, w0, H - 1) if w0 <= H - 1 else 0
+                  eW = L.share_sum(a, w0, H - 1) if w0 <= H - 1 else 0
+                  act = L.signed_in(a, H - ACTIVE, H - 1) > 0
+                  rows.append({"a": a, "vhp": str(vhp), "share": str(vhp * M // N if N > 0 else 0), "form": str(form_of(L, a, H)["form"]),
+                               "blocks24h": b24, "expected24h": str(e24), "luck24h": luck(b24, e24),
+                               "blocksWeek": bW, "expectedWeek": str(eW), "luckWeek": luck(bW, eW),
+                               "lastBlock": L.signed_blocks(a, L.frm, L.to)[-1], "active": act, "listed": act and b24 >= 10})
+              rows.sort(key=lambda r: (-int(r["vhp"]), r["a"]))
+              return json.dumps({"v": 1, "asOfBlock": L.to, "week": week, "weekFromBlock": week_from, "producers": rows}, separators=(",", ":"))
+
+
           def newcomer(L, a, T):
               """(isNew, history) of producer a at T, as newcomer in vhp-ruler.js (Repo Lens #B-5 N-6)."""
               lb0 = T - FORM - ACTIVE
@@ -1047,7 +1102,7 @@ jobs:
                   raise ValueError("window order must be W0 <= W1 <= L <= S0 <= S1")
 
 
-          def make_card(L, game, rnd, window, c, own_rule, paying, pooled=(), min_k=10, pool_rule="min", mode=None, include=None, version=RULE_VERSION, no_void=False):
+          def make_card(L, game, rnd, window, c, own_rule, paying, pooled=(), min_k=10, pool_rule="min", mode=None, include=None, version=RULE_VERSION, no_void=False, row_history=False):
               w = window
               _check_window(w)
               if own_rule not in OWN_RULES:
@@ -1090,7 +1145,7 @@ jobs:
                   rate, steady = rate_of(L, a, T, f)   # owner, 5 Nov: steady producers play at full size; rate is shown only
                   rows.append({"a": a, "own": o, "avg": av, "k": k, "form": f["form"], "rate": rate,
                                "entry": k >= min_k * M and (steady or f["form"] >= FORM_GATE) and history and (a in act_set or f["signed"] > 0), "pooled": a in pooled,
-                               "isNew": is_new, "quality": "ok"})
+                               "isNew": is_new, **({"history": history} if row_history else {}), "quality": "ok"})
                   if a not in act_set:
                       rows[-1]["listed"] = True   # here only because of include (Repo Lens #G-40 G40-2), as in vhp-ruler.js
               rows.sort(key=lambda r: (-r["own"], r["a"]))
@@ -1108,6 +1163,8 @@ jobs:
                   out["include"] = list(include)
               if no_void:   # D-312/D-317: the game never voids (Knode Games VS); the key is there only when set, so no other card changes
                   out["noVoid"] = True
+              if row_history:   # the history flag on each row (M-731), only when the game asks for it, so no other card changes
+                  out["rowHistory"] = True
               out.update({"total": tot, "formFrom": form_from, "producers": rows})
               return out
 
@@ -1304,7 +1361,7 @@ jobs:
 
 
           _SETTINGS, _WKEYS = ("game", "round", "window", "c", "minK", "poolRule", "ownRule", "paying", "pooled"), ("W0", "W1", "L", "S0", "S1")
-          _OPTIONAL = ("mode", "include", "version", "noVoid")
+          _OPTIONAL = ("mode", "include", "version", "noVoid", "rowHistory")
 
 
           def check_settings(g):
@@ -1321,6 +1378,8 @@ jobs:
                   check_include(g["include"])
               if "noVoid" in g and g["noVoid"] is not True:
                   raise ValueError("noVoid must be true")
+              if "rowHistory" in g and g["rowHistory"] is not True:
+                  raise ValueError("rowHistory must be true")
               _dec(g["game"], "game")
               _dec(g["round"], "round")
               w = g["window"]
@@ -1370,7 +1429,7 @@ jobs:
                   w = game["window"]
                   try:
                       mine = make_card(L, game["game"], game["round"], w, int(game["c"]), game["ownRule"], game["paying"], game["pooled"],
-                                       game["minK"], game["poolRule"], game.get("mode"), game.get("include"), game.get("version", RULE_VERSION), game.get("noVoid") is True)
+                                       game["minK"], game["poolRule"], game.get("mode"), game.get("include"), game.get("version", RULE_VERSION), game.get("noVoid") is True, game.get("rowHistory") is True)
                       if pub_d["scored"]:
                           mine = score_card(L, mine)
                   except ValueError as e:
@@ -1385,17 +1444,18 @@ jobs:
               want["version"] = game.get("version", RULE_VERSION)
               want["include"] = json.dumps(game.get("include"), separators=(",", ":"))
               want["noVoid"] = game.get("noVoid")
+              want["rowHistory"] = game.get("rowHistory")
               want.update({"W0": w["W0"], "W1": w["W1"], "L": w["L"], "S0": w["S0"], "S1": w["S1"]})
               got = {"game": pub.get("game"), "round": pub.get("round"), "ownRule": pub.get("ownRule"), "paying": pub.get("paying"),
                      "c": str(pub.get("c")), "minK": pub.get("minK"), "poolRule": pub.get("poolRule"), "mode": pub.get("mode"),
-                     "version": pub.get("ruleVersion"), "include": json.dumps(pub.get("include"), separators=(",", ":")), "noVoid": pub.get("noVoid")}
+                     "version": pub.get("ruleVersion"), "include": json.dumps(pub.get("include"), separators=(",", ":")), "noVoid": pub.get("noVoid"), "rowHistory": pub.get("rowHistory")}
               got.update(pub.get("window") or {})
               for k in want:
                   if got.get(k) != want[k] or type(got.get(k)) is not type(want[k]):
                       return False, "setting %s: the card says %s, the game says %s" % (k, json.dumps(got.get(k)), json.dumps(want[k])), None
               try:
                   mine = make_card(L, game["game"], game["round"], w, int(game["c"]), game["ownRule"], game["paying"], game["pooled"],
-                                   game["minK"], game["poolRule"], game.get("mode"), game.get("include"), game.get("version", RULE_VERSION), game.get("noVoid") is True)
+                                   game["minK"], game["poolRule"], game.get("mode"), game.get("include"), game.get("version", RULE_VERSION), game.get("noVoid") is True, game.get("rowHistory") is True)
                   if any("credited" in p for p in pub.get("producers", [])):
                       mine = score_card(L, mine)
               except ValueError as e:
@@ -1989,6 +2049,44 @@ jobs:
               return errs
 
 
+          PRODUCERS_FILE = "p/producers.json"
+          _PRODUCERS_HOUR = re.compile(r"p/h/(0|[1-9][0-9]{0,8})\.json")
+
+
+          def producers_check(tree, text, prev_text):
+              """The recorder's p/producers.json against the data it will be published with (tree: the h/ and d/ files after
+              this run). Every number is rebuilt here; only the week and its first block are taken from the file, and those are
+              checked against the last published file. Returns a list of errors (empty = OK)."""
+              try:
+                  f = json.loads(text)
+              except Exception:
+                  return ["p/producers.json isn't JSON"]
+              if not isinstance(f, dict) or list(f.keys()) != ["v", "asOfBlock", "week", "weekFromBlock", "producers"] or f["v"] != 1:
+                  return ["p/producers.json isn't a version-1 producers file"]
+              week, wfb = f["week"], f["weekFromBlock"]
+              if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in (week, wfb)):
+                  return ["p/producers.json: week and weekFromBlock must be whole numbers"]
+              try:
+                  L, _ = ledger_of_tree(tree)
+              except Exception as e:
+                  return ["p/producers.json: the data doesn't load (%s)" % str(e)[:200]]
+              if f["asOfBlock"] != L.to:
+                  return ["p/producers.json is as of block %s, the data ends at %d" % (f["asOfBlock"], L.to)]
+              if wfb > L.to:
+                  return ["p/producers.json: the week starts after the data ends"]
+              if prev_text:
+                  try:
+                      pv = json.loads(prev_text)
+                      pw, pb = int(pv["week"]), int(pv["weekFromBlock"])
+                  except Exception:
+                      pw = pb = None
+                  if pw is not None and (week < pw or (week == pw and wfb != pb) or (week > pw and wfb <= pb)):
+                      return ["p/producers.json: week %d from block %d doesn't follow the published week %d from block %d" % (week, wfb, pw, pb)]
+              if producers_file(L, week, wfb) != text:
+                  return ["p/producers.json: the numbers aren't the ruler's (rebuilt here from the data)"]
+              return []
+
+
           def publish_main(argv):
               """argv: incoming dir, published dir, keep days. Env RPC_VERIFY (a third node, optional) or RPC_CHECK: every new
               block is read again there by this job. Exit 0 = publish, 1 = refuse."""
@@ -2002,8 +2100,49 @@ jobs:
                   with open(rf, encoding="utf-8") as fh:
                       removals = [x for x in fh.read().split("\n") if x]
               errs, warns = publish_check(incoming, published, removals, keep)
+              prod = None
+              if PRODUCERS_FILE in other and not os.path.islink(os.path.join(inc_dir, "p", "producers.json")):
+                  other = [p for p in other if p != PRODUCERS_FILE]
+                  with open(os.path.join(inc_dir, "p", "producers.json"), "rb") as fh:
+                      prod = fh.read().decode("utf-8", "replace")
+              # the same file kept by block-hour (p/h/<n>.json), so a card can pin the one it was built from: one per run, only
+              # with p/producers.json, named by its asOfBlock's block-hour, byte for byte the same
+              hourly = [p for p in other if _PRODUCERS_HOUR.fullmatch(p) and not os.path.islink(os.path.join(inc_dir, p))]
+              if prod is not None and len(hourly) == 1:
+                  other = [p for p in other if p != hourly[0]]
               for p in other:
                   errs.append("unexpected file %s" % p)
+              if prod is not None and not errs:
+                  tree = {p: t for p, t in published.items() if p not in removals}
+                  tree.update({p: t for p, t in incoming.items() if p not in removals})
+                  prev = None
+                  pf = os.path.join(pub_dir, "p", "producers.json")
+                  if os.path.isfile(pf) and not os.path.islink(pf):
+                      with open(pf, "rb") as fh:
+                          prev = fh.read().decode("utf-8", "replace")
+                  perrs = producers_check(tree, prod, prev)
+                  if perrs:
+                      # the hours were checked on their own: they still go; only the producers file is held back (removed here,
+                      # so the push step never copies it), with a red line for a look
+                      os.remove(os.path.join(inc_dir, "p", "producers.json"))
+                      for e in perrs:
+                          print("::error::" + e + " (the producers file is not published this run; the hours are)")
+                  if len(hourly) == 1:
+                      hp = os.path.join(inc_dir, hourly[0])
+                      herr = None
+                      if perrs:
+                          herr = "held back with p/producers.json"
+                      else:
+                          with open(hp, "rb") as fh:
+                              htext = fh.read().decode("utf-8", "replace")
+                          n = int(_PRODUCERS_HOUR.fullmatch(hourly[0]).group(1))
+                          if htext != prod:
+                              herr = "isn't the same bytes as p/producers.json"
+                          elif json.loads(prod)["asOfBlock"] // HOUR != n:
+                              herr = "is named for another block-hour than the file's asOfBlock"
+                      if herr:
+                          os.remove(hp)
+                          print("::error::%s %s (not published this run)" % (hourly[0], herr))
               new_hours = [t for p, t in sorted(incoming.items()) if p.startswith("h/") and p not in published]
               if not errs and new_hours:
                   # #D-10 M-1: the record job runs repository code and npm packages; this job runs neither, and reads every new
@@ -2030,6 +2169,11 @@ jobs:
               """A Ledger over the published vhp-data (h/ and d/ files), every hour checked in order. For a game's publish job:
               recompute its cards from the ruler's data (§7). Returns (Ledger, checks)."""
               tree, _ = _read_tree(data_dir)
+              return ledger_of_tree(tree)
+
+
+          def ledger_of_tree(tree):
+              """load_ledger over {path: text} (h/ and d/ files) instead of a folder."""
               texts = {}
               for p, t in tree.items():
                   m = _DAY_FILE.fullmatch(p)
@@ -2096,6 +2240,34 @@ jobs:
               return 0 if same else 1
           # END vhp_ruler.py
           RULERPY
+          # Block X within 5 / within 10: the worth rule's Python twin (bot/within_worth.py), embedded the same way
+          # (tools/games-ruler-embed.mjs writes both copies; a test keeps them byte for byte).
+          cat > "$RUNNER_TEMP/ruler-code/within_worth.py" <<'WITHINPY'
+          # BEGIN within_worth.py
+          """Python twin of web/within-worth.js (Block X within 5 / within 10 worth). Integers only. Must agree with the JS byte for
+          byte (tests/audit/blockx-within-worth.test.mjs). Used by the publish check and the recount."""
+          PPM = 1000000
+          RULES = {5: (7, 10, 100), 10: (1, 2, 50)}   # n: (f numerator, f denominator, floor in thousandths)
+
+
+          def worth_thousandths(s_ppm, top_ppm, n, cap):
+              if n not in RULES: raise ValueError("within: n must be 5 or 10")
+              if not all(type(v) is int for v in (s_ppm, top_ppm, cap)): raise ValueError("within: integer inputs only")
+              if s_ppm < 1 or s_ppm >= PPM or top_ppm < s_ppm or top_ppm >= PPM or cap < 1:
+                  raise ValueError("within: shares must be 1 ... 999,999 ppm with top >= yours, cap >= 1")
+              f_num, f_den, floor = RULES[n]
+              num = min(top_ppm, cap * s_ppm)
+              D = PPM ** n; Q = (PPM - s_ppm) ** n
+              top = 1000 * f_num * num * D; bottom = f_den * (D - Q) * PPM
+              w = (2 * top + bottom) // (2 * bottom)
+              return min(max(w, floor), cap * 1000)
+
+
+          if __name__ == "__main__":
+              import json, sys
+              print(json.dumps([worth_thousandths(*row) for row in json.load(sys.stdin)]))
+          # END within_worth.py
+          WITHINPY
           if git init -q "$RUNNER_TEMP/ruler-vhp-data" \
              && git -C "$RUNNER_TEMP/ruler-vhp-data" fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" vhp-data \
              && git -C "$RUNNER_TEMP/ruler-vhp-data" checkout -q FETCH_HEAD; then
@@ -2115,6 +2287,8 @@ jobs:
           # The VHP ruler (Block X): the switch, the embedded ruler code and its data (empty while the switch is unset).
           BLOCKX_RULER_FROM_WEEK: ${{ vars.BLOCKX_RULER_FROM_WEEK }}
           RULER_PY: ${{ format('{0}/ruler-code/vhp_ruler.py', runner.temp) }}
+          WITHIN_PY: ${{ format('{0}/ruler-code/within_worth.py', runner.temp) }}
+          BLOCKX_WITHIN_COUNT_FROM_WEEK: ${{ vars.BLOCKX_WITHIN_COUNT_FROM_WEEK }}
           RULER_VHP_DATA: ${{ vars.BLOCKX_RULER_FROM_WEEK != '' && format('{0}/ruler-vhp-data', runner.temp) || '' }}
           # fix-check F4: the owner's one-off correction window for named Bracket weeks (the recorder reads it too)
           BRACKET_RELEASE: ${{ vars.BRACKET_RELEASE }}
@@ -2182,6 +2356,12 @@ jobs:
             { git ls-tree --name-only "$parent:blockx" 2>/dev/null || true; } | while IFS= read -r f; do
               if [[ "$f" =~ ^(board|index|P[0-9]{3}|W[0-9]{3}|X[0-9]{3}-[0-6])\.json$ ]]; then git show "$parent:blockx/$f" > "$PUB/blockx/$f"; fi
             done
+            # Block X's published vault files (the "results file never published" alert, #218, reads vault/W<n>.json here;
+            # without this copy it saw none and fired every hour although the file was on games-data).
+            mkdir -p "$PUB/blockx/vault"
+            { git ls-tree --name-only "$parent:blockx/vault" 2>/dev/null || true; } | while IFS= read -r f; do
+              if [[ "$f" =~ ^W[0-9]+\.json$ ]]; then git show "$parent:blockx/vault/$f" > "$PUB/blockx/vault/$f"; fi
+            done
             { git ls-tree --name-only "$parent:bracket" 2>/dev/null || true; } | while IFS= read -r f; do
               if [[ "$f" =~ ^(board|index|W[0-9]{3})\.json$ ]]; then git show "$parent:bracket/$f" > "$PUB/bracket/$f"; fi
             done
@@ -2232,7 +2412,13 @@ jobs:
                   if _f.endswith(".json"):
                       assert js_safe(json.load(open(os.path.join(_root, _f), encoding="utf-8"))), "a value the recorder (JavaScript) can't read back exactly: " + _f
           def target_ok(t):
-              if type(t) is not dict or not set(t) <= {"round", "height", "final", "checked", "signer", "time", "lockTime", "card", "void", "picks"}: return False
+              if type(t) is not dict or not set(t) <= {"round", "height", "final", "checked", "signer", "time", "lockTime", "card", "void", "picks", "next", "w5", "w10"}: return False
+              # Within 5 / within 10 (dark until BLOCKX_WITHIN_FROM): when present, exactly the 9 signers after X.
+              if "next" in t and not (type(t["next"]) is list and len(t["next"]) == 9 and all(isaddr(x) for x in t["next"])): return False
+              # Their picks (games 18 and 19): only with "next", both or neither; [player, producer, time, staked], no points.
+              if ("w5" in t) != ("w10" in t) or ("w5" in t and "next" not in t): return False
+              for wk in ("w5", "w10"):
+                  if wk in t and not (type(t[wk]) is list and len(t[wk]) <= 100000 and all(type(x) is list and len(x) == 4 and isaddr(x[0]) and isaddr(x[1]) and nat(x[2]) and type(x[3]) is int and x[3] in (0, 1) for x in t[wk])): return False
               if not ({"round", "height", "final", "checked", "signer", "time", "lockTime", "card", "picks"} <= set(t)): return False
               if not (nat(t.get("round")) and nat(t.get("height")) and t["height"] >= t["round"] and t.get("final") is True and type(t.get("checked")) is int and t["checked"] in (0, 1, 2)): return False
               if not (t.get("signer") is None or isaddr(t["signer"])) or not nat(t.get("time")) or not nat(t.get("lockTime")): return False
@@ -2244,8 +2430,13 @@ jobs:
               return type(pk) is list and len(pk) <= 100000 and all(type(x) is list and len(x) == 5 and isaddr(x[0]) and isaddr(x[1])
                   and nat(x[2]) and type(x[3]) is int and 0 <= x[3] <= top and type(x[4]) is int and x[4] in (0, 1) for x in pk)
           def rows_ok(rows):
-              return type(rows) is list and len(rows) <= 100000 and all(type(x) is dict and set(x) == {"a", "place", "boardPlace", "pts", "correct", "picks", "days", "lastCorrect", "ranked"} and isaddr(x["a"])
-                  and all(nat(x[k]) for k in ("place", "boardPlace", "pts", "correct", "picks", "days", "lastCorrect")) and type(x["ranked"]) is bool for x in rows)
+              # Within 5 / within 10: a list counted in tenths carries pts10 on every row (never on some only).
+              K = {"a", "place", "boardPlace", "pts", "correct", "picks", "days", "lastCorrect", "ranked"}
+              if type(rows) is not list: return False
+              tenths = any(type(x) is dict and "pts10" in x for x in rows)
+              return len(rows) <= 100000 and all(type(x) is dict and set(x) == (K | {"pts10"} if tenths else K) and isaddr(x["a"])
+                  and all(nat(x[k]) for k in ("place", "boardPlace", "pts", "correct", "picks", "days", "lastCorrect")) and type(x["ranked"]) is bool
+                  and (not tenths or (nat(x["pts10"]) and x["pts"] == (x["pts10"] + 5) // 10)) for x in rows)
           def prizes_ok(p):
               return type(p) is list and len(p) <= 50 and all(type(x) is dict and set(x) == {"player", "place", "vhp"} and isaddr(x["player"]) and nat(x["place"]) and num(x["vhp"]) and 0 < x["vhp"] <= 2 for x in p)
           def card_ok(c):
@@ -2447,6 +2638,11 @@ jobs:
           _rv = os.environ.get("BLOCKX_RULER_FROM_WEEK", "")
           if _rv != "" and not re.fullmatch(r"[1-9][0-9]{0,5}", _rv): sys.exit("::error::BLOCKX_RULER_FROM_WEEK must be empty or a vault week number (it reads " + json.dumps(_rv)[:40] + "); nothing published")
           RULER_FROM = None if _rv == "" else int(_rv)
+          # D-1099 (V318-3): within-N picks count from this vault week; empty or "off" = shadow (never counted). Strict.
+          _wc = os.environ.get("BLOCKX_WITHIN_COUNT_FROM_WEEK", "").strip()
+          if _wc not in ("", "off") and not re.fullmatch(r"[1-9][0-9]{0,5}", _wc): sys.exit("::error::BLOCKX_WITHIN_COUNT_FROM_WEEK must be empty, off or a vault week number (it reads " + json.dumps(_wc)[:40] + "); nothing published")
+          WITHIN_COUNT = None if _wc in ("", "off") else int(_wc)
+          def within_counts(w): return WITHIN_COUNT is not None and w >= WITHIN_COUNT
           def ruler_mode(w): return "off" if RULER_FROM is None or w < RULER_FROM - 1 else "shadow" if w < RULER_FROM else "on"
           def window_of(L): return {"W0": L - RULER_CARD + 1, "W1": L, "L": L, "S0": L + 1, "S1": L + RULER_SIZE}
           def hour_of(ms):
@@ -2469,6 +2665,32 @@ jobs:
               if eff < own * (RM - down) // RM or eff > own * (RM + up) // RM: return 0, True
               mult = min(RULER_CAP * RM, ktop * RM // int(me["k"]))
               return RULER_BASE * mult * VR().credit_of(own, eff) // (RM * RM), False
+          _ww = []
+          def WW():
+              if not _ww:
+                  import importlib.util
+                  wp = os.environ.get("WITHIN_PY") or ""
+                  assert wp and os.path.isfile(wp), "the within worth code (within_worth.py) isn't available to recount within 5 / within 10"
+                  spec = importlib.util.spec_from_file_location("within_worth", wp); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); _ww.append(m)
+              return _ww[0]
+          def within_pts10(e, producer, signers, n):
+              """A within-N pick's tenths on a ruler entry: the twin of scoreWithin (bot/games/blockx-within.ts)."""
+              if e.get("void") is True or type(e.get("card")) is not str: return 0
+              if producer not in signers[:n]: return 0
+              card = json.loads(e["card"]); rows = card.get("producers") or []
+              field = sorted([p for p in rows if p.get("entry") is True], key=lambda p: (int(p["form"]), p["a"]))
+              allk = sum(int(p["k"]) for p in field); median = 0; cum = 0
+              for p in field:
+                  cum += int(p["k"])
+                  if 2 * cum >= allk: median = int(p["form"]); break
+              line = median * 970000 // RM
+              ktop = max([int(p["k"]) for p in field if int(p["form"]) >= line] or [0])
+              me = next((p for p in field if p.get("a") == producer), None)
+              if me is None or allk <= 0 or int(me["k"]) <= 0: return 0
+              s_ppm = int(me["k"]) * RM // allk; top = max(ktop * RM // allk, s_ppm)
+              cs = e.get("credits"); c = cs.get(producer) if type(cs) is dict else None
+              credit = c if type(c) is int and 0 <= c <= RM else 0   # the PICKED producer's own credit at X (Ruler); none: scores 0
+              return WW().worth_thousandths(s_ppm, top, n, RULER_CAP) * credit // RM
           def week_file(w):
               path = os.path.join(d, "W%03d.json" % w)
               return json.load(open(path, encoding="utf-8")) if os.path.isfile(path) else pubjson("W%03d.json" % w)
@@ -2490,6 +2712,13 @@ jobs:
           if _prev_from is not None or RULER_FROM is not None:
               _why = VR().switch_change("" if _prev_from is None else _prev_from, "" if RULER_FROM is None else RULER_FROM, cw)
               if _why: sys.exit("::error::The Block X ruler switch change is refused, nothing was published this run: " + re.sub(r"[^A-Za-z0-9 ./:,_()'-]", "?", _why)[:300] + ". Set BLOCKX_RULER_FROM_WEEK back, or to a later week (the owner's check: node tools/vhp-ruler-switch.mjs).")
+          # D-1099 (Vault): the week Within 5 / 10 starts counting never changes for a week that has started. This run's value
+          # against the last published index.json's (absent or null = never counted); the earlier of the two must be a future
+          # week. Refused: nothing is published, and the run fails (GitHub emails the owner).
+          _prev_wc = _pidx.get("withinCount") if type(_pidx) is dict else None
+          if _prev_wc is not None and not (type(_prev_wc) is int and 1 <= _prev_wc <= 999999): _prev_wc = None
+          if _prev_wc != WITHIN_COUNT and min(x for x in (_prev_wc, WITHIN_COUNT) if x is not None) <= cw:
+              sys.exit("::error::The Block X within-N count week change is refused, nothing was published this run: it would change how week %d (already started) counts. Set BLOCKX_WITHIN_COUNT_FROM_WEEK back to %s, or to a week after %d." % (min(x for x in (_prev_wc, WITHIN_COUNT) if x is not None), "empty" if _prev_wc is None else _prev_wc, cw))
           def check_x(f, j):
               assert js_safe(j), f + ": a value the recorder (JavaScript) can't read back exactly"
               assert type(j) is dict and set(j) == {"v", "week", "day", "rulerFrom", "mode", "shadow", "targets"} and one(j["v"]) and nat(j["week"]) and type(j["day"]) is int and 0 <= j["day"] <= 6 and f == "X%03d-%d.json" % (j["week"], j["day"]), f + ": not a ruler day file"
@@ -2504,7 +2733,7 @@ jobs:
               ws, seen = GENESIS + w * WEEK, set()
               assert type(j["targets"]) is list and len(j["targets"]) <= 48, f + ": targets"
               for e in j["targets"]:
-                  assert type(e) is dict and set(e) == XKEYS and nat(e.get("height")) and e["height"] not in seen, f + ": an entry"
+                  assert type(e) is dict and set(e) in (XKEYS, XKEYS | {"credits"}) and nat(e.get("height")) and e["height"] not in seen, f + ": an entry"
                   seen.add(e["height"]); h = e["height"]; t = tg.get(h); tag = f + " block " + str(h)
                   assert type(t) is dict, tag + ": not a target of the week file"
                   assert e["round"] == t["round"] and e["signer"] == t["signer"] and (t["time"] - ws) // DAY == j["day"], tag + ": its round, signer or day isn't the target's"
@@ -2515,6 +2744,7 @@ jobs:
                   po = old.get(h)
                   if type(po) is dict and (type(po.get("card")) is str or po.get("void") is True or is_fallback(po)): assert same(e, po), tag + ": a published ruler entry would change"
                   if t.get("void") is not None: assert e["void"] is True and e["card"] is None and e["points"] == 0, tag + ": the target is void, so its entry must be"
+                  assert "credits" not in e or (type(e["card"]) is str and type(t.get("next")) is list), tag + ": within-N credits without a card or a within-N target"
                   if e["card"] is None:
                       assert e["points"] == 0, tag + ": points without a card"
                       if e["void"] and t.get("void") is None: assert now - t["time"] >= RULER_WAIT, tag + ": voided before the ruler's 3-day wait"
@@ -2527,6 +2757,18 @@ jobs:
                   assert ok, tag + ": the ruler's data doesn't give this card: " + str(diff)[:200]
                   pts, vd = ruler_score(json.loads(e["card"]), ruler_ledger(), h, t["signer"])
                   assert e["points"] == pts and e["void"] is vd, tag + ": its points aren't the card's (" + str(pts) + (", void" if vd else "") + ")"
+                  # Within 5 / within 10: a target with `next` carries `credits` (each distinct signer of X ... X+9 -> its own
+                  # credit at X, millionths; null with no row on the card), recomputed here; none without `next` or when void.
+                  want_c = None
+                  if type(t.get("next")) is list and not vd:
+                      cj, L = json.loads(e["card"]), ruler_ledger(); want_c = {}
+                      for a in sorted(set([t["signer"]] + t["next"])):
+                          row = next((p for p in cj.get("producers") or [] if p.get("a") == a), None)
+                          if row is None: want_c[a] = None; continue
+                          own_a, eff_a = int(row["own"]), L.eff(a, h); down, up = VR().void_band(RULER_VOID)
+                          # the exact pick's VHP band applies to the picked producer too (Ruler, #265): outside it, null
+                          want_c[a] = None if eff_a < own_a * (RM - down) // RM or eff_a > own_a * (RM + up) // RM else VR().credit_of(own_a, eff_a)
+                  assert (want_c is None and "credits" not in e) or (want_c is not None and e.get("credits") == want_c and list(e["credits"]) == list(want_c)), tag + ": its within-N credits aren't the card's"
           # Repo Lens #G-49 G49-2: an index.json made with another switch value (the variable changed while the record job
           # ran) is held with an alert, never a stop: the Bracket and Questions publish in this same step.
           _nif = os.path.join(d, "index.json")
@@ -2551,15 +2793,25 @@ jobs:
                   for e in (src.get("targets") if type(src) is dict and type(src.get("targets")) is list else []):
                       if type(e) is dict: ent[e.get("height")] = e
               start = GENESIS + lwk * WEEK; end = start + 6 * DAY   # the counted week: Monday to Saturday (D-125)
-              tot, missing = {}, 0
+              tot, tot10, within, missing = {}, {}, False, 0
               for t in (wf.get("targets") if type(wf) is dict and type(wf.get("targets")) is list else []):
                   if not (type(t) is dict and start <= t.get("time", -1) < end) or t.get("void") is not None: continue
                   e = ent.get(t.get("height"))
                   if type(e) is not dict or (e.get("card") is None and e.get("void") is not True and not is_fallback(e)): missing += 1; continue
                   for pk in t.get("picks") or []:
                       # a fallback entry scores the pick's own old-rule points (the week file's); the ruler's entries score theirs
-                      tot[pk[0]] = tot.get(pk[0], 0) + ((pk[3] if is_fallback(e) else e["points"]) if e["void"] is not True and pk[1] == e["signer"] else 0)
-              rows = {r.get("a"): r.get("pts") for r in (_nlw.get("rows") or []) if type(r) is dict}
+                      v = (pk[3] if is_fallback(e) else e["points"]) if e["void"] is not True and pk[1] == e["signer"] else 0
+                      tot[pk[0]] = tot.get(pk[0], 0) + v; tot10[pk[0]] = tot10.get(pk[0], 0) + 10 * v
+                  # Within 5 / within 10 (games 18, 19): recounted in tenths on the same entry's card, X's void and credit
+                  # (the twin of withinScore + scoreWithin in bot/games/blockx.ts); a fallback entry counts none.
+                  if type(t.get("next")) is list and not is_fallback(e) and within_counts(lwk):
+                      for n, key in ((5, "w5"), (10, "w10")):
+                          for pk in t.get(key) or []:
+                              within = True
+                              tot10[pk[0]] = tot10.get(pk[0], 0) + within_pts10(e, pk[1], [t.get("signer")] + t["next"], n)
+                              tot.setdefault(pk[0], 0)
+              if within: rows = {r.get("a"): r.get("pts10") for r in (_nlw.get("rows") or []) if type(r) is dict}; tot = tot10
+              else: rows = {r.get("a"): r.get("pts") for r in (_nlw.get("rows") or []) if type(r) is dict}
               why = None
               if missing and _nlw.get("final") is True: why = "final before the ruler scored every target (%d not scored)" % missing
               elif not missing and rows != tot: why = "its points aren't the ruler's (recounted from the week file and the ruler entries)"
@@ -2567,6 +2819,30 @@ jobs:
                   hold(pre + "/board.json", "VHP ruler, week %d: %s" % (lwk, why), True)
                   if os.path.isfile(os.path.join(d, "P%03d.json" % lwk)): hold(pre + "/P%03d.json" % lwk, "VHP ruler: the board it comes from is held", True)
                   if os.path.isfile(os.path.join(vdir, "W%d.json" % lwk)): hold(pre + "/vault/W%d.json" % lwk, "VHP ruler: the board it comes from is held", True)
+          # M-1008 (as Bracket #195, after Bracket's week 6 went void on a held file): two loud alerts, whatever held the files.
+          # Alerts only: they hold nothing more (holding more could never publish the missing file). After every other check,
+          # so they speak even when every file is held (a stop earlier in this script is its own alert).
+          def bx_unpublished(now_, pub_):
+              if not pub_: return []
+              H_ = 3600000; cw_ = (now_ - GENESIS) // WEEK; out = []
+              def there(rel):   # published already, or published by this run (in this run's files and not held)
+                  return os.path.isfile(os.path.join(pub_, rel)) or (os.path.isfile(os.path.join(d, rel)) and (pre + "/" + rel) not in held)
+              try: idx = json.load(open(os.path.join(pub_, "index.json"), encoding="utf-8"))
+              except Exception: return []
+              weeks_ = idx.get("weeks") if type(idx) is dict else None
+              if type(weeks_) is not list or (cw_ - 1) not in weeks_ or not there("W%03d.json" % (cw_ - 1)): return []   # only when the game ran last week
+              since = now_ - (GENESIS + cw_ * WEEK)
+              if since > 2 * H_ and not there("W%03d.json" % cw_):
+                  out.append("week %d started %d h ago and has never been published (no W%03d.json in games-data); players can't see it" % (cw_, since // H_, cw_))
+              lw_ = cw_ - 1
+              pfw = idx.get("prizesFromWeek")   # vault files exist only from the prize start week (D-125). 24 h: a week is final about 2 h after it ends, and the vault's results deadline is days later
+              if type(pfw) is int and lw_ >= pfw and since > 24 * H_ and there("W%03d.json" % lw_) and not there("vault/W%d.json" % lw_):
+                  out.append("week %d ended %d h ago and its results file (vault/W%d.json) has never been published; the vault needs it before its results deadline" % (lw_, since // H_, lw_))
+              return out
+          try:
+              for m_ in bx_unpublished(now, pub): print("::error::Who Signs Block X: " + m_); held.append("!alert")
+          except Exception as e:
+              print("::error::Who Signs Block X: the unpublished-week check could not run (%s)" % type(e).__name__); held.append("!alert")
           if heldf: open(heldf, "w").write("".join(x + "\n" for x in held))
           elif held: sys.exit("held: " + ", ".join(x for x in held if x != "!alert"))
 
@@ -2590,7 +2866,12 @@ jobs:
                   continue
               if f == "index.json":
                   # (Repo Lens #G-35 G35-2: rulerFrom, the ruler switch the recorder used, null = unset; older files have none)
-                  assert set(j) in ({"v", "updated", "weeks", "contract", "game", "prizesFromWeek"}, {"v", "updated", "weeks", "contract", "game", "prizesFromWeek", "rulerFrom"}) and one(j["v"]) and iso.fullmatch(str(j["updated"])), f
+                  # (D-1099: withinFrom + withinCount only with Within 5 / 10 on, both or neither; they must be this run's switches)
+                  _base = {"v", "updated", "weeks", "contract", "game", "prizesFromWeek"}
+                  assert set(j) in (_base, _base | {"rulerFrom"}, _base | {"rulerFrom", "withinFrom", "withinCount"}) and one(j["v"]) and iso.fullmatch(str(j["updated"])), f
+                  if "withinFrom" in j:
+                      assert type(j["withinFrom"]) is int and 1 <= j["withinFrom"] <= 999999999999 and (j["withinCount"] is None or (type(j["withinCount"]) is int and 1 <= j["withinCount"] <= 999999)), f
+                      assert j["withinCount"] == WITHIN_COUNT, f + ": withinCount isn't BLOCKX_WITHIN_COUNT_FROM_WEEK"
                   assert type(j["weeks"]) is list and len(j["weeks"]) <= 10000 and all(type(w) is int and 0 <= w < 10000 for w in j["weeks"]), f
                   assert (type(j["game"]) is int and j["game"] == gid) and (j["prizesFromWeek"] is None or nat(j["prizesFromWeek"])), f
                   assert j["contract"] is None or isaddr(j["contract"]), f
@@ -3169,7 +3450,11 @@ jobs:
                   if old is not None and type(old) is not dict: problems.append(f + ": the published copy is unreadable"); continue
                   # R-BR-7: a week that has started never changes whether the ruler scores it (switch_change, this job's clock;
                   # a published copy without the field counts as unset)
-                  sw = switch_change(old.get("rulerFrom") if old else None, j.get("rulerFrom"), cw)
+                  # M-894 (Sun 29 Nov): only a week that has started is protected. A week file for a later week (the next
+                  # week's file appears before it starts) can't change how a started week is scored, so it isn't compared
+                  # with "unset" here; G20-1 below still makes it carry the owner's variable exactly. M-898: nor is a week
+                  # file that was never published (after its week starts it is still new, with no old switch to compare).
+                  sw = switch_change(old.get("rulerFrom") if old else None, j.get("rulerFrom"), cw) if (w <= cw and old is not None) else None
                   if sw: problems.append(f + ": " + sw); continue
                   # Repo Lens #G-20 G20-1: an open week carries the owner's variable exactly (also before it starts, when
                   # switch_change can't see a difference yet); final, none and void weeks keep the value they closed with
@@ -3364,6 +3649,31 @@ jobs:
               if why: hold_all(why)
           except Exception as e:
               hold_all("the check could not read this run's files (%s: %s, line %s)" % (type(e).__name__, str(e)[:200], deepest(e)))
+          # M-933 (Architecture + Ruler, after W006 was held from Sat 28 to Sun 29 Nov): loud when the week that is running has
+          # NEVER been published 2 hours after it started, whatever held it. Outside main(), so it speaks even when every file
+          # is held. An alert only: it holds nothing more (holding more could never publish the missing file).
+          def unpublished_week():
+              now_ = int(os.environ.get("CHECK_NOW_MS") or time.time() * 1000); cw_ = (now_ - GENESIS) // WEEK
+              since = now_ - (GENESIS + cw_ * WEEK)
+              if not pub: return None
+              idx = load(os.path.join(pub, "index.json")) if os.path.isfile(os.path.join(pub, "index.json")) else None
+              weeks_ = idx.get("weeks") if type(idx) is dict else None
+              if type(weeks_) is not list: return None
+              out_ = []
+              # the running week: only when the game ran last week (else the game isn't running)
+              if (cw_ - 1) in weeks_ and since > 2 * HOUR and not os.path.isfile(os.path.join(pub, "W%03d.json" % cw_)):   # more than 2 hours after it started
+                  out_.append("week %d started %d h ago and has never been published (no W%03d.json in games-data); players can't see or pick it" % (cw_, since // HOUR, cw_))
+              # M-962: earlier, while it can still be saved: next week is seeded on the Sunday 00:00 UTC before it starts
+              # (bracket-math seedTime = its start minus a day) and turns void if it isn't seeded within 24 h, at its start.
+              # Its file not published more than 2 h after the seeding: say so, with the hours left before it goes void.
+              nx = cw_ + 1; seed_ = GENESIS + nx * WEEK - DAY; start_ = GENESIS + nx * WEEK
+              if cw_ in weeks_ and seed_ + 2 * HOUR < now_ < start_ and not os.path.isfile(os.path.join(pub, "W%03d.json" % nx)):
+                  out_.append("week %d was seeded %d h ago and still isn't published (no W%03d.json in games-data): players can't see or pick it, and it turns void at its start, Monday 00:00 UTC, in %d h" % (nx, (now_ - seed_) // HOUR, nx, -(-(start_ - now_) // HOUR)))
+              return out_
+          try:
+              RULER_ALERT.extend(unpublished_week() or [])
+          except Exception as e:
+              RULER_ALERT.append("the unpublished-week check could not run (%s)" % type(e).__name__)
           for m in RULER_ALERT:   # Repo Lens #G-20 G20-2: loud (an email); the files themselves are judged as above
               print("::error::Producer Bracket: " + m)
               if "!alert" not in held: held.append("!alert")
@@ -3654,6 +3964,13 @@ jobs:
             done < <(find "$IN" -type f -name '*.json' -print0 | sort -z)
             rm -f "$RUNNER_TEMP/seal.pem" "$RUNNER_TEMP/seal.msg" "$RUNNER_TEMP/seal.json"
           else
+            # Repo Lens I-5: once game-data/deployment.json (this run's commit) has resultsSealKey, a run without the secret
+            # publishes nothing rather than unsealed files. If that file can't be read, the job warns and goes on as before.
+            dep="${SEAL_DEPLOYMENT_URL:-}"
+            [ -n "$dep" ] || [ -z "${GITHUB_SHA:-}" ] || dep="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/game-data/deployment.json"
+            if [ -n "$dep" ] && curl -fsS --max-time 20 "$dep" 2>/dev/null | grep -Eq '"resultsSealKey"[[:space:]]*:[[:space:]]*"[^"]'; then
+              echo "::error::deployment.json has resultsSealKey, but the RESULTS_SEAL_KEY secret is not set, so nothing is published unsealed. Add the secret (docs/ops/RESULTS-SEAL.md)."; exit 1
+            fi
             echo "::warning::RESULTS_SEAL_KEY is not set: results files and boards go out unsealed (the vault bot holds unsealed weeks once deployment.json has resultsSealKey)."
           fi
           # END results-seal
@@ -3662,9 +3979,37 @@ jobs:
           else
             export GIT_AUTHOR_NAME=kpred-bot GIT_AUTHOR_EMAIL=kpred-bot@users.noreply.github.com GIT_COMMITTER_NAME=kpred-bot GIT_COMMITTER_EMAIL=kpred-bot@users.noreply.github.com
             commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "games: record")
-            git push -q "$remote" "$commit:refs/heads/games-data"
+            # Thu 26 Nov (M-828, as kit-games.yml in #164): Last Node, Golf, Combo or the kit may push games-data while this job
+            # checks. Only this workflow writes these folders, so if they are unchanged on the new tip, the checked folders are
+            # put on that tip and pushed again (up to 3 tries). Anything else on the branch is kept as the tip has it.
+            for try in 1 2 3; do
+              if git push -q "$remote" "$commit:refs/heads/games-data"; then break; fi
+              if [ "$try" = 3 ] || [ -z "$parent" ]; then echo "::error::Couldn't push games-data (tried $try time(s)): nothing published this run; the next run tries again."; exit 1; fi
+              sleep $((try * 5))
+              git fetch -q --depth 1 "$remote" games-data; tip=$(git rev-parse FETCH_HEAD)
+              for g in blockx bracket questions; do
+                if [ "$(git rev-parse -q --verify "$parent:$g" || true)" != "$(git rev-parse -q --verify "$tip:$g" || true)" ]; then
+                  echo "::error::$g changed on games-data while this run checked it: nothing published this run; the next run tries again."; exit 1
+                fi
+              done
+              git read-tree "$tip"
+              for g in blockx bracket questions; do
+                git rm -r -q --cached --ignore-unmatch "$g" >/dev/null
+                if git rev-parse -q --verify "$tree:$g" >/dev/null; then git read-tree --prefix="$g/" "$tree:$g"; fi
+              done
+              tree=$(git write-tree); parent="$tip"
+              commit=$(git commit-tree "$tree" -p "$parent" -m "games: record")
+              echo "Retrying the push on the new tip $(git rev-parse --short "$tip") (try $((try + 1)))."
+            done
           fi
-          if grep -qxF '!alert' "$HELD"; then echo "::error::A file was held, or a published file needs your check (see the errors above); everything else was published."; exit 1; fi
+          # M-905: the email names the game(s) whose files were held, so the owner sees which page is stuck.
+          if grep -qxF '!alert' "$HELD"; then
+            # Repo Lens 1 (M-971): `|| true`, so a HELD file with only '!alert' (no file held) still prints this line under pipefail.
+            names=$( { grep -vxF '!alert' "$HELD" || true; } | cut -d/ -f1 | sort -u | sed 's/^blockx$/Who Signs Block X/; s/^bracket$/Producer Bracket/; s/^questions$/Daily Questions/' | paste -sd, - | sed 's/,/, /g')
+            if [ -n "$names" ]; then echo "::error::$names: a file was held, or a published file needs your check (see the errors above); everything else was published."
+            else echo "::error::No file was held, but a published file needs your check (the game is named in the errors above); everything was published."; fi
+            exit 1
+          fi
           echo "Games files published."
 
   # Repo Lens E4-7: a held week fails the run (so GitHub emails the owner), but only after publishing, so the hour's

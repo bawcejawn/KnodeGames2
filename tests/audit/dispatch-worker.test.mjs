@@ -82,10 +82,11 @@ test("kg-dispatch: an error on one job still runs the other, then the run fails 
 
 test("kg-dispatch: a run this hour (GitHub's timer, by hand, or ours) -> nothing started", async () => {
   const { f, calls } = gh(1);
-  const [r] = await M.runJob("51 * * * *", { GH_DISPATCH_TOKEN: TOKEN }, f, NOW);
+  const [r, v] = await M.runJob("51 * * * *", { GH_DISPATCH_TOKEN: TOKEN }, f, NOW);
   assert.deepEqual([r.workflow, r.dispatched], ["games.yml", false]);
   assert.match(r.why, /^already ran in the last 30 minutes/, "the log says the real window (J5-3)");
-  assert.equal(calls.length, 1, "only the list, no dispatch");
+  assert.deepEqual([v.workflow, v.dispatched], ["vhp-ruler.yml", false], "the ruler's second start (M-805) sees its run too");
+  assert.equal(calls.length, 2, "only the two lists, no dispatch");
 });
 
 test("kg-dispatch: only its jobs; an unknown trigger, no token, a GitHub error or a bad answer stops without dispatching", async () => {
@@ -99,7 +100,7 @@ test("kg-dispatch: only its jobs; an unknown trigger, no token, a GitHub error o
   await assert.rejects(M.runJob("41 * * * *", { GH_DISPATCH_TOKEN: TOKEN }, bad, NOW), /workflow_runs/);
   await assert.rejects(M.runJob("41 * * * *", { GH_DISPATCH_TOKEN: TOKEN }, gh(0, { dispatchStatus: 403 }).f, NOW), /403 to the dispatch/);
   assert.deepEqual(Object.keys(M.JOBS), ["22 * * * *", "41 * * * *", "51 * * * *", "7,37 * * * *"], "four triggers: the account's 5th stays free (J5-2)");
-  assert.deepEqual(Object.values(M.JOBS).flat().map((j) => j.workflow), ["vhp-ruler.yml", "stats.yml", "combo.yml", "lastnode.yml", "race.yml", "games.yml", "race-samples.yml", "kit-games.yml", "bot.yml", "names.yml", "golf.yml", "lastnode.yml", "watch.yml"]);
+  assert.deepEqual(Object.values(M.JOBS).flat().map((j) => j.workflow), ["vhp-ruler.yml", "stats.yml", "combo.yml", "lastnode.yml", "race.yml", "games.yml", "vhp-ruler.yml", "race-samples.yml", "kit-games.yml", "bot.yml", "names.yml", "golf.yml", "lastnode.yml", "watch.yml"]);
 });
 
 test("kg-dispatch: no web endpoint, and the token is never in the file", async () => {
@@ -112,7 +113,7 @@ test("kg-dispatch: no web endpoint, and the token is never in the file", async (
 
 test("kg-dispatch: the workflows it starts can be started by hand and never overlap (workflow_dispatch + concurrency)", async () => {
   const fs = await import("node:fs");
-  for (const [f, g] of [["vhp-ruler.yml", "knode-vhp-ruler"], ["race.yml", "knode-race"], ["games.yml", "knode-games"], ["kit-games.yml", "knode-games"], ["race-samples.yml", "knode-race-samples"]]) {
+  for (const [f, g] of [["vhp-ruler.yml", "knode-vhp-ruler"], ["race.yml", "knode-race"], ["games.yml", "knode-games"], ["kit-games.yml", "knode-games-kit"], ["race-samples.yml", "knode-race-samples"]]) {
     const y = fs.readFileSync(path.resolve(".github/workflows", f), "utf8");
     assert.match(y, /workflow_dispatch:/, f);
     assert.match(y, new RegExp(`concurrency:\\s*\\n\\s*group: ${g}\\s*\\n\\s*cancel-in-progress: false`), f);
@@ -188,4 +189,16 @@ test("kg-dispatch: the node watchdog (watch.yml) is started at :07 and :37 (wind
   const busy = gh(1);
   const out2 = await M.runJob("7,37 * * * *", { GH_DISPATCH_TOKEN: TOKEN }, busy.f, NOW);
   assert.equal(out2.find((r) => r.workflow === "watch.yml").dispatched, false, "a run in the last 25 minutes: none started");
+});
+
+test("kg-dispatch: the VHP ruler starts twice an hour, at :22 and :51 (window 25 each, M-805), so a near miss waits ~30 min, not 60", async () => {
+  for (const c of ["22 * * * *", "51 * * * *"]) assert.deepEqual(M.JOBS[c].filter((j) => j.workflow === "vhp-ruler.yml"), [{ workflow: "vhp-ruler.yml", windowMin: 25 }], c);
+  // each start looks back 25 minutes: the other start (29 or 31 minutes earlier) is outside it, so both run
+  for (const c of ["22 * * * *", "51 * * * *"]) {
+    const { f, calls } = gh(0);
+    const out = await M.runJob(c, { GH_DISPATCH_TOKEN: TOKEN }, f, NOW);
+    assert.equal(out.find((x) => x.workflow === "vhp-ruler.yml").dispatched, true, c);
+    const list = calls.find((x) => x.url.includes("vhp-ruler.yml/runs?"));
+    assert.ok(decodeURIComponent(list.url).includes("created=>=" + new Date(NOW - 25 * 60e3).toISOString().replace(/\.\d{3}Z$/, "Z")), list.url);
+  }
 });

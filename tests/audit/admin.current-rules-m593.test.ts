@@ -49,9 +49,9 @@ test("the Picks contract area: status, announce, apply, upgrade-clear and the ha
 });
 
 test("Over Under (16) and VS (17) are on the page with their status; the old Race 'Week 1' wording is gone", () => {
-  assert.deepEqual(OTHER_GAMES.map((g) => g.id), [16, 17]);
-  assert.equal(OTHER_GAMES[0].players, "More or Fewer");
-  assert.match(OTHER_GAMES[1].vault, /Not a vault game/);
+  // Vault (M-994): game 16 joined GAMES with vaultGames.16; VS (17) stays a Picks-only game.
+  assert.deepEqual(OTHER_GAMES.map((g) => g.id), [17]);
+  assert.match(OTHER_GAMES[0].vault, /Not a vault game/);
   const ou = AREAS.find((a) => a.id === "overunder")!, vs = AREAS.find((a) => a.id === "vs")!;
   assert.match(ou.what, /More or Fewer/); assert.match(vs.what, /Not a vault game/); assert.match(vs.what, /prizes tool \(game 17\)/);
   for (const id of ["combo", "lastnode", "survivor"]) assert.notEqual(AREAS.find((a) => a.id === id)!.status, "planned", `${id}: its current status`);
@@ -89,7 +89,7 @@ test("site data: board and results entries from web/games.json; the free-prize s
   const rows = siteRows(games, sw, Date.parse("2026-11-25T12:00:00Z"));       // vault week 5
   const R = (id: string) => rows.find((r) => r.id === id)!;
   assert.equal(R("race").board, true); assert.equal(R("race").results, true);
-  assert.equal(R("survivor").board, false);
+  assert.equal(R("survivor").board, true); assert.equal(R("combo").board, false);   // Survivor joined the Leaderboards (IDEAS A1)
   assert.equal(R("overunder").prizeNextWeek, "OFF"); assert.match(R("overunder").prizeThisWeek, /^ON/);
   assert.equal(R("bracket").prizeThisWeek, "ON");
   assert.match(R("vs").prizeThisWeek, /^none/);

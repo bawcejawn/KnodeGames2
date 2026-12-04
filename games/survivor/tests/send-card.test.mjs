@@ -21,7 +21,8 @@ test("game:check: web/survivor.js passes the card rule for real (no allowance le
 
 test("the page imports the card, sends through SP.send, and never calls the wallet itself", () => {
   assert.match(js, /import \* as SP from "\.\/js\/lib\/send-picks\.js";/);
-  assert.match(code, /SP\.plan\(\[\{ key, label, op: operation, existing, wanted: producer, open: stillOpen\(\) \}\], \{ maxChanges, changesUsed: \{ \[key\]: used \} \}\)/);
+  assert.match(code, /planned\.push\(\{ key, label: `\$\{dayName\(x\.d\)\}`, op: operation, existing, wanted: x\.producer, open: openFor\(x\), d: x\.d, round \}\);/);
+  assert.match(code, /const p = SP\.plan\(planned, \{ maxChanges, changesUsed \}\);/);
   assert.match(code, /SP\.confirm\(p, askChange, nameOf, \{ guest: W\.kind === "guest", cannot: cannotChange \}\)/);
   assert.match(code, /SP\.send\(W, p, \{ label, stillOpen \}\)/);
   assert.doesNotMatch(code, /\bW\.send\s*\(|KWallet\.send\s*\(|\.sendBatch\s*\(/);
@@ -58,20 +59,22 @@ test("D-278: a first pick goes as today, a change goes alone with noSponsor, a g
 
 test("guest: the day card has no Change button once a pick exists, and says why", () => {
   assert.match(code, /const guestChange = !!\(mineP && W && W\.kind === "guest"\);/);
-  assert.match(code, /const btn = guestChange \? null : el\("button"/);
+  assert.match(code, /const off = !producers\.length \|\| guestChange \|\| sending/, "a guest's change: every producer card is disabled");
+  assert.doesNotMatch(code, /onclick: \(\) => sendPick/, "no per-day Send buttons: one basket Send (D-1095)");
   assert.match(code, /if \(guestChange\) notes\.push\(el\("div", \{ class: "bx-now", text: SP\.GUEST_CHANGE \}\)\);/);
 });
 
 test("the text: a first pick is free, each change uses your own Mana; no copy of the self-pay number", () => {
   assert.match(html, /A first pick is free: Knode's Mana sponsor pays, unless your wallet has enough Mana of its own \(then it uses yours\)\. Each change uses your own Mana/);
   assert.doesNotMatch(html, /The Mana is paid by Knode's Mana sponsor\./);
-  assert.match(code, /\[what, manaLine\(W\.kind, p\.changes\.length > 0\)\]/);
+  // F1 (planBatch line): the fixed manaLine stays the fallback for a wallet without W.planBatch.
+  assert.match(code, /: manaLine\(W\.kind, p\.changes\.length > 0\);/);
   assert.doesNotMatch(js + html, /selfPayMin|\b25\s*Mana|2500000000\b/);
 });
 
 // R4-2 (as on the Fantasy page): the read, the chain's limit and the Mana line, run on the page's own code.
 const between = (a, b) => { const i = js.indexOf(a), j = js.indexOf(b, i); assert.ok(i > 0 && j > i, `${a} … ${b}`); return js.slice(i, j); };
-const HELPERS = between('  const READ_FAILED', '  /** One pick through the shared Send my picks card');
+const HELPERS = between('  const READ_FAILED', '  /** D-211 / D-1095: the basket bar.');
 const helpers = (picksContract) => new Function("env", `const { S, picksContract } = env; ${HELPERS}; return { readPick, maxChangesOf, manaLine, READ_FAILED };`)({ S: { GAME_ID: 3 }, picksContract });
 
 test("R4-2: a failed or empty pick read stops the send (never taken as 'no pick')", async () => {
@@ -104,4 +107,17 @@ test("R4-2.6: the Mana line by wallet kind; a change is never the sponsor's", ()
   assert.match(h.manaLine("vault", false), /KOIN Vault decides/);
   assert.match(h.manaLine("guest", false), /sponsor pays/);
   assert.match(h.manaLine("kondor", false), /^A first pick is free/);
+});
+
+// RL4 L-1 / F1 (D-1095): the send box says who pays from the wallet's own plan (W.planBatch, #294): a wallet with 25+ Mana
+// hears its own Mana pays; too little own Mana stops before any signature, in the wallet's own plain words, picks kept.
+test("Survivor send: who pays comes from W.planBatch before signing; low own Mana stops with nothing signed", () => {
+  const js = fs.readFileSync(new URL("../../../web/survivor.js", import.meta.url), "utf8");
+  const send = js.slice(js.indexOf("async function sendBasket"), js.indexOf("// \"For the curious\""));
+  assert.match(send, /typeof W\.planBatch === "function"\) \{ try \{ payPlan = await W\.planBatch\(p\.fresh\.map\(\(x\) => x\.op\)\); \} catch \{ payPlan = null; \} \}/);
+  assert.match(send, /if \(payPlan && payPlan\.enough === false\) throw new Error\(`\$\{LOW_MANA\}\$\{payPlan\.line\}`\);/);
+  assert.ok(send.indexOf("payPlan.enough === false") < send.indexOf("SP.send(W, p"), "the Mana check comes before the send");
+  assert.match(send, /payPlan && payPlan\.line \? `\$\{payPlan\.line\}/, "the busy box shows the wallet's own line");
+  assert.match(send, /: manaLine\(W\.kind, p\.changes\.length > 0\);/, "an older wallet without planBatch keeps the fixed line");
+  assert.match(send, /m\.startsWith\(LOW_MANA\) \? m\.slice\(LOW_MANA\.length\)/, "the player sees the wallet's plain sentence, not the tag");
 });

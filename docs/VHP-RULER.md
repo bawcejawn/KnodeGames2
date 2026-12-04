@@ -11,7 +11,7 @@ what and how to run it. Built by the VHP Ruler chat (R-RULER-1) on branch `vhp-r
 | `vhp-data.js` | The `vhp-data` file format (one file per block-hour of 1,200 blocks, hash-chained, two-node live reads) and its checks: `checkHour`, `checkDay`, `timelineFrom`, `makeHour`, `makeDay`. |
 | `bot/vhp-ruler.ts` | The hourly recorder: reads the next irreversible block-hours on two nodes, live reads of every anchored address, writes and checks the hour files. Read-only. |
 | `bot/vhp-fill.ts` | The first fill (30 days): a plan, three parallel 10-day jobs, then one live read and the hour files ("rebuilt", the last one "live"). Read-only. |
-| `.github/workflows/vhp-ruler.yml` | record (hourly at :12) · fill (by hand, once) · publish (runs no repo code; pushes only `vhp-data`). **Generated** by `tools/vhp-ruler-workflow.mjs`: run `node tools/vhp-ruler-workflow.mjs` after any change to `vhp_ruler.py` (a test fails otherwise). |
+| `.github/workflows/vhp-ruler.yml` | record (the Worker starts it at :22 and :51; GitHub's own timer at :12 is the backup; #177, M-805) · fill (by hand, once) · publish (runs no repo code; pushes only `vhp-data`). **Generated** by `tools/vhp-ruler-workflow.mjs`: run `node tools/vhp-ruler-workflow.mjs` after any change to `vhp_ruler.py` (a test fails otherwise). |
 | `ruler/sims/` | The 11 simulations of §8 (`sims.mjs`, `faults.mjs`), the real-data run (`real.mjs`), `dump.mjs` (a logged history back into a timeline), and `sample.mjs` (the Bracket's 8-day sample as a timeline). |
 | `tests/audit/vhp-ruler.*.test.mjs` | The tests: math, data format, recorder and fill (simulated nodes), workflow and publish job (run against a scratch repository), simulations. |
 
@@ -22,6 +22,26 @@ what and how to run it. Built by the VHP Ruler chat (R-RULER-1) on branch `vhp-r
 4. In the game's publish job: `python3 vhp_ruler.py`'s `recompute_main([vhp-data dir, card file, settings file])` (embedded, like the ruler's own publish job) refuses any card the data doesn't give byte for byte. The settings file is the game's own `{game, round, window, c, minK, poolRule, ownRule, paying, pooled}`, every key, from the game's code, never from the card.
 5. A paying card isn't made, or scored, while a chained catch-up hour that no live hour has checked yet is in its windows ("not yet"): try again after the next live hour.
 
+## The public producers file (`p/producers.json`; M-719, D-1094)
+One file on `vhp-data`, replaced whenever new hours are recorded: every producer that signed a block in the last 28,800
+blocks, as of the data's last block (`asOfBlock`). Per producer: `vhp` (effective VHP, 1e-8 units), `share` (of all
+VHP, millionths), `form` (14-day signed ÷ expected, millionths, uncapped: a card caps it at 104%), `blocks24h` /
+`expected24h` / `luck24h` and the same for the vault week (`week`, from block `weekFromBlock`), `lastBlock`, `active`
+(signed in the last 7,200 blocks) and `listed` (active with 10+ blocks in the last 28,800). Our own nodes are in it like
+any other producer (D-1096). Sorted by VHP, then address; no names; big numbers as whole-number text.
+- **Built** by `producersFile` (vhp-ruler.js) in the recorder; the week and its first block come from block times read
+  on both nodes, which must agree (reused while the week is the same).
+- **Checked** by the publish job: its Python twin `producers_file` rebuilds the file from the data it is about to
+  publish and must get the same bytes; the week may not go back, nor its first block move within a week. A file that
+  fails is held back with a red line, and the hours still go (the last good file stays). Nothing else is allowed under
+  `p/`.
+- **Lag:** as the hours (about 20 to 35 minutes behind the chain). A card made from it records `asOfBlock`.
+- **Kept by block-hour (`p/h/<n>.json`, #314):** the same bytes are also written as `p/h/<n>.json`, n = asOfBlock ÷ 1,200
+  (rounded down), so a More or Fewer card can pin the exact file it was built from: a card of hour h uses block-hour
+  n(h) = floor(seed block height ÷ 1,200) − 2 and is void if that file is missing. The publish job checks the name and
+  the bytes (a wrong one is held back alone) and keeps the last 360 block-hours (15 days), because the kit re-decides every round of this week and all of last
+  week on each run; a card must still find its file then. About 40 KB a file, so about 15 MB in all.
+
 ## Turning it on (owner, after Repo Lens review 2)
 1. Merge the PR (the owner merges).
 2. Optional: a repository variable `RPC_VERIFY` naming a third Koinos node. The publish job (which runs no repo code)
@@ -29,6 +49,12 @@ what and how to run it. Built by the VHP Ruler chat (R-RULER-1) on branch `vhp-r
 3. Set the repository variable `VHP_RULER_ENABLED` to `true` (Settings → Secrets and variables → Actions → Variables).
 4. Actions → "VHP ruler data" → Run workflow → mode `fill` (about 10–15 minutes of reading: one day of blocks reads in about 1 minute per node; the publish job then checks every block again, up to about an hour).
 5. From then on it records every hour by itself. No key, no Mana, no secret.
+
+**A near miss waits in the run (D-921/D-922, M-899).** A block-hour is recorded once its own last block is irreversible
+on both nodes. If a run finds nothing ready but the next block-hour's last block is at most 100 blocks (about 5 minutes)
+from irreversible, it polls every 15 s for up to 6 minutes and records it then, instead of leaving it to the next start.
+Nothing else changes: the same irreversible rule, the same checks. A run that waited and still found nothing ends
+normally ("nothing to record").
 
 ## If it falls behind (a node down, the ruler switched off, a GitHub outage)
 Usually nothing to do by hand. More than 3 hours behind (`BEHIND_ALERT` = 3,600 blocks; a normal run is 1 to 2 hours

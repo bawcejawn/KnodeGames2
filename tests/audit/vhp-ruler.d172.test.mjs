@@ -11,6 +11,7 @@ import { R, PY, toJson } from "./vhp-ruler.fixture.mjs";
 import { chain, game, win } from "./vhp-ruler.repolens-b10-chain.mjs";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vhp-d172-"));
+process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));   // leave no temp folder behind (some are ~2 GB)
 const py = (code, data) => { const f = path.join(dir, `in${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, toJson(data)); return PY(`j = json.load(open(${JSON.stringify(f)}))\n${code}`); };
 const SENDER = "1SenderAddressXXXXXXXXXXXXXXXXXXX", SINK = "1ReceiverAddressXXXXXXXXXXXXXXXXX";
 // a chain where VHP moves carry their counterparty, as vhpDeltas gives them

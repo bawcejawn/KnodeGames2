@@ -28,6 +28,29 @@ import * as SP from "./js/lib/send-picks.js";
   const MAINNET_CHAIN_ID = "EiBZK_GGVP0H_fXVAM3j6EAuz3-B-l3ejxRSewi7qIBfSA==";
   const RACE_DATA = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/";
   let DATA = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/lastnode/";
+  // The owner's free-prize switches (bot/free-prizes.ts, the prize-settings branch; the same file the Games page reads).
+  // M-892 / D-957: the page says plainly whether this week's free play pays the 2 + 1 VHP prize (a guest can win it).
+  // data-source.js serves it from the data mirror (data.knodegames.com) and falls back to GitHub; both are in the CSP.
+  const PRIZE_URL = "https://raw.githubusercontent.com/bawcejawn/KnodeGames2/prize-settings/free-prizes.json";
+  let prizeRows = null;   // game 13's switch history, [{ from, on }], or null until read
+  async function loadPrize() {
+    try { const j = await fetchJson(PRIZE_URL); const g = j && j.v === 1 && j.games && j.games["13"]; prizeRows = Array.isArray(g) ? g : []; } catch { /* keep the last answer */ }
+  }
+  /** Is game 13's free prize on in vault week `wk`? true / false, or null when the page can't tell yet. */
+  function freePrizeOn(wk) {
+    if (!Array.isArray(prizeRows) || !Number.isInteger(wk)) return null;
+    let on = false;
+    for (const r of prizeRows) if (r && Number.isInteger(r.from) && r.from <= wk && typeof r.on === "boolean") on = r.on;
+    return on;
+  }
+  /** The vault week of the published board (board.json's `week` is the weekly board { week, start, rows }; R3-53 bug B). */
+  function boardWeek(b) { const w = b && b.week && b.week.week; return Number.isInteger(w) ? w : null; }
+  function prizeLine(wk) {
+    const on = freePrizeOn(wk);
+    return on === true ? "Free play: the two best free players this week win 2 VHP and 1 VHP. Guests can win too."
+      : on === false ? "Free play: your points count on the Free play board. This week it pays no VHP prize."
+      : "";
+  }
   const EXPLORER = "https://koinosscan.com/address/";
   const NAMES = { "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr": "KnodeGames pool", "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR": "KnodeGames Swap" };
   const ROOT = new URL("../", location.href);
@@ -61,10 +84,14 @@ import * as SP from "./js/lib/send-picks.js";
   const $ = (id) => document.getElementById(id);
   const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } for (const c of kids) if (c != null) e.append(c); return e; };
   const isAddr = (a) => typeof a === "string" && /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a);
-  // Producer and player nicknames (D-078): names.js (KNames.of), else the built-in names and the short address.
-  const nameOf = (a) => (!isAddr(a) ? "–" : window.KNames && typeof window.KNames.of === "function" ? window.KNames.of(a) : NAMES[a] || a.slice(0, 5) + "…" + a.slice(-4));
+  // Producer and player nicknames (D-078; owner F3, 2 Dec): the nickname alone when there is one, else the short address.
+  // Never "nickname · address" (names.js KNames.name / KNames.short; the built-in names if names.js isn't loaded).
+  const shortAddr = (a) => (window.KNames && typeof window.KNames.short === "function" ? window.KNames.short(a) : a.slice(0, 6) + "…" + a.slice(-4));
+  const nameOf = (a) => (!isAddr(a) ? "–" : (window.KNames && typeof window.KNames.name === "function" && window.KNames.name(a)) || NAMES[a] || shortAddr(a));
   const fmt = (n, d = 0) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const ET = "America/New_York";
+  const etClock = (t) => `${new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: ET })} ET`;
   const dayTime = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
   const dur = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : m >= 1 ? `${m} min` : `${s} s`; };
   const steps = (x) => fmt(x / L.H_SCALE, 0);
@@ -116,7 +143,7 @@ import * as SP from "./js/lib/send-picks.js";
     }
     return { hours, partial: null };
   }
-  function result(df) { return RULER ? L.rulerCutsFrom(df.field, df.hours || []) : L.cutsFrom(df.field, (df.hours || []).map((h) => ({ blocks: h.blocks, hh: h.hh }))); }
+  function result(df) { return RULER ? L.rulerCutsFrom(df.field, df.hours || [], df.week) : L.cutsFrom(df.field, (df.hours || []).map((h) => ({ blocks: h.blocks, hh: h.hh }))); }
   /** The ruler's view of an event: the recorded cuts (final once each hour's card is in) and, for the hour running now,
    *  an ESTIMATE of each standing node's luck from the blocks so far (its blocks ÷ its share of the field's blocks, by
    *  the field card's VHP). The ruler's own card for the hour decides; the page never cuts anyone itself. */
@@ -218,8 +245,43 @@ import * as SP from "./js/lib/send-picks.js";
   let seen = null;                 // { day, cuts, done }: the most cuts drawn so far, to spot a new cut
   const announced = new Set();     // "event:cut" notes already shown (each cut is announced once)
 
+  // DoD-4 (one page, ≤2.5 screens at 390 px): with more than 7 nodes standing, the arena shows the leader, your node,
+  // the node out if the cut were now and the 4 nearest the cut line; the rest are one tap away.
+  let lanesAll = false;
+  function shortLanes(list, keepA) {
+    if (lanesAll || list.length <= 7) return { shown: list, hidden: 0, total: list.length };
+    const keep = new Set([0, list.length - 4, list.length - 3, list.length - 2, list.length - 1]);
+    list.forEach((nd, i) => { if (keepA.includes(nd.a)) keep.add(i); });
+    const shown = list.filter((_, i) => keep.has(i));
+    return { shown, hidden: list.length - shown.length, total: list.length };
+  }
+  function moreLanes(track, SL) {
+    if (!SL.hidden && !(lanesAll && SL.total > 7)) return;
+    track.append(el("button", { class: "ln-more", type: "button", "aria-expanded": String(lanesAll), onclick: () => { lanesAll = !lanesAll; render(); } },
+      lanesAll ? "Show fewer nodes" : `Show all ${SL.total} nodes (${SL.hidden} more)`));
+  }
+  /** IDEAS A2: the latest finished race (the shown one if it's over, else the one before), cut by cut. */
+  function renderStory(ev) {
+    const box = $("story-box");
+    if (!box) return;
+    for (const e of [ev, L.eventOf(ev.start - L.PERIOD)]) {
+      const d = days.get(e.day);
+      if (!d || !d.field || d.void) continue;
+      const r = result(d);
+      if (!r.done) continue;
+      const lines = L.raceStory(r.cuts, r.winner, nameOf, (at) => etClock(d.start + at * H));
+      if (!lines.length) continue;
+      // RL6 (#357): player times in ET, never the device's time zone.
+      $("story-sub").textContent = `${new Date(d.start).toLocaleDateString("en-US", { weekday: "long", timeZone: ET })} ${etClock(d.start)} race`;
+      $("story").replaceChildren(...lines.map((t) => el("li", { text: t })));
+      box.hidden = false;
+      return;
+    }
+    box.hidden = true;
+  }
   function render() {
     const now = nowT(), { ev, df } = shownEvent(now);
+    renderStory(ev);
     $("ev-title").textContent = `${new Date(ev.start).toLocaleDateString(undefined, { weekday: "long" })} ${clock(ev.start)} event`;
     const track = $("track");
     const tag = (text, cls) => { $("ev-tag").textContent = text; $("ev-tag").className = `ln-tag ${cls}`; };
@@ -229,9 +291,9 @@ import * as SP from "./js/lib/send-picks.js";
       // M-416: with no field, the clock counts to nx, so the title names nx's day too (not today's unpublished event).
       $("ev-title").textContent = `${new Date(nx.start).toLocaleDateString(undefined, { weekday: "long" })} ${clock(nx.start)} event`;
       $("ev-clockbox").className = "ln-clock";
-      $("ev-clock").textContent = timer(nx.start - now);
+      setClock(timer(nx.start - now));
       $("ev-clock-label").textContent = `until the ${clock(nx.start)} drop`;
-      $("ev-sub").textContent = df && df.void ? `No race this time: ${df.void}.` : RULER ? "The field is set from the VHP ruler's field card (the biggest 23 producers with entry), before picks open." : "The field is set from a Producer Race card and each node's form, a few minutes after picks open.";
+      $("ev-sub").textContent = df && df.void ? `No race this time: ${df.void}.` : RULER ? "The field is the biggest 23 producers with entry, set before picks open." : "The field is set from a Producer Race card and each node's form, a few minutes after picks open.";
       track.replaceChildren(el("p", { class: "note", style: "margin:6px 2px", text: `No race in the arena right now. The next one starts at ${clock(nx.start)}: pick your node below.` }));
       $("fallen").replaceChildren();
       legendYou(ev, null);
@@ -246,7 +308,7 @@ import * as SP from "./js/lib/send-picks.js";
     const n = df.field.nodes.length;
     tag(res.done ? "Finished" : now < ev.start ? "Picks open" : "Live", res.done ? "done" : now < ev.start ? "wait" : "live");
     $("ev-clockbox").className = `ln-clock${res.done ? " done" : now >= ev.start && nextCut - now < 60000 ? " hot" : ""}`;
-    $("ev-clock").textContent = res.done ? nameOf(res.winner) : timer((now < ev.start ? ev.start : nextCut) - now);
+    setClock(res.done ? nameOf(res.winner) : timer((now < ev.start ? ev.start : nextCut) - now));
     $("ev-clock-label").textContent = res.done ? "Last Node Standing" : now < ev.start ? "until the drop" : `until cut ${res.cuts.length + 1} of ${n - 1}`;
     const recorded = (df.hours || []).length;
     $("ev-sub").textContent = res.done ? `${res.cuts.length} cuts, ${clock(ev.start)} to ${clock(df.start + res.cuts.length * H)}.`
@@ -266,7 +328,8 @@ import * as SP from "./js/lib/send-picks.js";
     const base = line > 0 ? line : 0;
     const pctOf = (x) => Math.max(0, Math.min(100, ((x - base) / Math.max(1, max - base)) * 100));
     const just = seen && seen.day === ev.day && res.cuts.length > seen.cuts ? res.cuts[res.cuts.length - 1] : null;
-    track.replaceChildren(...[...standing, ...(just ? [df.field.nodes.find((x) => x.a === just.a)] : [])].map((nd) => {
+    const SL = shortLanes(standing, [wouldGo, mine && mine.node]);
+    track.replaceChildren(...[...SL.shown, ...(just ? [df.field.nodes.find((x) => x.a === just.a)] : [])].map((nd) => {
       const t = tot.get(nd.a), danger = !res.done && wouldGo === nd.a && now >= ev.start, isMine = mine && mine.node === nd.a, won = res.done && res.winner === nd.a;
       const gone = just && just.a === nd.a;
       const cls = ["ln-lane", danger ? "danger" : "", isMine ? "mine" : "", won ? "winner" : "", gone ? "just-out" : ""].filter(Boolean).join(" ");
@@ -275,10 +338,11 @@ import * as SP from "./js/lib/send-picks.js";
       return el("div", { class: cls },
         badge(nd.a),
         el("div", { class: "ln-who" }, el("b", {}, (won ? "👑 " : "") + nameOf(nd.a), isMine ? el("span", { class: "ln-you", text: "you" }) : null),
-          el("small", { text: gone ? "knocked out" : won ? "Last Node Standing" : danger ? "out if the cut were now" : `×${fmt(nd.h, 2)} a block` })),
+          el("small", { text: gone ? "knocked out" : won ? "Last Node Standing" : danger ? "out if the cut were now" : `${fmt(nd.h, 2)} steps a block` })),
         run,
         el("div", { class: "ln-num", text: steps(t.steps) }, el("em", { text: `${fmt(t.blocks)} blocks` })));
     }));
+    moreLanes(track, SL);
     // The fallen: knocked-out nodes, latest cut first.
     const myPath = mine ? new Set(mine.path.map((p) => p.a)) : new Set();
     $("fallen").replaceChildren(...(res.cuts.length ? [el("p", { class: "ln-fallen-title", text: "Knocked out" })] : []),
@@ -305,33 +369,50 @@ import * as SP from "./js/lib/send-picks.js";
    *  knocked-out ones with why (luck, void, no entry), the clock to the next cut. */
   /** The status line while an hour's ruler card is due (Last Node chat, 15 Nov 2026). The card usually lands within minutes;
    *  past 30 minutes the page says plainly that the ruler is late, and what the 48-hour fallback does (owner, 14 Nov). */
-  const RULER_LATE = 30 * 60000, RULER_GRACE = 48 * 3600000;
+  // M-805 / D-921 (25 Nov): the ruler's data for an hour usually lands 1 to 2.5 hours after the hour, by design. So the
+  // page says "waiting" for 3 hours, "late" after that, and mentions the 48-hour cancel rule only after 24 hours.
+  const RULER_LATE = 3 * 3600000, RULER_CANCEL_NOTE = 6 * 3600000,   /* the called-off line shows in the last 6 hours of the grace (M-1055) */ RULER_GRACE = 48 * 3600000;
   // Live check, 24 Nov (M-570): when the recorder itself hasn't run (board.json's `updated` is old), the hour isn't late
   // on the ruler: say that the page's results are behind, not that the ruler is late or that the event may be cancelled.
   const DATA_STALE = 45 * 60000;
-  const agoText = (ms) => (ms < 90 * 60000 ? `${Math.round(ms / 60000)} minutes` : `about ${Math.round(ms / 3600000)} hours`);
-  function lateNote(late, stale) {
-    if (stale >= DATA_STALE) return ` · this page's results were last updated ${agoText(stale)} ago (normally every 20 minutes). Nothing is lost: the next update catches up.`;
-    if (!(late >= RULER_LATE)) return " · waiting for the hour's ruler card (it decides the cut)";
-    const left = Math.max(0, RULER_GRACE - late) / 3600000;
-    const ago = agoText(late);
-    return ` · the VHP ruler is running late (this hour's card is ${ago} overdue). The cut waits for it: nothing is decided without it.` +
-      (left > 0 ? ` If it's still missing in about ${Math.max(1, Math.round(left))} hours, today's event is cancelled and no one scores.` : " Today's event is being cancelled: no one scores.");
+  // Live check, 30 Nov: words in the big clock ("Next cut soon", a winner's name) get a smaller size so they don't wrap
+  // over two or three lines; a countdown keeps the big digits.
+  function setClock(text) {
+    const b = $("ev-clock"); b.textContent = text;
+    b.classList.toggle("ln-clock-word", !/^[0-9]/.test(String(text)));
+  }
+  /** D-963 (UI Hub): the next recorder run, at :22 or :51 past the hour, in the player's own clock. */
+  const nextRunText = (now) => { for (let i = 1; i <= 60; i++) { const t = new Date(now + i * 60000); const m = t.getUTCMinutes(); if (m === 22 || m === 51) return t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } return ""; };
+  // D-963 + Library M-1055 (UI Hub with Last Node): the first 3 hours keep Last Node's own words (a normal wait); after that the
+  // line reads calm, "Updating", with the next run in the player's clock. The called-off rule is said only in the last
+  // 6 hours of the 48-hour grace, when it is a real risk, and plainly once it happens. Results not updated: "Updating" too.
+  function lateNote(late, stale, now) {
+    const next = nextRunText(now), nextPart = next ? ` Next update about ${next}.` : "";
+    // RL4 #240 L-1: the stale-results line names no time (Last Node's own run is :02/:22/:42, not the ruler's :22/:51).
+    if (stale >= DATA_STALE) return " · Updating. Nothing is lost.";
+    if (!(late >= RULER_LATE)) return " · waiting for the ruler's data for this hour (usually 1 to 2.5 hours). The cut waits for it.";
+    const left = Math.max(0, RULER_GRACE - late);
+    return ` · Updating: the cut waits for this hour's ruler data.${nextPart} Nothing is decided without it.` +
+      (left <= 0 ? " Today's race is being called off: no one scores."
+        : left <= RULER_CANCEL_NOTE ? ` If it's still missing in about ${Math.max(1, Math.round(left / 3600000))} hours, today's race is called off and no one scores.` : "");
   }
   function renderRuler(now, ev, df, track, tag) {
     const V = rulerView(df, now), res = V.res, n = df.field.nodes.length;
     const nextCut = res.done ? null : df.start + (V.hour + 1) * H;
     tag(res.done ? "Finished" : now < ev.start ? "Picks open" : "Live", res.done ? "done" : now < ev.start ? "wait" : "live");
     $("ev-clockbox").className = `ln-clock${res.done ? " done" : now >= ev.start && nextCut - now < 60000 ? " hot" : ""}`;
-    $("ev-clock").textContent = res.done ? (res.winner ? nameOf(res.winner) : "No winner") : timer((now < ev.start ? ev.start : nextCut) - now);
-    $("ev-clock-label").textContent = res.done ? "Last Node Standing" : now < ev.start ? "until the drop" : `until hour ${V.hour + 1}'s cut`;
+    // M-892: past the hour's end the clock no longer sits at 0:00 (it looked stuck): it says the cut is waiting for the hour's data.
+    const waiting = !res.done && now >= ev.start && now >= nextCut;
+    setClock(res.done ? (res.winner ? nameOf(res.winner) : "No winner") : waiting ? "Next cut soon" : timer((now < ev.start ? ev.start : nextCut) - now));
+    $("ev-clock-label").textContent = res.done ? "Last Node Standing" : now < ev.start ? "until the race starts" : waiting ? `hour ${V.hour + 1} has ended; its cut comes when the hour's data is in` : `until hour ${V.hour + 1}'s cut`;
     $("ev-sub").textContent = res.done ? `${res.cuts.length} nodes out over ${V.hour} hours, ${clock(ev.start)} to ${clock(df.start + V.hour * H)}.`
       : now < ev.start ? `${n} nodes. Picks close at ${clock(cutoff(ev.round))}, first cut at ${clock(ev.start + H)}.`
-      : `${V.standing.length} of ${n} still standing${now >= nextCut ? lateNote(now - nextCut, board && board.updated ? now - Date.parse(board.updated) : 0) : V.live ? " · luck this hour is an estimate until the hour's card is in" : ""}`;
+      : `${V.standing.length} of ${n} still standing${now >= nextCut ? lateNote(now - nextCut, board && board.updated ? now - Date.parse(board.updated) : 0, now) : V.live ? " · luck this hour is an estimate until the hour's card is in" : ""}`;
     const mine = myState(ev, df, res);
     legendYou(ev, mine);
     const just = seen && seen.day === ev.day && res.cuts.length > seen.cuts ? res.cuts[res.cuts.length - 1] : null;
-    const lanes = [...V.standing, ...(just ? df.field.nodes.filter((x) => res.cuts.some((c) => c.a === x.a && c.at === just.at)) : [])];
+    const SL = shortLanes(V.standing, [V.wouldGo, mine && mine.node]);
+    const lanes = [...SL.shown, ...(just ? df.field.nodes.filter((x) => res.cuts.some((c) => c.a === x.a && c.at === just.at)) : [])];
     const maxL = Math.max(1.2, ...[...V.luck.values()]);
     track.replaceChildren(...lanes.map((nd) => {
       const lk = V.luck.get(nd.a), danger = !res.done && V.wouldGo === nd.a && now >= ev.start, isMine = mine && mine.node === nd.a, won = res.done && res.winner === nd.a;
@@ -346,6 +427,7 @@ import * as SP from "./js/lib/send-picks.js";
           el("i", { style: `--node:${colorOf(nd.a)};width:${pct == null ? 2 : Math.max(2, Math.min(100, Math.round((lk / maxL) * 100)))}%` })),
         el("div", { class: "ln-num", text: pct == null ? "–" : `${pct}%` }, el("em", { text: `${fmt(V.blocks.get(nd.a) || 0)} blocks` })));
     }));
+    moreLanes(track, SL);
     const myPath = mine ? new Set(mine.path.map((p) => p.a)) : new Set();
     $("fallen").replaceChildren(...(res.cuts.length ? [el("p", { class: "ln-fallen-title", text: "Knocked out" })] : []),
       ...[...res.cuts].reverse().map((c) => el("span", { class: `ln-ko${myPath.has(c.a) ? " mine" : ""}`, title: `Out in hour ${c.at} (${clock(df.start + c.at * H)}): ${c.why === "luck" ? "worst luck that hour" : c.why}` },
@@ -387,30 +469,37 @@ import * as SP from "./js/lib/send-picks.js";
   /** Once a second: only the clock (a full redraw comes with new blocks, every 30 seconds). */
   function tick() {
     const now = nowT(), { ev, df } = shownEvent(now);
-    if (!df || !df.field) { $("ev-clock").textContent = timer((now < ev.start ? ev : L.nextEvent(ev)).start - now); return; }
+    if (!df || !df.field) { setClock(timer((now < ev.start ? ev : L.nextEvent(ev)).start - now)); return; }
     const res = RULER ? result(df) : L.cutsFrom(df.field, liveHours(df, now).hours);
     if (res.done) return;
     const nextCut = df.start + ((RULER ? (df.hours || []).length : res.cuts.length) + 1) * H;
-    $("ev-clock").textContent = timer((now < ev.start ? ev.start : nextCut) - now);
-    $("ev-clockbox").className = `ln-clock${now >= ev.start && nextCut - now < 60000 ? " hot" : ""}`;
+    // Repo Lens 3 R3-53 bug A: tick runs every second, so it must keep "Next cut soon" too (it overwrote it with 0:00).
+    const waiting = now >= ev.start && now >= nextCut;
+    setClock(waiting ? "Next cut soon" : timer((now < ev.start ? ev.start : nextCut) - now));
+    $("ev-clockbox").className = `ln-clock${now >= ev.start && !waiting && nextCut - now < 60000 ? " hot" : ""}`;
     // Audit LN-17: while the blocks are late after a cut, redraw at most every 15 seconds (not every second), so taps
     // on the cards aren't lost to a redraw.
     if ((now >= ev.start && $("ev-tag").textContent !== "Live") || (now >= nextCut + 2 * 60000 && now - lastStale >= 15000)) { lastStale = now; render(); }
   }
   let lastStale = 0;
 
+  /** D-1081: VHP in a short form ("2.32M", "709K") so the node's name keeps its room on a phone; the full number is the cell's tooltip. */
+  const vhpShort = (v) => new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 }).format(v);
   function renderField(df) {
     if (RULER) {
       const rel = reliability(df);
-      $("field-sub").textContent = !df || !df.field ? "The field is published before picks open." : `${df.field.nodes.length} nodes, from the VHP ruler's field card (VHP measured in the hour before ${clock(df.field.at)} the day before). Every node has the same chance: each hour's cut is by luck against the whole network, not by size.`;
+      $("field-sub").textContent = !df || !df.field ? "The field is published before picks open." : `${df.field.nodes.length} nodes, from the field list (VHP as of ${clock(df.field.at)} the day before the race). Every node has the same chance: each hour's cut is by luck against the whole network, not by size.`;
+      // Owner, 1 Dec (D-1081): one line per node; Expected and Luck stay hidden until the race has a recorded hour.
+      $("field-box").classList.toggle("ln-no-hour", !(df && df.hours && df.hours.length));
+      $("field-box").classList.toggle("ln-no-rel", !(df && df.field && df.field.nodes.some((nd) => Number.isFinite(rel.get(nd.a)))));
       $("field-rows").replaceChildren(...(df && df.field ? df.field.nodes : []).map((nd) => {
         const r = rel.get(nd.a), pct = Number.isFinite(r) ? r * 100 : null, last = df.hours && df.hours.length ? df.hours[df.hours.length - 1].rows[nd.a] : null;
         return el("tr", {},
           el("td", { class: "who" }, el("span", { class: "ln-whobox" }, badge(nd.a, "sm"), el("a", { href: EXPLORER + nd.a, target: "_blank", rel: "noopener noreferrer", text: nameOf(nd.a) }))),
-          el("td", { class: "num hide-sm", text: fmt(Number(BigInt(nd.own) / 100000000n), 0) }),
-          el("td", { class: "num hide-sm", text: last && BigInt(last.expected) > 0n ? fmt(Number(BigInt(last.expected) / 10000n) / 100, 1) : "–" }),
-          el("td", { class: "num", text: last ? (last.void ? "void" : last.fpct == null ? "–" : `${fmt(Number(BigInt(last.fpct) / 10000n), 0)}%`) : "–" }),
-          el("td", { class: "rel" }, pct == null ? "–" : el("span", { class: "relbar" }, el("i", { class: pct < 90 ? "lo" : pct < 98 ? "mid" : "hi", style: `width:${Math.min(100, Math.round(pct))}%` })), pct == null ? null : `${fmt(pct, 0)}%`));
+          el("td", { class: "num col-vhp", title: `${fmt(Number(BigInt(nd.own) / 100000000n), 0)} VHP`, text: vhpShort(Number(BigInt(nd.own) / 100000000n)) }),
+          el("td", { class: "num col-exp", text: last && BigInt(last.expected) > 0n ? fmt(Number(BigInt(last.expected) / 10000n) / 100, 1) : "–" }),
+          el("td", { class: "num col-luck", text: last ? (last.void ? "void" : last.fpct == null ? "–" : `${fmt(Number(BigInt(last.fpct) / 10000n), 0)}%`) : "–" }),
+          el("td", { class: "rel col-rel" }, pct == null ? "–" : el("span", { class: "relbar" }, el("i", { class: pct < 90 ? "lo" : pct < 98 ? "mid" : "hi", style: `width:${Math.min(100, Math.round(pct))}%` })), pct == null ? null : `${fmt(pct, 0)}%`));
       }));
       return;
     }
@@ -422,8 +511,8 @@ import * as SP from "./js/lib/send-picks.js";
       const r = rel.get(nd.a), pct = Number.isFinite(r) ? (r / (nd.r || 1)) * 100 : null;
       return el("tr", {},
         el("td", { class: "who" }, el("span", { class: "ln-whobox" }, badge(nd.a, "sm"), el("a", { href: EXPLORER + nd.a, target: "_blank", rel: "noopener noreferrer", text: nameOf(nd.a) }))),
-        el("td", { class: "num hide-sm", text: fmt(nd.kh, 0) }), el("td", { class: "num hide-sm", text: Number.isFinite(nd.r) ? fmt(nd.r, 2) : "–" }), el("td", { class: "num", text: `×${fmt(nd.h, 2)}` }),
-        el("td", { class: "rel" }, pct == null ? "–" : el("span", { class: "relbar" }, el("i", { class: pct < 90 ? "lo" : pct < 98 ? "mid" : "hi", style: `width:${Math.min(100, Math.round(pct))}%` })), pct == null ? null : `${fmt(pct, 0)}%`));
+        el("td", { class: "num col-vhp", text: fmt(nd.kh, 0) }), el("td", { class: "num col-exp", text: Number.isFinite(nd.r) ? fmt(nd.r, 2) : "–" }), el("td", { class: "num col-luck", text: `×${fmt(nd.h, 2)}` }),
+        el("td", { class: "rel col-rel" }, pct == null ? "–" : el("span", { class: "relbar" }, el("i", { class: pct < 90 ? "lo" : pct < 98 ? "mid" : "hi", style: `width:${Math.min(100, Math.round(pct))}%` })), pct == null ? null : `${fmt(pct, 0)}%`));
     }));
   }
 
@@ -436,6 +525,26 @@ import * as SP from "./js/lib/send-picks.js";
   }
   const drafts = new Map();        // round → the node chosen on a card but not sent yet (kept across redraws)
   /** Node cards to choose from, and one button that sends the choice. */
+  /** IDEAS A3: the last 7 finished races (published day files), read once, only when the pick list is first shown.
+   *  null until read; shown only with 3 or more finished races. Same three counts for every node; the list keeps its order. */
+  let history = null, historyAsked = false;
+  async function loadHistory(before) {
+    if (historyAsked) return;
+    historyAsked = true;
+    const evs = [];
+    // 8 back, so a race still running before the next one doesn't leave only 6 finished ones.
+    for (let k = 1, e = L.eventOf(before - L.PERIOD); k <= 8; k++, e = L.eventOf(e.start - L.PERIOD)) evs.push(e);
+    await Promise.all(evs.filter((e) => !days.has(e.day)).map((e) => loadDay(e.day)));
+    const races = [];
+    for (const e of evs) {
+      const d = days.get(e.day);
+      if (!d || !d.field || d.void) continue;
+      const r = result(d);
+      if (r.done && races.length < 7) races.push({ nodes: d.field.nodes.map((x) => x.a), cuts: r.cuts, winner: r.winner });
+    }
+    history = races.length >= 3 ? races : null;
+    if (history) render();
+  }
   function picker(label, options, current, onPick, cls = "", round = null, df = null, withButton = true) {
     const rel = reliability(df);
     const want = round != null && drafts.has(round) ? drafts.get(round) : current;
@@ -443,9 +552,10 @@ import * as SP from "./js/lib/send-picks.js";
       const info = nodeInfo(a, df), r0 = rel.get(a), r = Number.isFinite(r0) && info && info.r ? r0 / info.r : r0;
       const b = el("button", { type: "button", class: "ln-card", style: `--node:${colorOf(a)}`, "aria-pressed": String(a === want),
         onclick: () => { if (round != null) drafts.set(round, a); render(); } },
-        badge(a, "sm"), el("b", { text: NAMES[a] || `${a.slice(0, 4)}…${a.slice(-3)}` }),
-        el("small", {}, el("span", { text: info ? (RULER ? `${fmt(Number(BigInt(info.own) / 100000000n), 0)} VHP` : `×${fmt(info.h, 2)}`) : "" }), el("span", { text: Number.isFinite(r) ? `${fmt(r * 100, 0)}% on par` : "" })),
-        el("span", { class: "ln-rel", "aria-hidden": "true" }, el("i", { style: `width:${Number.isFinite(r) ? Math.min(100, Math.round(r * 100)) : 0}%` })));
+        badge(a, "sm"), el("b", { text: nameOf(a) }),
+        el("small", {}, el("span", { text: info ? (RULER ? `${fmt(Number(BigInt(info.own) / 100000000n), 0)} VHP` : `${fmt(info.h, 2)} steps a block`) : "" }), el("span", { text: Number.isFinite(r) ? `${fmt(r * 100, 0)}% on par` : "" })),
+        el("span", { class: "ln-rel", "aria-hidden": "true" }, el("i", { style: `width:${Number.isFinite(r) ? Math.min(100, Math.round(r * 100)) : 0}%` })),
+        history ? el("small", { class: "ln-hist", text: L.recordLine(L.nodeRecord(history, a)) }) : null);
       if (sending) b.disabled = true;
       return b;
     }));
@@ -466,16 +576,43 @@ import * as SP from "./js/lib/send-picks.js";
       el("div", {}, el("h3", { text: title }), el("p", { text: line }), el("div", { class: "ln-pips", "aria-label": `${st.survived} of ${n - 1} cuts survived` }, ...pips)),
       el("div", { class: "ln-pts" }, String(st.points), el("small", { text: st.points === 1 ? "point" : "points" })));
   }
+  /** DoD-4 share: one button that copies the race result as plain text (Golf's kit). Nothing while the run is going. */
+  function shareRow(st, ev) {
+    const text = TESTNET ? "" : L.shareText(st, nameOf, dayTime(ev.start));
+    if (!text) return null;
+    const note = el("span", { class: "note", role: "status" }), pre = el("pre", { class: "ln-share", hidden: true, text });
+    const btn = el("button", { class: "btn", type: "button", onclick: async () => {
+      try { await navigator.clipboard.writeText(text); note.textContent = "Copied. Paste it anywhere."; }
+      catch { pre.hidden = false; note.textContent = "Select the text below and copy it."; }
+    } }, "Copy my race");
+    return el("div", { class: "ln-share-row" }, btn, note, pre);
+  }
+  /** "2026-12-02" → "Wed 2 Dec" (the recorder's day string; read as a calendar date, no time zone shift). */
+  function dayLabel(day) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+    if (!m) return day;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12));
+    return `${d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} ${+m[3]} ${d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}`;
+  }
   function renderMe(ev, df, res, st) {
     const box = $("me"), now = nowT(), who = me(), parts = [];
-    $("me-who").textContent = !picksContract ? "" : who ? `as ${nameOf(who)}${W.kind === "guest" ? " (guest: can play, can't win; this is a staked game)" : ""}` : "";
+    $("me-who").textContent = !picksContract ? "" : who ? `as ${nameOf(who)}${W.kind === "guest" ? " (playing free as a guest)" : ""}` : "";
     if (!picksContract) { box.replaceChildren(); return; }
     const nx = nextEntry(now), nf = days.get(nx.day);
     if (!who) {
-      box.replaceChildren(el("p", { class: "ln-cta", text: `Pick a node for the ${clock(nx.start)} drop` }),
-        el("p", { class: "note", style: "margin:0", text: TESTNET ? "Play free gives you a Test wallet with test KOIN in one tap." : "Connect a wallet to pick (Kondor, KOIN Vault or a guest wallet)." }),
-        ...(TESTNET ? [el("button", { class: "ln-go", type: "button", onclick: () => walletButton() }, "Play free")] : []));
+      const pl = TESTNET ? "" : prizeLine(boardWeek(board));
+      box.replaceChildren(el("p", { class: "ln-cta", text: `Pick a node for the ${clock(nx.start)} race` }),
+        el("p", { class: "note", style: "margin:0", text: TESTNET ? "Play free gives you a Test wallet with test KOIN in one tap."
+          : "A node is a computer that runs Koinos. Free, no crypto needed." }),
+        ...(pl ? [el("p", { class: "note", style: "margin:0", text: pl })] : []),
+        el("button", { class: "ln-go ln-go-big", type: "button", onclick: () => (TESTNET || !W || typeof W.connect !== "function" ? walletButton() : W.connect()) }, "Play free: pick a node"));
       return;
+    }
+    // IDEAS 3: the last finished race (board.json's `today`), once the page has moved on to another day's race.
+    const bt = board && board.today;
+    if (!TESTNET && bt && typeof bt.day === "string" && bt.day !== ev.day) {
+      const recap = L.recapLine(board, who, dayLabel(bt.day));
+      if (recap) parts.push(el("p", { class: "ln-recap", text: recap }));
     }
     // Fix-check LNF-25: between the lock and the start, your locked pick for the race about to start.
     const locked = df && df.field && now < ev.start && now >= lockAt(ev.round) ? picksFor(ev) : null;
@@ -485,15 +622,22 @@ import * as SP from "./js/lib/send-picks.js";
       // Audit LN-4: until your picks have been read, the page doesn't say you're not in (or out).
       if (!mineOk) parts.push(el("p", { class: "note", style: "margin:0", text: mineErr ? "Couldn't read your picks. Retrying…" : "Reading your picks…" }));
       else if (!st || !st.entered) parts.push(el("p", { class: "note", style: "margin:0", text: `You're not in the ${clock(ev.start)} event. Get in the next one below.` }));
-      else if (st.out) parts.push(runCard(st, df, res), el("p", { class: "note", style: "margin:0", text: `You're out: your node was cut at cut ${st.out}${st.backup && !st.jumped ? ` and your backup ${nameOf(st.backup)} was already out` : ""}. Points this event: ${st.points}.` }));
-      else parts.push(runCard(st, df, res));
-    } else if (df && df.field && res && res.done && st && st.entered) parts.push(runCard(st, df, res));
+      else if (st.out) parts.push(runCard(st, df, res), shareRow(st, ev), el("p", { class: "note", style: "margin:0", text: `You're out: your node was cut at cut ${st.out}${st.backup && !st.jumped ? ` and your backup ${nameOf(st.backup)} was already out` : ""}. Points this event: ${st.points}.` }));
+      else {
+        parts.push(runCard(st, df, res));
+        // IDEAS 2: where your node stands right now, on the arena's own luck order (ruler races only).
+        const V = RULER ? rulerView(df, now) : null;
+        const line = V ? L.whereNow(V.standing.map((x) => x.a), st.node, nameOf, { wouldGo: V.wouldGo, backup: st.backup, jumped: st.jumped, measured: V.luck.size > 0 }) : "";
+        if (line) parts.push(el("p", { class: "ln-where", role: "status", text: line }));
+      }
+    } else if (df && df.field && res && res.done && st && st.entered) parts.push(runCard(st, df, res), shareRow(st, ev));
     // The pick for the next event that is still open: your start node and an optional backup, sent together.
     const mineNext = myPicks.get(nx.round) || null;
     if (!nf || !nf.field) parts.push(el("p", { class: "note", style: "margin:0", text: `The field for the ${dayTime(nx.start)} event appears a few minutes after picks open, at ${clock(nx.opens)}.` }));
     else if (!nx.open) parts.push(el("p", { class: "note", style: "margin:0", text: `Picks for the ${dayTime(nx.start)} event open at ${clock(nx.opens)} (in ${dur(nx.opens - now)}).` }));
     else {
       const nodes = nf.field.nodes.map((x) => x.a), kS = `s:${nx.round}`, kB = `b:${nx.round}`;
+      if (!historyAsked) loadHistory(nx.start).catch(() => { /* history is optional */ });
       const start = drafts.has(kS) ? drafts.get(kS) : mineNext && mineNext.start;
       const backup0 = drafts.has(kB) ? drafts.get(kB) : mineNext && mineNext.backup;
       const backup = backup0 && backup0 !== start ? backup0 : null;
@@ -509,10 +653,12 @@ import * as SP from "./js/lib/send-picks.js";
         el("h3", { class: "ln-pick-h", text: "Backup (optional)" }),
         el("p", { class: "note", style: "margin:0 0 8px", text: "The first time your node is cut, your backup takes over automatically if it's still standing. One jump per event; riding the last node after a jump scores +3 instead of +5." }),
         picker("Backup", nodes.filter((a) => a !== start), backup, null, "ghost", kB, nf, false),
+        history ? el("p", { class: "note ln-hist-note", text: L.HISTORY_NOTE }) : null,
         backup ? el("button", { class: "btn ghost", type: "button", onclick: () => { drafts.set(kB, null); render(); } }, "No backup") : null,
         go));
     }
-    box.replaceChildren(...parts);
+    if (W.kind === "guest" && !TESTNET) { const pl = prizeLine(boardWeek(board)); if (pl) parts.push(el("p", { class: "note", style: "margin:0", text: pl })); }
+    box.replaceChildren(...parts.filter(Boolean));
   }
 
   /** Audit LN-22: the game as registered in the Picks contract. Its timing must be this page's rules; its lead and
@@ -735,7 +881,7 @@ import * as SP from "./js/lib/send-picks.js";
     unranked: TESTNET ? "On the testnet, wallets holding at least 1 test KOIN are ranked. Nothing here is paid." : "The Staked board is for wallets with at least 1 VHP staked in Last Node Standing that week. Everyone else plays on Free play.",
     // Free play (owner, 3 Nov; D-081): its own board. Its 2 + 1 VHP prize is switched OFF (prize-settings, game 13, from
     // week 3; owner 10 Nov: a new game ships with the free prize off). The owner turns it on with `npm run prizes -- on 13`.
-    free: TESTNET ? null : { show: 6, prize: "The Free play board pays no VHP prize for now. Players staked in Last Node Standing share its weekly bucket." },
+    free: TESTNET ? null : { show: 6, prize: "When the free prize is on, the top two each week win 2 VHP and 1 VHP; the play area says if it's on this week. Players staked in Last Node Standing share its weekly bucket." },
     // Medals: last week's free winners as the recorder settled them (board.json lastWeek.prizes; ties share).
     freeWinners: (part) => new Map((part && Array.isArray(part.prizes) ? part.prizes : []).filter((x) => x && isAddr(x.player) && (x.place === 1 || x.place === 2)).map((x) => [x.player, x.place])),
   }) : null;
@@ -779,7 +925,7 @@ import * as SP from "./js/lib/send-picks.js";
   (async () => {
     const picksReady = setupPicks().catch((e) => { if (TESTNET) say(String((e && e.message) || e)); });
     if (TESTNET) await picksReady;      // the test page's data folder comes from its testnet settings
-    await loadAll(); render(); renderBoard();
+    await Promise.all([loadAll(), TESTNET ? null : loadPrize()]); render(); renderBoard();
     await loadBlocks(); render();
     await picksReady; await loadMine(); render();
     setInterval(() => { if (!document.hidden) loadBlocks().then(render); }, 30000);

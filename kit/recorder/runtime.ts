@@ -15,10 +15,11 @@
 // The module never sees the clock, files or the network except through what this passes it.
 import fs from "node:fs";
 import path from "node:path";
-import { dayOf, isSunday, pad3, tally, weekHash, resolveRound, roundsChange, canon, sha256, isAddr, allTimeOf, KIT_FILE_VERSION, MAX_ROUNDS, MAX_FILE_BYTES, MAX_BEHIND_MS, MAX_PARTS_WEEK_BYTES, MAX_STATE_BYTES, MAX_EXTRAS_BYTES, rollingClock, rollingId, rollingNo, scheduleName, startDay, rollingProblem, MAX_SCHEDULE_BYTES, rollingCancelled, inScheduleWindow } from "../publish/check.inline.mjs";
+import { dayOf, isSunday, pad3, tally, seasonStakers, weekHash, resolveRound, roundsChange, canon, sha256, isAddr, allTimeOf, KIT_FILE_VERSION, MAX_ROUNDS, MAX_FILE_BYTES, MAX_BEHIND_MS, MAX_PARTS_WEEK_BYTES, MAX_STATE_BYTES, MAX_EXTRAS_BYTES, rollingClock, rollingId, rollingNo, scheduleName, startDay, rollingProblem, MAX_SCHEDULE_BYTES, rollingCancelled, inScheduleWindow } from "../publish/check.inline.mjs";
 import { clockFromState, rollingRounds, type VaultClock } from "./clock.ts";
 import { agree, budgeted, Budget, DEFAULT_BUDGETS, Disagree, OutOfBudget, ReadFailed, sameJson, toJson, type Budgets, type KitNode } from "./nodes.ts";
 import { Prev, Out, MAX_WRITE_BYTES, MAX_PARTS_WEEK_WRITE_BYTES } from "./store.ts";
+import { HEALTH_FILE, DEFAULT_FRESHNESS_HOURS, nextHealth, readHealth } from "./health.ts";
 import { decide, holdWeeks, releaseCode, releaseMatches } from "./lifecycle.ts";
 import { boardFor } from "./boards.ts";
 import { vaultFileFor } from "./vaultfile.ts";
@@ -40,11 +41,15 @@ export type KitGameCfg = {
   /** The first week the game records (game.json firstWeek; Fantasy, 14 Nov). Weeks before it are never read, recorded or
    *  alerted on, and no inputs file is made for them. Unset: every week, as before. */
   firstWeek?: number;
+  /** Recorder health (game.json "freshnessHours", default 3): a blocking warning older than this becomes one error. */
+  freshnessHours?: number;
   /** KG parts v1: write the week file as parts, one per UTC day or per round. */ parts?: "d" | "r";
   /** Phase 1b: the game scores from the VHP ruler's published data (manifest vhpData): ctx.vhp. */
   vhpData?: boolean;
   /** #G-24 Info: every decided round of a ruler game uses at least one ruler card (default on with vhpData). */
   cardPerRound?: boolean;
+  /** Card mode (game.json resultNeedsPicks): resultOf gets the round's picks in ctx.picks (per-player cards). */
+  resultNeedsPicks?: boolean;
   /** FC-9: the game publishes a write-once inputs file before each week opens (manifest inputsFile). */
   inputsFile?: boolean;
   /** How long before the week opens the inputs file is made (default 2 days: Saturday 00:00 UTC). */
@@ -81,6 +86,8 @@ export type RunOpts = {
   wall?: () => number;
   /** The runner's clock, to catch two stalled nodes (KC-7). The CLI passes Date.now; tests leave it out. */
   wallNow?: () => number;
+  /** Set by the run: the game time it used (recorder health stamps health.json with it). */
+  clockOut?: { now: number };
   /** Phase 1b: the vhp-data folder the workflow fetched (read-only), for a vhpData game. */
   vhpDir?: string;
   /** Tests only: a ruler ledger instead of a folder. */
@@ -91,6 +98,9 @@ export type RunOpts = {
   published?: Record<string, { dir: string; cfg: { game: number; genesis: number; weekMs?: number; sundayFunRound: boolean; inputsFile?: boolean } }>;
 };
 
+/** M-971: the kit runs every 30 minutes (:07 and :37); a rolling round's cancel email is sent by the run whose window
+ *  (the 30 minutes up to it) holds the round's cancel time. */
+export const CANCEL_ALERT_WINDOW_MS = 30 * 60000;
 export type RunResult = { week: number | null; state: string; alerts: Alerts; written: string[] };
 
 const HOUR = 3600000, MIN = 60000;
@@ -148,7 +158,7 @@ const stateList = (m: States<any>) => [...m.entries()].sort((x, y) => (x[0] < y[
 
 /** One node's picks for the week from the Picks contract (every round's pickRound, and each extra source's rounds) and
  *  the vault stakes of every wallet that picked or carries a state. */
-async function readPicksWeek(m: GameModule<any, any, any>, node: KitNode, vault: NodeReader, budget: Budget, game: number, w: number, now: number, span: any, rounds: Round[], carried: string[]): Promise<SourceRead<any, any>> {
+async function readPicksWeek(m: GameModule<any, any, any>, node: KitNode, vault: NodeReader, budget: Budget, game: number, w: number, now: number, span: any, rounds: Round[], carried: string[], live = false): Promise<SourceRead<any, any>> {
   const [main, ...extras] = sourcesOf(m);
   if (!Number.isSafeInteger(main.gameId)) throw new Error("picks-contract needs a gameId");
   const pr = budgeted(node.contract("picks"), budget);
@@ -169,8 +179,10 @@ async function readPicksWeek(m: GameModule<any, any, any>, node: KitNode, vault:
   }
   const wallets = new Set<string>(carried);
   for (const xs of picks.values()) for (const p of xs) wallets.add(p.wallet);
-  const st = await readVaultStakes(vault, game, [...wallets], w, now);
-  return { active: st.live, picks, extra, stakes: st.stakes, min: st.min };
+  // B3: an open copy (K4) doesn't read the week's stakes (the vault's are read only after the week ends, RECORDER §2.5):
+  // every wallet shows as free play until the week's own run, and the file says so (stakesUnread).
+  const st = await readVaultStakes(vault, game, [...wallets], w, now, live);
+  return live ? { active: st.live, picks, extra, stakes: st.stakes, min: st.min, unread: true } : { active: st.live, picks, extra, stakes: st.stakes, min: st.min };
 }
 
 /** One hourly run of one game. Throws (writing nothing) on a stop: missing last files, a node failure or disagreement. */
@@ -190,7 +202,8 @@ export async function runGame(m: GameModule<any, any, any>, cfg: KitGameCfg, o: 
   // Repo Lens #G-79 G79-5: one read budget (reads and minutes) across the main and the live pass, so a liveWeek run
   // stays inside the job's 30-minute timeout; the live pass gets only what is left (running out is a warning).
   const budget = new Budget({ ...DEFAULT_BUDGETS, ...(cfg.budgets ?? {}) }, o.wall);
-  const r = await runOnce(m, cfg, { ...o, live: false }, budget);
+  const clk = { now: 0 };
+  const r = await runOnce(m, cfg, { ...o, live: false, clockOut: clk }, budget);
   // K4 (Survivor): a liveWeek game also writes an open copy of the current week every run, with the rounds decided so
   // far, so players see each day's result the next morning. It has no vault file and adds nothing to the all-time
   // board; it never stops last week's run (a failure is a warning).
@@ -207,6 +220,17 @@ export async function runGame(m: GameModule<any, any, any>, cfg: KitGameCfg, o: 
     let n = 0;
     try { n = fs.statSync(path.join(o.out, rel)).size; } catch { continue; }
     if (n > CAPACITY_WARN_BYTES) r.alerts.warnings.push(`${rel} is ${(n / 1048576).toFixed(2)} MB, over 60% of the 2 MB publish cap (CAPACITY_STANDARD rule 2): plan a split before it reaches the cap`);
+  }
+  // Recorder health (claude/architecture/RECORDER-HEALTH-DESIGN-2026-12-02.md): every run that read the clock writes
+  // health.json; a blocking warning first seen longer ago than the game's freshness target becomes one error.
+  if (clk.now) {
+    let was: unknown = null;
+    try { was = JSON.parse(fs.readFileSync(path.join(o.prev, HEALTH_FILE), "utf8")); } catch { /* none yet */ }
+    const { health, errors } = nextHealth(readHealth(was), clk.now, cfg.freshnessHours ?? DEFAULT_FRESHNESS_HOURS, r.alerts.warnings);
+    r.alerts.errors.push(...errors);
+    fs.mkdirSync(o.out, { recursive: true });
+    fs.writeFileSync(path.join(o.out, HEALTH_FILE), JSON.stringify(health) + "\n");
+    if (!r.written.includes(HEALTH_FILE)) r.written.push(HEALTH_FILE);
   }
   return r;
 }
@@ -238,6 +262,7 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
       now = wall;
     }
   }
+  if (o.clockOut && !o.live) o.clockOut.now = now;
   const cw = clock.weekOf(now);
   const out = new Out(o.out);
   const owner = holdWeeks(o.holdWeeks);
@@ -271,7 +296,7 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
     try { if (o.vhpLedger) L = o.vhpLedger; else { if (!o.vhpDir) throw new Error("no vhp-data folder was given"); L = V.loadLedger(o.vhpDir); } }
     catch (e) { alerts.warnings.push(`the ruler's data couldn't be loaded this run (${(e as Error).message}): rounds that need it stay pending`); }
     if (L && Number.isSafeInteger(L.to)) vhpTo = L.to;
-    const stub = (why: string) => ({ to: -1, loaded: false, ruleVersion: V.RULE_VERSION, card() { throw new V.NotYet(`not yet: ${why}`); } });
+    const stub = (why: string) => ({ to: -1, loaded: false, ruleVersion: V.RULE_VERSION, card(): any { throw new V.NotYet(`not yet: ${why}`); }, signer(): string { throw new V.NotYet(`not yet: ${why}`); }, signedCount(): number { throw new V.NotYet(`not yet: ${why}`); }, producersAt(): any { throw new V.NotYet(`not yet: ${why}`); } });
     vhpLoaded = !!L;
     pinsOf = V.pinsOf;
     vhpIn = L ? V.vhpFor(L, usedInputCards) : stub("the ruler's data isn't loaded this run");
@@ -305,6 +330,23 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
     }
     if (x !== y) throw new Disagree(`the first block at ${new Date(ms).toISOString()}`, x, y);
     return x;
+  };
+  // Card mode: ctx.blockIdAt(h): an irreversible block's id, the same on both nodes (memoized per run).
+  const idDone = new Map<number, Promise<string>>();
+  const blockIdBoth = (h: number): Promise<string> => {
+    if (!Number.isSafeInteger(h) || h < 1) return Promise.reject(new Error(`blockIdAt: ${h} isn't a height`));
+    let p = idDone.get(h);
+    if (!p) {
+      p = (async () => {
+        const lib = await pin();
+        if (h > lib) { const e: any = new NotYet(`not yet: block ${h} isn't irreversible on both nodes (${lib})`); if (libsDiffer) e.lagging = true; throw e; }
+        const [x, y] = await Promise.all([charged(A).blockId!(h), charged(B).blockId!(h)]);
+        if (x !== y) throw new Disagree(`block ${h}'s id`, x, y);
+        return x;
+      })();
+      idDone.set(h, p);
+    }
+    return p;
   };
   const blockAtA = blockAtBoth, blockAtB = blockAtBoth;
   const chainOf = (_rd: unknown) => blockAtBoth;
@@ -365,7 +407,10 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
         alerts.notes.push(`round ${id}: its schedule file was made (starts ${new Date(start).toISOString()})`);
       } catch (e) {
         if (!(isNotYet(e) || e instanceof Disagree || e instanceof OutOfBudget || e instanceof ReadFailed)) throw e;
-        alerts.errors.push(`round ${id}'s schedule file couldn't be made this run (${(e as Error).message}): without one by ${new Date(c.cancelAt(n)).toISOString()} the round is cancelled for everyone (D-344)`);
+        // M-828 / M-905 (Sun 29 Nov): "the ruler's data isn't there yet" is the designed wait and usually clears on a later
+        // run, so it is a warning (no email). A disagreement or a failed read stays an error. The owner is emailed when a
+        // round is actually cancelled (below, in the week's rounds).
+        (isNotYet(e) ? alerts.warnings : alerts.errors).push(`round ${id}'s schedule file couldn't be made this run (${(e as Error).message}): without one by ${new Date(c.cancelAt(n)).toISOString()} the round is cancelled for everyone (D-344)`);
         // R5-17: a window wider than one slot holds several starts. A later start's file is never made while an earlier
         // start whose window is still open has none: it would carry the queue without that start, and the earlier file,
         // made on a later run, would fork the queue. The later starts wait for the next run; once the earlier window
@@ -373,6 +418,18 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
         break;
       }
     }
+    // M-971 (Mon 30 Nov, Repo Lens 1 and 5): the owner hears about a cancel AT the cancel time (start − cancelAfterMin),
+    // whether or not the week is published live (liveWeek): one error line naming the rounds whose cancel time fell since
+    // the last run (one kit run every CANCEL_ALERT_WINDOW_MS, so each cancel is in exactly one run's window).
+    const late: string[] = [];
+    const D = c.start(0) - c.cancelAt(0);
+    for (let n = c.firstAtOrAfter(now - CANCEL_ALERT_WINDOW_MS + D + 1); c.cancelAt(n) <= now; n++) {
+      const id = rollingId(n);
+      if (prev.schedule(id) || scheduleBodies!.has(id)) continue;   // published, or made this run
+      if (cfg.firstWeek !== undefined && clock.weekOf(c.start(n)) < cfg.firstWeek) continue;
+      late.push(id);
+    }
+    if (late.length) alerts.errors.push(`${late.length} round(s) cancelled for everyone: no schedule file by the cancel time (D-344): ${late.join(", ")}`);
   }
 
   const w = o.live ? cw : cw - 1;
@@ -381,9 +438,10 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   // switched on mid-season doesn't raise the backstop or "no inputs file" every hour for weeks it never played. It can't
   // skip a week already final (firstWeek moved past a paid week): that is an error and the week is recorded as usual.
   if (cfg.firstWeek !== undefined && w < cfg.firstWeek) {
-    // Repo Lens #G-79 G79-2: any published week file at or after this week (pending too, not only finals) means firstWeek
-    // was moved past a recorded week: never dropped silently.
-    const fin = prev.weeks().filter((x) => x >= w);
+    // Repo Lens #G-79 G79-2: any published week file from this week up to (not including) firstWeek (pending too, not
+    // only finals) means firstWeek was moved past a recorded week: never dropped silently. The first week's own files
+    // (a liveWeek game's open copy, published during that week) are not such a week (Survivor, Thu 3 Dec: kit-alerts red).
+    const fin = prev.weeks().filter((x) => x >= w && x < cfg.firstWeek!);
     if (!fin.length) {
       log(`${cfg.slug}: week ${w} is before the game's first week (${cfg.firstWeek}): nothing to read or record.`);
       return { week: null, state: "before-first-week", alerts, written: out.written };
@@ -393,6 +451,26 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   const span = clock.span(w), due = clock.due(w);
   const pw = prev.week(w);
   weekPins = pw ? pinsOf(pw.cards) : undefined;
+  // K1: a season game's season start: the previous week's season while it lasts; else (the first week, a reset week,
+  // or the week after a season's last) this week.
+  const seasonStartOf = (): number => {
+    const pwk = prev.week(w - 1), ps = pwk && Number.isSafeInteger(pwk.season) ? (pwk.season as number) : null;
+    return o.resetFromWeek !== w && ps !== null && w - ps < cfg.seasonWeeks! ? ps : w;
+  };
+  // B3 (K9, J12-2): a season game's published rounds this season by id, decided with their "card" or by the game's
+  // "fallback" (K8): the season's earlier week files and this week's published copy (open, pending or final). Only a
+  // season game gets it (ctx.decided in inputsFor and resultOf).
+  let decided: Map<string, "card" | "fallback"> | undefined;
+  if (cfg.seasonWeeks) {
+    decided = new Map();
+    const add = (f: any) => {
+      if (!f) return;
+      const fb = new Set((Array.isArray(f.fallbacks) ? f.fallbacks : []).map((x: any) => x[0]));
+      for (const r of f.rounds) if (r[3] === "s" || r[3] === "v") decided!.set(r[0], fb.has(r[0]) ? "fallback" : "card");
+    };
+    for (let u = seasonStartOf(); u < w; u++) add(prev.week(u));
+    add(pw);
+  }
 
   // Holds: the owner's release of a HOLD file must name its week and code exactly (Block X's rule). The publish job
   // checks the same variable itself, so a run can't release its own hold (KC-3).
@@ -445,7 +523,14 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   if (cfg.game !== 1) {
     const ga = await agree(`game ${cfg.game}'s vault registration`, () => va.read("get_game", { game: cfg.game, week: String(w) }), () => vb.read("get_game", { game: cfg.game, week: String(w) }));
     earns = gameEarnsWeek(ga, w);
-    if (!earns) alerts.notes.push(`week ${w}: game ${cfg.game} doesn't earn this week in the vault (not registered, before its from_week, or stopped): no vault file (FC-26)`);
+    if (!earns) {
+      // Recorder health, RL1's gap 2: a game that is NOT REGISTERED or STOPPED while wallets have stakes in it this week
+      // is an error (stakes nobody pays). Before its from_week it stays a note (stakes may be placed ahead of the start).
+      const g = ga?.game, last = Number(g?.last_week_plus_one ?? 0);
+      const stopped = !g || (Number.isSafeInteger(last) && last !== 0 && w + 1 > last);
+      const staked = stopped && [...(ra?.stakes?.values() ?? [])].some((st) => !st.voided && BigInt(st.stake || "0") > 0n);
+      (staked ? alerts.errors : alerts.notes).push(`week ${w}: game ${cfg.game} doesn't earn this week in the vault (not registered, before its from_week, or stopped): no vault file (FC-26)${staked ? ". Wallets have stakes in it this week: check the game's vault registration" : ""}`);
+    }
   }
 
   // The week's inputs. FC-9 games score on their published inputs file (what players saw), recounted here on both
@@ -475,7 +560,8 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   } else if (m.inputsFor) {
     // Inputs the game reads itself (cards, seeding, prices), on both nodes; they must agree (KC-30).
     try {
-      inputs = await agree(`week ${w}'s inputs`, () => m.inputsFor!(span, { now, inputs: ra?.inputs, read: va, published: before(w), vhp: vhpIn, blockAt: blockAtA }), () => m.inputsFor!(span, { now, inputs: ra?.inputs, read: vb, published: before(w), vhp: vhpIn, blockAt: blockAtB }));
+      const dc = decided ? { decided } : {};
+      inputs = await agree(`week ${w}'s inputs`, () => m.inputsFor!(span, { now, inputs: ra?.inputs, read: va, published: before(w), vhp: vhpIn, blockAt: blockAtA, ...dc }), () => m.inputsFor!(span, { now, inputs: ra?.inputs, read: vb, published: before(w), vhp: vhpIn, blockAt: blockAtB, ...dc }));
     } catch (e) {
       if (!isNotYet(e)) throw e;
       alerts.warnings.push(`week ${w}: its inputs aren't readable yet (${(e as Error).message}); nothing recorded this run`);
@@ -513,7 +599,7 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   if (ids.size !== rounds.length) throw new Error(`${cfg.slug}: roundsFor gave a round id twice`);
   if (!ra) {
     const carried = carry ? [...carry.keys()] : [];
-    const [x, y] = await Promise.all([readPicksWeek(m, A, va, budget, cfg.game, w, now, span, rounds, carried), readPicksWeek(m, B, vb, budget, cfg.game, w, now, span, rounds, carried)]);
+    const [x, y] = await Promise.all([readPicksWeek(m, A, va, budget, cfg.game, w, now, span, rounds, carried, !!o.live), readPicksWeek(m, B, vb, budget, cfg.game, w, now, span, rounds, carried, !!o.live)]);
     if (!sameJson(x, y)) throw new Disagree(`week ${w}'s picks or stakes`, toJson(x), toJson(y));
     ra = x;
     if (ra.active === false) {
@@ -527,29 +613,31 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   // with a counted stake (peak >= the week's min, not voided) in any week of the season so far. The first week, a
   // reset week, or the week after a season's last starts a new season; earlier season weeks must be final (nothing
   // guessed), except for the current week's open copy (display only).
-  let seasonCtx: { seasonStaked: Set<string>; seasonStart: number; seasonWeek: number } | undefined;
+  // B3 (K1b, D-212): firstStaked, the wallets with a counted stake in the season's FIRST week (this week's, in the
+  // first week; else from the first week's file); in later weeks only they can be paid (tally, the publish check).
+  let seasonCtx: { seasonStaked: Set<string>; firstStaked: Set<string>; seasonStart: number; seasonWeek: number } | undefined;
   if (cfg.seasonWeeks) {
-    const sw = cfg.seasonWeeks, pwk = prev.week(w - 1);
+    const pwk = prev.week(w - 1);
     const reset = o.resetFromWeek === w;
     if (!pwk && !reset && prev.weeks().some((x) => x < w - 1 && !(cfg.firstWeek !== undefined && x < cfg.firstWeek))) {
       alerts.errors.push(`week ${w} waits on week ${w - 1}, which has no week file although earlier weeks do: its season isn't known, so nothing is recorded for week ${w} (K1). Recover week ${w - 1}, or set ${cfg.slug.toUpperCase().replace(/-/g, "_")}_RESET_FROM_WEEK=${w}`);
       return { week: w, state: "waiting", alerts, written: out.written };
     }
-    const ps = pwk && Number.isSafeInteger(pwk.season) ? (pwk.season as number) : null;
-    const start = !reset && ps !== null && w - ps < sw ? ps : w;
+    const start = seasonStartOf();
     const staked = new Set<string>();
     const minNow = BigInt(ra.min);
-    for (const [a, st] of ra.stakes) if (!st.voided && BigInt(st.peak) >= minNow) staked.add(a);
+    // AB-070 (D-1015): voided is ignored for the season's board (a mid-season withdrawal keeps it); payment still skips it.
+    for (const [a, st] of ra.stakes) if (BigInt(st.peak) >= minNow) staked.add(a);
     for (let u = start; u < w; u++) {
       const f = prev.week(u);
       if (!f || (f.state !== "final" && !o.live)) {
         alerts.errors.push(`week ${w} waits on week ${u}, an earlier week of its season, which ${f ? "isn't final" : "has no week file"}: who staked this season isn't known yet (K1)`);
         return { week: w, state: "waiting", alerts, written: out.written };
       }
-      const fm = BigInt(f.min);
-      for (const p of f.players as [string, string, string, number][]) if (!p[3] && BigInt(p[2]) >= fm) staked.add(p[0]);
+      for (const a of seasonStakers(f)) staked.add(a);
     }
-    seasonCtx = { seasonStaked: staked, seasonStart: start, seasonWeek: w - start + 1 };
+    const firstStaked = new Set<string>(start === w ? staked : seasonStakers(prev.week(start)));
+    seasonCtx = { seasonStaked: staked, firstStaked, seasonStart: start, seasonWeek: w - start + 1 };
   }
 
 
@@ -562,9 +650,12 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   // K8: rounds decided this run by the game's fallback rule, [round, at, why]; and the published copy's (fixed).
   const fallbackOf = new Map<string, [string, number, string]>();
   const pubFallbacks = new Map<string, [string, number, string]>((Array.isArray(pw?.fallbacks) ? pw.fallbacks : []).map((f: any) => [f[0], f]));
+  // Card mode: the round's picks (sorted by wallet, copies), only for a game that declares resultNeedsPicks.
+  const sortedPicks = (id: string) => (ra.picks.get(id) ?? []).slice().sort((x, y) => (x.wallet < y.wallet ? -1 : 1)).map((p) => ({ ...p }));
+  const picksCtx = (r: Round) => (cfg.resultNeedsPicks ? { picks: sortedPicks(r.id), picksOf: (id: string) => sortedPicks(String(id)), blockIdAt: blockIdBoth } : {});
   const resultOf = async (r: Round, rd: NodeReader) => {
     if (!cfg.vhpData) {
-      try { return await m.resultOf(r, rd, inputs, cfg.rolling ? { blockAt: chainOf(rd), schedule: prev.schedule(r.id)?.body } : { blockAt: chainOf(rd) }); }
+      try { return await m.resultOf(r, rd, inputs, cfg.rolling ? { blockAt: chainOf(rd), schedule: prev.schedule(r.id)?.body, ...picksCtx(r) } : { blockAt: chainOf(rd), ...(decided ? { decided } : {}), ...picksCtx(r) }); }
       catch (e) { if (isNotYet(e)) { notYet.add(r.id); if ((e as any).lagging) lagging.add(r.id); return PENDING; } throw e; }
     }
     const mine = new Map<string, any>();
@@ -580,7 +671,7 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
       const text = String(why ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_FALLBACK_WHY) || "no ruler card";
       fb = [r.id, at, text];
     };
-    try { res = await m.resultOf(r, rd, inputs, cfg.rolling ? { vhp: vhpRound!(mine), blockAt: chainOf(rd), fallback, schedule: prev.schedule(r.id)?.body } : { vhp: vhpRound!(mine), blockAt: chainOf(rd), fallback }); }
+    try { res = await m.resultOf(r, rd, inputs, cfg.rolling ? { vhp: vhpRound!(mine), blockAt: chainOf(rd), fallback, schedule: prev.schedule(r.id)?.body, ...picksCtx(r) } : { vhp: vhpRound!(mine), blockAt: chainOf(rd), fallback, ...(decided ? { decided } : {}), ...picksCtx(r) }); }
     catch (e) { if (isNotYet(e)) { notYet.add(r.id); if ((e as any).lagging) lagging.add(r.id); return PENDING; } throw e; }
     for (const [k, v] of mine) usedWeekCards.set(k, v);
     if (fb && res !== PENDING) fallbackOf.set(r.id, fb);
@@ -604,6 +695,7 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
   // The published (pending) copy's rounds by id, by wallet address: a round that can't be re-read keeps them.
   // #G-69 G69-1: the final copy's too, so a round this run can't decide keeps its published result (below).
   const pubRounds = new Map<string, any[]>();
+  const newlyCancelled: string[] = [];
   if (pw) for (const r of pw.rounds) pubRounds.set(r[0], resolveRound(pw, r));
   let keptPublished = false;
   // #G-69 G69-1 (the Ruler chat): vhp-data only grows at its end, so data that ends before the published copy's is a
@@ -636,7 +728,8 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
     // Rolling rounds (D-344): no published schedule file by its cancel time = cancelled for everyone (void); the queue
     // is unchanged (the game reads only the schedules that exist). The publish check refuses a later schedule file.
     const cancelled = !!cfg.rolling && rollingCancelled(cfg, rollingNo(r.id)!, now, !!prev.schedule(r.id));
-    if (cancelled) { status = "v"; if (now >= r.resolvesAt && !pubRounds.get(r.id)) alerts.notes.push(`round ${r.id}: cancelled (no schedule file was published by its cancel time, D-344)`); }
+    // A cancelled round is recorded here; the owner's email went out at its cancel time (M-971, the schedule loop).
+    if (cancelled) { status = "v"; if (now >= r.resolvesAt && !pubRounds.get(r.id)) newlyCancelled.push(r.id); }
     else if (now >= r.resolvesAt) {
       try {
         const same = m.same ?? sameJson;
@@ -700,6 +793,8 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
       dispRows.set(r.id, new Map(rows.map(([a]) => [a, m.partCols!.row(pm.get(a) ?? null, st?.get(a) ?? null)])));
     }
   }
+  // The cancel email itself goes out at the cancel time (M-971, the schedule loop above); here only a note.
+  if (newlyCancelled.length) alerts.notes.push(`${newlyCancelled.length} round(s) recorded as cancelled (D-344): ${newlyCancelled.slice(0, 12).join(", ")}${newlyCancelled.length > 12 ? ", …" : ""}`);
   const body: any = { v: KIT_FILE_VERSION, game: cfg.game, week: w, start: span.start, end: span.end, min: ra.min, state: "pending", seen: { hash: "", at: 0 }, rounds: roundsOut, players };
   if (inputsHash) body.inputs = inputsHash;
   if (carry) { body.carry = stateList(carry); body.next = stateList(next as States<any>); }
@@ -724,6 +819,8 @@ async function runOnce(m: GameModule<any, any, any>, cfg: KitGameCfg, o: RunOpts
     for (const f of fbs) if (!pubFallbacks.has(f[0])) alerts.errors.push(`round ${f[0]}: no ruler card 48 h after it ended, so it was decided by the game's fallback rule (${f[2]}); recorded in the week file`);
   }
   if (seasonCtx) body.season = seasonCtx.seasonStart;
+  if (seasonCtx && seasonCtx.seasonStart < w) body.firstStaked = [...seasonCtx.firstStaked].sort();
+  if (o.live && ra.unread) body.stakesUnread = true;
   if (cfg.vhpData) {
     // Never backwards: the larger of this run's and the published copy's (a run without data keeps the published one).
     const to = Math.max(vhpTo ?? -1, pubTo ?? -1);

@@ -50,6 +50,7 @@ import { pobAbi } from "./token-abi.ts";
 import { formatProduction, loadSigners, signerFromBlockItem, type SignedBlock } from "./production.ts";
 import { contractManaVerdict } from "./mana.ts";
 import { contractMetadata, checkMeta, sha256OfMeta, type Check } from "./chaincheck.ts";
+import { watchedContracts, codeWatch } from "./code-watch.ts";
 import { vaultView, vaultResultsPass, vaultFinalizePass, vaultAlerts, recentGameWeeks, vaultStatus, sharedRulesWeek, questionWeekShared, testWeeks, type VaultCtx, type VaultMemo, type SendResult } from "./vault.ts";
 import { writeSummary } from "./alert-summary.mjs";
 
@@ -203,6 +204,8 @@ type BotState = {
   /** For each open question (by paramsHash): how many VHP readings the bot has recorded and the newest one's height.
    *  An older, validly sealed list put back in the question file is noticed against this (audit F-02). */
   vhpLists?: Record<string, { n: number; last: number }>;
+  /** Audit AB-057: the authorize switches of Race picks, Picks and the Mana sponsor as last seen (bot/code-watch.ts). */
+  codeFlags?: Record<string, string>;
   /** The Desk as last seen (audit D1-04): its settings, KOIN balance and total KOIN paid out by swaps. */
   desk?: { settings: string; koin: string; koinOut: string; at: number };
   /** The vault's game list as last seen (v6): a change is reported once. */
@@ -249,6 +252,9 @@ export type Ctx = {
   dryRun: boolean;
   /** Runs the question generator (generator.ts) with these arguments. Returns true on success. */
   generator: (args: string[]) => { ok: boolean; output: string };
+  /** Optional (late-round fix, Wed 2 Dec): read the block history into the cache while the release run waits, so the
+   *  generator at release only reads the last few minutes. Not set in tests (they count generator calls). */
+  warmBlocks?: () => { ok: boolean; output: string };
   /** Saves game-data/ to the repo (scheduled bot only) so a crash can never lose a posted question's details. */
   checkpoint: (message: string) => void;
   /** Recent irreversible blocks (height + producer), for the production health check. */
@@ -626,6 +632,13 @@ async function healthPass(ctx: Ctx, bs: BotState) {
     if (o !== 0 && o !== 1000) ownerAlert(`orphan-outcome:${id}:${o}:${q?.data_hash ?? ""}`, `Orphan question #${id} (it matches no question file) has outcome ${o} on chain, not VOID. Only the operator key or the owner key can set that: if you did not, a key may be compromised. The owner can void it with correct_question.`);
   }
   if (ctx.desk) await deskHealth(ctx, bs, ownerAlert);
+  // Audit AB-057: Race picks, Picks and the Mana sponsor take new code from their own key, two of them at once, so their
+  // code is checked hourly too (bot/code-watch.ts), against the wasmSha256 each deployment file on main records.
+  if (ctx.metadata && ctx.chain.kind === "koinos") {
+    const w = watchedContracts((f) => { try { return readJson(f, null); } catch { return null; } });
+    if (w.missing.length) ownerAlert(`code-watch-files:${w.missing.join(",")}`, `The code watch can't check ${w.missing.join(", ")}: no contract address or wasmSha256 in the file (audit AB-057).`);
+    bs.codeFlags = await codeWatch(w.list, ctx.metadata, bs.codeFlags ?? {}, ownerAlert, (t) => log(t));
+  }
   // v6: game announcements, changes to the game list, owner corrections and voided game weeks.
   const view = await vaultView(ctx.chain);
   if (view) bs.games = vaultAlerts(view, st, await recentGameWeeks(ctx.chain, view, st.weeksClosed, st.c), ownerAlert, bs.games);
@@ -1021,12 +1034,26 @@ export async function postPass(ctx: Ctx, bs: BotState) {
   if (wait <= 0) return; // (it opened meanwhile: the next run posts it)
   if (!ctx.dryRun && ctx.releaseWaitMs && wait <= ctx.releaseWaitMs) {
     log(`  the next questions (${next.label}) come out at ${utc(releaseAt)}: waiting ${Math.ceil(wait / 1000)} s for it`);
-    await new Promise((r) => setTimeout(r, wait + 5_000));
+    // Late-round fix (7 PM round of Wed 2 Dec posted 22 min late): read the block history now, while we wait anyway.
+    let warmed = 0;
+    if (ctx.warmBlocks && wait > 60_000) {
+      const t0 = Date.now(), w0 = ctx.warmBlocks();
+      warmed = Date.now() - t0;
+      log(`  block history read in ${Math.round(warmed / 1000)} s while waiting${w0.ok ? "" : ` (it failed; the release reads it then):\n${tail(w0.output)}`}`);
+    }
+    await new Promise((r) => setTimeout(r, Math.max(0, wait - warmed) + 5_000));
     // The chain's clock can trail by a block or two: one more short wait at most, then leave it to the next run.
     ctx.releaseWaitMs = ctx.releaseWaitMs > 60_000 ? 60_000 : 0;
     return postPass(ctx, bs);
   }
   if (!current && !ctx.quiet) log(`  the next questions (${next.label}) come out at ${utc(releaseAt)}`);
+}
+
+/** A round posted more than this after it opened goes on the problems list (normal: about 2 minutes). */
+export const LATE_POST_MS = 10 * 60_000;
+/** The last few non-empty lines of a program's output, for the log. */
+export function tail(out: string, n = 6): string {
+  return String(out ?? "").split("\n").map((l) => l.trimEnd()).filter(Boolean).slice(-n).map((l) => `    ${l.slice(0, 200)}`).join("\n");
 }
 
 /** Generate (once), seal and post the questions of the round open now. */
@@ -1049,12 +1076,15 @@ async function postRound(ctx: Ctx, bs: BotState, st: Awaited<ReturnType<typeof s
     const maxEnd = height + Math.floor((wEnd + st.closeDelay - time) / MAX_BLOCK_MS) - RESOLVE_MARGIN - RESOLVE_SLACK;
     log(`  releasing ${label} (vault week ${w}, day ${dd + 1}) — answers close ${utc(lockTime)}; watched blocks from ${windowStart}`);
     if (ctx.dryRun) { log(`  [dry run] would run the generator and post its questions`); return; }
+    const genStart = Date.now();
     const g = ctx.generator(["release", "--label", label, "--week", String(w), "--day", String(dd), "--count", String(current.count), ...(roundsOfWeek(w, cap).length > 1 ? ["--avoid-overlap"] : []),
       // More questions a week than 30: each producer may be in proportionally more of them (game.json's cap is for 30).
       ...(weekTotal(w, cap) > BASE_CAP ? ["--max-uses", String(Math.ceil((4 * weekTotal(w, cap)) / BASE_CAP))] : []),
       "--lock-height", String(windowStart - 1), "--lock-time", String(lockTime), "--max-end", String(maxEnd)]);
     // Every active producer stays in the game (owner decision on audit F-09); the generator's weekly cap
     // (game.json "maxUsesPerWeek") keeps any one node out of too many questions.
+    // Late-round fix: say how long the generator took, and its last lines, even when it works (a slow round explains itself).
+    log(`  the generator took ${Math.round((Date.now() - genStart) / 1000)} s${g.ok ? `; its last lines:\n${tail(g.output)}` : ""}`);
     if (!g.ok) {
       if (/Too late/i.test(g.output)) {
         writeJson(file, { date: label, week: w, day: dd + 1, questions: [], skipped: "too late to release today's questions" });
@@ -1095,6 +1125,7 @@ async function postRound(ctx: Ctx, bs: BotState, st: Awaited<ReturnType<typeof s
     }
   }
   await scanIds(ctx, bs); // a previous run may have posted some of these already (crash before saving)
+  let saidLate = false;
   for (let i = 0; ; i++) {
     const cur: DayFile = readJson(file); // re-read every time: scanIds may have linked questions meanwhile
     if (i >= cur.questions.length) break;
@@ -1140,6 +1171,12 @@ async function postRound(ctx: Ctx, bs: BotState, st: Awaited<ReturnType<typeof s
     const id = before.nextId;
     const onChain = (await ctx.chain.read("get_question", { id })).question;
     if (String(onChain?.params_hash ?? "").replace(/^0x/, "").toLowerCase() === q.paramsHash.toLowerCase() && bs.checkedUpTo === id) {
+      // Late-round fix: a round whose first question goes on chain more than 10 minutes after it opened is said aloud.
+      const late = before.time - current.releaseAt;
+      if (!saidLate && late > LATE_POST_MS && late < current.lockTime - current.releaseAt) {
+        saidLate = true;
+        ctx.problems.push(`${label}: its questions went on chain ${Math.round(late / 60_000)} minutes after the round opened (normally about 2). Players could answer, but later than usual. The bot log shows how long the generator took.`);
+      }
       q.chainId = id;
       bs.checkedUpTo = id + 1;
       writeJson(file, cur);
@@ -2147,12 +2184,15 @@ export function generatorRunner(dir: string, extra: string[] = []) {
   };
 }
 
-/** For the website's producer lookup: the last two days of blocks (signer, time, transaction count) as one compact
- *  file, so a visitor's browser reads one file instead of ~144 requests to the public node. The bot holds no push
+/** For the website's producer lookup: the last seven days of blocks plus 2 hours (signer, time, transaction count) as
+ *  one compact file, so a visitor's browser reads one file instead of up to ~1,000 requests to the public node. Owner
+ *  7:05 PM, 2 Dec: "Last 3 days" / "Last 7 days" were slow because the old 2-day file didn't reach back far enough, so
+ *  the page read everything from the chain. 7 days = 201,600 blocks (the page's MAX_BLOCKS); the extra 2,400 cover the
+ *  bot's hour of lag behind the chain top. About 1.8 MB (about 0.5 MB gzipped). The bot holds no push
  *  token (audit H-1): it writes the file to SNAPSHOT_OUT, and the workflow's publish job checks its shape and puts it
  *  on the branch "blocks-data" as a single commit that is replaced every run (no history piles up). Display only:
  *  the page spot-checks it against the chain and falls back to reading blocks itself if anything differs. */
-const SNAPSHOT_BLOCKS = 57_600;
+export const SNAPSHOT_BLOCKS = 204_000;
 export function publishBlockSnapshot(P: Paths) {
   const out = E.SNAPSHOT_OUT;
   if (!out) return;
@@ -2237,7 +2277,7 @@ function liveCtx(dryRun: boolean): Ctx {
     ? new Contract({ id: deskDep.contract, abi: JSON.parse(fs.readFileSync("contracts/desk/abi/desk.koilib.json", "utf8")), provider: chain.provider }) : null;
   const pob = new Contract({ id: dep?.pob ?? MAINNET.pob, abi: pobAbi as any, provider: chain.provider });
   return {
-    chain, operator, P, dryRun, generator: generatorRunner(P.dir), checkpoint: gitCheckpoint(P.dir), problems: [], noSealKey: !E.OPERATOR_WIF,
+    chain, operator, P, dryRun, generator: generatorRunner(P.dir), warmBlocks: () => generatorRunner(P.dir)(["sync"]), checkpoint: gitCheckpoint(P.dir), problems: [], noSealKey: !E.OPERATOR_WIF,
     check: rpcCheck ? new KoinosChain(rpcCheck, contract) : undefined, mainnet: isMainnet(rpc),
     releaseWaitMs: 12 * 60_000,
     previousOperator: E.PREVIOUS_OPERATOR_WIF ? Signer.fromWif(E.PREVIOUS_OPERATOR_WIF) : undefined,

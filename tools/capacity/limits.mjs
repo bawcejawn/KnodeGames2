@@ -69,6 +69,21 @@ function count(field, n) {
   return c;
 }
 
+/** D-1065 (Tue 1 Dec): a numbered file belongs to a series (the same path with its first number, the week or day, as
+ *  #: R005-1 and R006-1 are one series; R005-2 is another; lastnode/W006/D3 and lastnode/W007/D3 are one). Only each series' NEWEST file is judged: a finished week is
+ *  never written again, so it can't reach its cap (Race's R005-1 at 82% kept the check red for good). Files without a
+ *  number (board.json, index.json) are judged as before. */
+export function newestOfSeries(files) {
+  const newest = new Map();
+  for (const f of files) {
+    const d = f.file.match(/\d{4}-\d{2}-\d{2}/), m = d || f.file.match(/\d+/);   // a date (Last Node's R2026-11-26) counts as one number
+    if (!m) { newest.set(`=${f.file}`, f); continue; }
+    const key = f.file.replace(m[0], "#"), n = Number(m[0].replace(/-/g, "")), cur = newest.get(key);
+    if (!cur || n > cur.n) newest.set(key, { ...f, n });
+  }
+  return [...newest.values()].map(({ n, ...f }) => f);
+}
+
 export function collect() {
   const rows = [];
   for (const b of BRANCHES) {
@@ -77,12 +92,12 @@ export function collect() {
     const files = git(["ls-tree", "-r", "-l", ref]).split("\n").filter(Boolean).map((l) => { const m = l.match(/^\S+ blob \S+\s+(\d+)\t(.+)$/); return m ? { bytes: Number(m[1]), file: m[2] } : null; }).filter((x) => x && x.file.endsWith(".json"));
     // The biggest file of each folder (and of each kind of file in it) is what hits a wall first.
     const worst = new Map();
-    for (const f of files) {
+    for (const f of newestOfSeries(files)) {
       const { cap, why } = capOf(b, f.file);
       const pct = (100 * f.bytes) / cap;
       const kind = `${b}/${path.posix.dirname(f.file) === "." ? "" : path.posix.dirname(f.file) + "/"}${path.posix.basename(f.file).replace(/\d+/g, "#")}`;
       const cur = worst.get(kind);
-      if (!cur || pct > cur.pct) worst.set(kind, { group: b, name: `${b}/${f.file}`, kind, value: f.bytes, limit: cap, pct, status: colour(pct), note: why });
+      if (!cur || pct > cur.pct) worst.set(kind, { group: b, name: `${b}/${f.file}`, kind, value: f.bytes, limit: cap, pct, status: colour(pct), note: /\d/.test(f.file) ? `${why}; newest of its series` : why });
     }
     rows.push(...[...worst.values()].sort((x, y) => y.pct - x.pct));
   }

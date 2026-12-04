@@ -23,7 +23,7 @@ test("one closed Rules row with the three steps and every rules topic; the Rules
 test("'Picks: coming next' is inside My picks; no separate box", () => {
   assert.doesNotMatch(main, /id="picks-soon"[^>]*>\s*<h2>Picks: coming next/);
   const p = main.slice(main.indexOf('<section class="card" id="picks">'));
-  assert.match(p.slice(0, p.indexOf("</section>")), /<p class="note" style="margin-top:0" id="picks-soon">Soon:/);
+  assert.match(p.slice(0, p.indexOf("</section>")), /<p class="note" style="margin-top:0" id="picks-soon">Pick one horse per race/);   // UI Hub M-889 item 5: no stale "Soon"
 });
 
 test("a links row to the Leaderboard and Results pages, after the Rules row; the 6-hour table is in For the curious", () => {
@@ -45,7 +45,7 @@ test("M-768 (Ruler M-739): 'No handicap this hour' is explained once under the t
   assert.ok(js.includes('const SITS_OUT = "No handicap this hour: this producer is expected to sign fewer than 10 blocks in this race. With so few blocks one lucky block decides the race, so no handicap can make it fair, and it races without one. It can also mean the producer signed no block in the 6 hours before this hour\'s card; it gets a handicap again at the next card after it signs.";'));
   assert.match(js, /const any = !!card && order\.some\(\(a\) => !hm\.has\(a\)\); n\.hidden = !any; n\.textContent = any \? SITS_OUT : "";/);
   assert.match(js, /if \(card && !hm\.has\(a\) && !chosen\) return el\("button", \{ type: "button", class: "rt-pk out", disabled: "",/);
-  assert.match(js, /if \(upc\.some\(\(u\) => \{ const k = `\$\{rtype\}:\$\{u\.index\}`; return \(rtDrafts\.get\(k\) \|\| rtPicks\.get\(k\)\) === a; \}\)\) lane\.classList\.add\("mine"\);/, "R4-60 L-1");
+  assert.match(js, /if \(allUp\.some\(\(u\) => \{ const k = `\$\{rtype\}:\$\{u\.index\}`; return \(rtDrafts\.get\(k\) \|\| rtPicks\.get\(k\)\) === a; \}\)\) lane\.classList\.add\("mine"\);/, "R4-60 L-1");
   assert.match(js, /el\("span", \{ text: "Sits out" \}\)/);
   assert.match(html, /<div class="pr-track rt-board" id="rt-track"><\/div>\n\s*<p class="note" id="rt-sitsout" hidden><\/p>/);
   assert.match(js, /: "No handicap this hour"\}/);

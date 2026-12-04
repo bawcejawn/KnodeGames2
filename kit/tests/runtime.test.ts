@@ -13,6 +13,8 @@ import { weekHash, canon } from "../publish/check.inline.mjs";
 import { Replay } from "../testing/replay.ts";
 import { fakeNode, world, type World } from "../testing/fake-nodes.ts";
 import { at, DAY, HOUR as H } from "../testing/fake-clock.ts";
+/** Recorder health (2 Dec): every run also publishes health.json; these tests are about the game files. */
+const noHealth = (xs: string[]) => xs.filter((f) => f !== "health.json");
 
 const cfg = exampleCfg();
 const A = "1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", B = "1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", C = "1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
@@ -41,7 +43,7 @@ test("runtime: before the rule week it records nothing", async () => {
   const rp = new Replay(game, cfg);
   const h = await hour(rp, wd);
   assert.equal(h.result?.state, "not-active");
-  assert.deepEqual(h.published, []);
+  assert.deepEqual(noHealth(h.published), []);
   wd.config.q60_rule_week_plus_one = "0";
   assert.equal((await hour(rp, wd)).result?.state, "not-active");
 });
@@ -51,7 +53,7 @@ test("runtime: pending, then final once two runs 2 hours apart read the same (an
   let h = await hour(rp, wd);
   assert.equal(h.result?.state, "pending");
   assert.deepEqual(h.held, []);
-  assert.deepEqual(h.published.sort(), ["W004.json", "board.json"]);
+  assert.deepEqual(noHealth(h.published).sort(), ["W004.json", "board.json"]);
   wd.time += 30 * 60000;
   h = await hour(rp, wd);
   assert.equal(h.result?.state, "pending", "30 minutes isn't enough");
@@ -151,7 +153,7 @@ test("runtime: past the results deadline (Thursday 00:00 UTC) it records nothing
   const h = await hour(rp, wd);
   assert.equal(h.result?.state, "past-due");
   assert.ok(h.result!.alerts.errors.some((e) => /backstop/.test(e)));
-  assert.deepEqual(h.published, []);
+  assert.deepEqual(noHealth(h.published), []);
 });
 
 test("runtime: its files are in the recorders' own JSON form, and the hash is its content's", async () => {

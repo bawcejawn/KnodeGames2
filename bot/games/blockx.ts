@@ -40,6 +40,7 @@ await import("../../web/race-math.js");
 await import("../../web/blockx-math.js");
 import * as RR from "../blockx-ruler.ts";
 import { writeBoardV2 } from "./blockx-parts.ts";
+import * as W from "./blockx-within.ts";
 const M: any = (globalThis as any).KRaceMath;
 const X: any = (globalThis as any).KBlockX;
 
@@ -51,6 +52,24 @@ const VAULT_WINDOW_MS = 3 * 86400000;       // the vault takes a week's results 
 const CARD_BLOCKS = 7200;                   // a self-made card looks at the last ~6 hours of blocks
 const CARD_KEEP_MS = 8 * 86400000;          // and cards.json keeps 8 days of them
 const ONE_VHP = 100000000n;
+/** Within 10 covers X … X+9: the recorder keeps the 9 signers after X. */
+export const WITHIN_SPAN = 9;
+/** BLOCKX_WITHIN_FROM: "" or "off" = off; a whole block number = on from that target. Anything else throws. */
+export function withinFrom(v: string): number | null {
+  const s = String(v).trim();
+  if (s === "" || s === "off") return null;
+  if (!/^[1-9][0-9]{0,11}$/.test(s)) throw new Error(`BLOCKX_WITHIN_FROM must be off or a block number, not ${JSON.stringify(v)}`);
+  return Number(s);
+}
+/** BLOCKX_WITHIN_COUNT_FROM_WEEK (D-1099, Vault V318-3): "" or "off" = within-N picks never count (shadow: recorded and
+ *  shown, never in a board, a vault file or the 3-day prize rule); a vault week number N = they count from week N on.
+ *  Weeks before N are shadow weeks. Anything else throws. */
+export function withinCountFrom(v: string): number | null {
+  const s = String(v).trim();
+  if (s === "" || s === "off") return null;
+  if (!/^[1-9][0-9]{0,5}$/.test(s)) throw new Error(`BLOCKX_WITHIN_COUNT_FROM_WEEK must be off or a vault week number, not ${JSON.stringify(v)}`);
+  return Number(s);
+}
 /** Capacity (owner, 12 Nov): a Block X file past 60% of the 2 MB publish limit warns in every run (the same line as
  *  every game, claude/capacity/TO-GAMES-2MB-WEEKLY-FILE-LIMIT-2026-11-12.md). */
 export const SIZE_WARN_BYTES = Math.floor(0.6 * 2048 * 1024);
@@ -65,6 +84,23 @@ type Target = {
   signer: string | null; time: number; lockTime: number;
   card: { at: number; top: number; signerVhp: number | null; afterAt?: number } | null;   // afterAt: the first card after X (BX-35)
   void?: string; picks: Pick[];
+  /** Within 5 / within 10 (D-292, D-298; dark until BLOCKX_WITHIN_FROM is set): the signers of blocks X+1 … X+9, read
+   *  on both nodes. Present only on targets at or after the start block; absent otherwise (so a run with the switch off
+   *  writes today's files byte for byte). */
+  next?: string[];
+  /** Within 5 (game 18) and within 10 (game 19) picks for the same round, read on both nodes, present with `next`:
+   *  [player, producer, pick time (ms), Staked (1) or Free play (0)]. Points are worked out on the board (the ruler's card). */
+  w5?: WPick[]; w10?: WPick[];
+};
+/** A within-N pick as recorded (no points: they come from the ruler's card on the board). */
+type WPick = [string, string, number, number];
+/** Picks games for within 5 and within 10 (bot/picks.ts WITHIN5_GAME / WITHIN10_GAME). */
+export const WITHIN_GAMES = Object.freeze({ 5: 18, 10: 19 } as const);
+/** A within-N pick's credit (millionths): the PICKED producer's own credit at block X, from the ruler entry's `credits`
+ *  (Ruler, TO-BLOCKX-WITHIN-CREDIT-ANSWER-2026-12-01). Missing or null (no row on the card): 0, so the pick scores 0. */
+export const withinCredit = (e: any, producer: string): bigint => {
+  const c = e && e.credits && Object.prototype.hasOwnProperty.call(e.credits, producer) ? e.credits[producer] : null;
+  return typeof c === "number" && Number.isSafeInteger(c) && c >= 0 && c <= 1000000 ? BigInt(c) : 0n;
 };
 type WeekFile = { v: 1; week: number; start: number; end: number; game?: number; targets: Target[] };
 type Card = { at: number; field: { a: string; vhp: number }[]; paddock: { a: string; vhp: number }[]; [k: string]: any };
@@ -108,7 +144,7 @@ export type Opts = {
   head?: { height: number; time: number; lib: number };
   /** The VHP ruler switch (BLOCKX_RULER_FROM_WEEK) and its ledger, for the tests (the workflow uses the variable and
    *  BLOCKX_VHP_DATA). rulerEntryOf: tests' own scoring of one target (default: RR.entryFor on the ledger). */
-  rulerFrom?: number | null; rulerLedger?: any;
+  rulerFrom?: number | null; rulerLedger?: any; withinFrom?: number | null; withinCountFrom?: number | null;
   rulerEntryOf?: (t: any, lead: number, now: number, old: RR.RulerTarget | null) => RR.RulerTarget;
 };
 
@@ -127,16 +163,16 @@ function loadWeek(dir: string | undefined, w: number, G: any): WeekFile {
   fresh.targets = old.targets.filter((t: any) => t && Number.isInteger(t.round) && t.height === G.target(t.round) && t.final === true);
   return fresh;
 }
-function defaultPicksContract(): string | null {
+export function defaultPicksContract(): string | null {
   try { const d = JSON.parse(fs.readFileSync(new URL("../../picks-data/deployment.json", import.meta.url), "utf8")); return isAddr(d.contract) ? d.contract : null; } catch { return null; }
 }
 
 // ── chain reads ──
-async function headOf(node: any) {
+export async function headOf(node: any) {
   const h: any = await withRetry("head", () => node.getHeadInfo());
   return { id: h.head_topology.id as string, height: Number(h.head_topology.height), time: Number(h.head_block_time), lib: Number(h.last_irreversible_block) };
 }
-function blockReader(node: any, headId: string, tries = 6) {
+export function blockReader(node: any, headId: string, tries = 6) {
   return async (h: number) => {
     const res: any = await withRetry(`block ${h}`, () => node.call("block_store.get_blocks_by_height", { head_block_id: headId, ancestor_start_height: String(h), num_blocks: 1, return_block: true, return_receipt: false }), tries);
     const it = res?.block_items?.[0];
@@ -189,7 +225,7 @@ export async function pagePicks(page: (after: string | undefined) => Promise<any
   }
   return out;
 }
-async function readPicks(node: any, contract: string, game: number, round: number, tries = 6, beforeRead: () => void = () => {}): Promise<RawPick[]> {
+export async function readPicks(node: any, contract: string, game: number, round: number, tries = 6, beforeRead: () => void = () => {}): Promise<RawPick[]> {
   const c = new Contract({ id: contract, abi: PICKS_ABI(), provider: node });
   return pagePicks(async (after) => {
     const r: any = await withRetry(`picks for round ${round}`, () => (c.functions as any).list_picks({ game, round: String(round), ...(after ? { start_after: after } : {}), limit: 100 }), tries);
@@ -546,6 +582,10 @@ export async function run(o: Opts) {
   // The VHP ruler (owner, 11 Nov; bot/blockx-ruler.ts): the switch, strictly (anything that isn't a plain week number
   // stops the run here), and the ruler's ledger, loaded once a run and only when a target needs a card.
   const RULER_FROM = o.rulerFrom !== undefined ? o.rulerFrom : RR.switchFrom(E.BLOCKX_RULER_FROM_WEEK ?? "");
+  // Within 5 / within 10 (Vault M-688 condition 3): the switch names a START BLOCK; only targets at or after it carry the
+  // window's signers. Unset (or "off") = off. Anything else stops the run (never a guess).
+  const WITHIN_FROM = o.withinFrom !== undefined ? o.withinFrom : withinFrom(E.BLOCKX_WITHIN_FROM ?? "");
+  const WITHIN_COUNT = o.withinCountFrom !== undefined ? o.withinCountFrom : withinCountFrom(E.BLOCKX_WITHIN_COUNT_FROM_WEEK ?? "");
   const rulerMode = (w: number) => RR.modeOf(w, RULER_FROM);
   let rulerL: any = o.rulerLedger;
   const problems: string[] = [];
@@ -567,6 +607,13 @@ export async function run(o: Opts) {
       if (ch.lib < head.lib) head.lib = ch.lib;
     }
   }
+  /** The within start block's time, both nodes agreeing (null: they disagree); read once, only when a target needs it. */
+  let startTimeMemo: number | null | undefined;
+  const withinStartTime = async (): Promise<number | null> => {
+    if (startTimeMemo !== undefined) return startTimeMemo;
+    const a = (await blockP(WITHIN_FROM!)).time, c = blockC ? (await blockC(WITHIN_FROM!)).time : a;
+    return (startTimeMemo = a === c ? a : null);
+  };
   const badGames = new Set<any>();   // R-BX-25 / Repo Lens #E-21 L-2: started games whose settings on chain are wrong
   // Repo Lens #E-23 L-1: a started game that is not on the Picks contract at all. Nobody could pick, so its targets are
   // recorded with no picks (and voided at the 3-day edge as usual), and the week can still go final if it is applied late.
@@ -747,6 +794,33 @@ export async function run(o: Opts) {
         const b = await timed(() => read(t.height)), l = await timed(() => read(t.height - G.LEAD));
         if ((isAddr(b.signer) ? b.signer : null) !== t.signer || b.time !== t.time || l.time !== t.lockTime) { const x = hold(": its signer or times read differently now"); if (x) return x; }
       }
+      // Within 5 / within 10 (dark): the window's 9 signers, read again on every node; none on a target before the switch.
+      if (t.next !== undefined) {
+        if (!Array.isArray(t.next) || t.next.length !== WITHIN_SPAN || WITHIN_FROM === null || t.height < WITHIN_FROM) { const x = hold(": its within-N signers don't belong on it"); if (x) return x; }
+        else for (const read of nodes) for (let k = 1; k <= WITHIN_SPAN; k++) {
+          const s1 = (await timed(() => read(t.height + k))).signer;
+          if (s1 !== t.next[k - 1]) { const x = hold(`: the signer of block ${t.height + k} reads differently now`); if (x) return x; }
+        }
+      } else if (WITHIN_FROM !== null && t.height >= WITHIN_FROM && t.checked && !t.void) { const x = hold(": its within-N signers are missing"); if (x) return x; }
+      // Their picks (games 18 and 19): read again on every node, the same filter (sent at or after the start block's time).
+      if ((t.w5 !== undefined || t.w10 !== undefined) && t.next === undefined) { const x = hold(": it has within-N picks but no within-N signers"); if (x) return x; }
+      if (t.next !== undefined && reread) {
+        if (!Array.isArray(t.w5) || !Array.isArray(t.w10)) { const x = hold(": its within-N picks are missing"); if (x) return x; }
+        const st = await withinStartTime();
+        if (st === null) { const x = hold(": the two nodes disagree about the within start block's time"); if (x) return x; }
+        for (const [g, mine] of [[WITHIN_GAMES[5], t.w5 ?? []], [WITHIN_GAMES[10], t.w10 ?? []]] as [number, WPick[]][]) {
+          const want = mine.map((x) => [x[0], x[1], x[2]] as [string, string, number]);
+          for (const node of pnodes) {
+            const raw = (await timed(() => reread(node, t.round, g))).filter((x) => x.time >= (st ?? 0)).map((x) => [x.player, x.producer, x.time] as [string, string, number]);
+            if (!sameRaw(raw, want)) { const x = hold(`: its within ${g === WITHIN_GAMES[5] ? 5 : 10} picks read differently now`); if (x) return x; }
+          }
+          const who = [...new Set(mine.map((x) => x[0]))];
+          if (who.length) for (const node of pnodes) {
+            const rk = await timed(() => rerank(who, node, M.weekOf(t.time)));
+            if (mine.some((x) => (rk.has(x[0]) ? 1 : 0) !== x[3])) { const x = hold(": a within-N player's Staked / Free play flag reads differently now"); if (x) return x; }
+          }
+        }
+      }
       if (reread) {
         const mine = t.picks.map((x) => [x[0], x[1], x[2]] as [string, string, number]);
         for (const node of pnodes) {
@@ -917,10 +991,48 @@ export async function run(o: Opts) {
       const scoring = card && after && !lockFlagged && !nonCanonical ? lockC : null;
       const pointsOf = (producer: string) => (scoring ? Math.min(X.pointsOf(lockC, producer, b.signer, b.time), X.pointsOf(afterC, producer, b.signer, b.time)) : 0);
       const picks: Pick[] = raw.map((x) => [x.player, x.producer, x.time, pointsOf(x.producer), ranked.has(x.player) ? 1 : 0]);
+      // Within 5 / within 10 (dark): the window's other 9 signers, both nodes agreeing; the target waits until X+9 is
+      // irreversible, and like any disagreement it is voided at the 3-day edge.
+      let next: string[] | undefined;
+      if (WITHIN_FROM !== null && h >= WITHIN_FROM) {
+        if (h + WITHIN_SPAN > head.lib) { problems.push(`block ${h}: waiting for blocks ${h + 1} to ${h + WITHIN_SPAN} to be irreversible (within 5 / within 10)`); continue; }
+        next = [];
+        for (let k = 1; k <= WITHIN_SPAN; k++) {
+          const s1 = (await blockP(h + k)).signer, s2 = blockC ? (await blockC(h + k)).signer : s1;
+          if (s1 !== s2 || !isAddr(s1)) { next = undefined; break; }
+          next.push(s1);
+        }
+        if (!next) { problems.push(`block ${h}: the two nodes disagree about a signer of blocks ${h + 1} to ${h + WITHIN_SPAN}; not recorded this run`); if (old) voidAt(r, h, b.time, lock.time, "the two nodes disagreed about the blocks after it until it left the 3-day window", G); continue; }
+      }
+      // The within 5 / within 10 picks (games 18 and 19, same round), both nodes agreeing. Picks sent before the start
+      // block's time don't count (owner, M-704). Staked or Free play is read like game 12's, on both nodes.
+      let wp: { 5: WPick[]; 10: WPick[] } | undefined;
+      if (next && picksRead) {
+        const startTime = await withinStartTime();
+        const both = async (g: number) => {
+          const a = await picksRead(o.p, r, g), c = o.check ? await picksRead(o.check, r, g) : a;
+          const key = (x: RawPick[]) => JSON.stringify([...x].sort((u, v) => (u.player < v.player ? -1 : u.player > v.player ? 1 : 0)));
+          return key(a) === key(c) ? a : null;
+        };
+        const r5 = await both(WITHIN_GAMES[5]), r10 = await both(WITHIN_GAMES[10]);
+        if (!r5 || !r10) { problems.push(`block ${h}: the two nodes disagree about the within 5 / within 10 picks; not recorded this run`); if (old) voidAt(r, h, b.time, lock.time, "the two nodes disagreed about its within 5 / within 10 picks until it left the 3-day window", G); continue; }
+        if (startTime === null) { problems.push(`block ${h}: the two nodes disagree about the time of the within start block ${WITHIN_FROM}; not recorded this run`); continue; }
+        const extra = [...new Set([...r5, ...r10].map((x) => x.player))].filter((a) => !players.includes(a));
+        const rk = new Set([...ranked].filter((a) => players.includes(a)));
+        if (extra.length) {
+          const e1 = await rankedRead(extra, o.p, wk), e2 = o.check ? await rankedRead(extra, o.check, wk) : e1;
+          if (e1.size !== e2.size || [...e1].some((a) => !e2.has(a))) { problems.push(`block ${h}: the two nodes disagree about which within 5 / within 10 players are Staked; not recorded this run`); if (old) voidAt(r, h, b.time, lock.time, "the two nodes disagreed about Staked status until it left the 3-day window", G); continue; }
+          for (const a of e1) rk.add(a);
+        }
+        const keep = (x: RawPick[]): WPick[] => x.filter((p) => p.time >= startTime).map((p) => [p.player, p.producer, p.time, rk.has(p.player) ? 1 : 0]);
+        wp = { 5: keep(r5), 10: keep(r10) };
+      }
       const t: Target = {
         round: r, height: h, final: true, checked, signer: isAddr(b.signer) ? b.signer : null, time: b.time, lockTime: lock.time,
         card: scoring ? { at: Number(card.at) || 0, top, signerVhp: m.get(b.signer) ?? null, afterAt: Number(after!.at) || 0 } : null, picks,
       };
+      if (next) t.next = next;
+      if (wp) { t.w5 = wp[5]; t.w10 = wp[10]; }
       if (!card) t.void = "no handicap card was recorded for this target's lock; no points";
       // (Audit BX-93: the reason says which flag held it.)
       else if (lockFlagged) t.void = card.topInDoubt === true && !(Array.isArray(card.flagged) && card.flagged.includes(b.signer))
@@ -998,9 +1110,23 @@ export async function run(o: Opts) {
   for (const h of holds) if (!problems.includes(h)) problems.push(h);
   /** In an ON week, a pick's points are the ruler's (undefined: the target isn't scored by the ruler yet). */
   const ruled = (w: number, t: any, producer: string, pts: number): number | undefined => (rulerMode(w) === "on" ? RR.ruledPoints(rulerAt.get(`${w}:${t.height}`), producer, pts) : pts);
+  /** Within-N scoring inputs for a target: its ON-week ruler entry (credits), its card (parsed once) and void. null: no
+   *  scored entry (not an ON week, not scored yet, or the 48-hour fallback, where within picks count nothing). */
+  const withinCards = new Map<string, any>();
+  const withinScore = (w: number, t: any): { card: any; void: boolean; e: any } | null => {
+    if (rulerMode(w) !== "on") return null;
+    const e = rulerAt.get(`${w}:${t.height}`);
+    if (!e || RR.isFallback(e)) return null;
+    if (e.void) return { card: null, void: true, e };
+    if (!e.card) return null;
+    let card = withinCards.get(`${w}:${t.height}`);
+    if (!card) { card = JSON.parse(e.card); withinCards.set(`${w}:${t.height}`, card); }
+    return { card, void: false, e };
+  };
   const rulerScored = (w: number, from: number, to: number) => rulerMode(w) !== "on" || (all.get(w)?.targets || []).every((t: any) => t.time < from || t.time >= to || t.void || ruled(w, t, "", 0) !== undefined);
   const rowsOf = (from: number, to: number) => {
     const rows: any[] = [];
+    let within = false;
     for (const wf of all.values()) for (const t of wf.targets) {
       if (t.time < from || t.time >= to || t.void) continue;
       // Audit BX-33: only pick days inside the period count toward the 3-day prize rule.
@@ -1010,7 +1136,23 @@ export async function run(o: Opts) {
         if (pts === undefined) continue;
         rows.push({ player, height: t.height, time: t.time, pickTime: pickTime >= from && pickTime < to ? pickTime : NaN, correct: pts > 0 && producer === t.signer, pts, ranked: !!ranked });
       }
+      // Within 5 / within 10 (games 18, 19; one board, D-298): scored on the ruler entry's card, X's void and credit.
+      for (const [n, list] of [[5, t.w5], [10, t.w10]] as [5 | 10, WPick[] | undefined][]) {
+        if (!list || !t.next) continue;
+        // D-1099 / V318-3: a shadow week's within-N picks are recorded and shown, but nothing that pays sees them.
+        if (WITHIN_COUNT === null || wf.week < WITHIN_COUNT) continue;
+        const sc = withinScore(wf.week, t);
+        if (!sc) continue;   // not scored by the ruler yet (an ON week waits), or not an ON week: nothing counts yet
+        for (const [player, producer, pickTime, ranked] of list) {
+          const r = W.scoreWithin(sc.card, producer, [t.signer ?? "", ...t.next], n, Number(RR.CAP), sc.void, sc.void ? 0n : withinCredit(sc.e, producer));
+          within = true;
+          rows.push({ player, height: t.height, time: t.time, pickTime: pickTime >= from && pickTime < to ? pickTime : NaN, correct: r.pts10 > 0, pts: Math.floor((r.pts10 + 5) / 10), pts10: r.pts10, ranked: !!ranked });
+        }
+      }
     }
+    // A period with any within row is counted in tenths: every exact row gains pts10 = pts × 10 (V318-1). Otherwise the
+    // rows are exactly today's (no pts10 anywhere).
+    if (within) for (const x of rows) if (x.pts10 === undefined) x.pts10 = x.pts * 10;
     return rows;
   };
   // Audit BX-15: a wallet's board for a period is the one its FIRST recorded pick of that period had, so nobody can push
@@ -1025,7 +1167,7 @@ export async function run(o: Opts) {
   const view = (rows: any[]) => {
     const rk = rankedSet(rows), own = new Map<string, number>();
     for (const side of [true, false]) for (const x of X.places(X.board(rows.filter((r: any) => rk.has(r.player) === side)))) own.set(x.player, x.place);
-    return X.places(X.board(rows)).map((x: any) => ({ a: x.player, place: x.place, boardPlace: own.get(x.player) || x.place, pts: x.pts, correct: x.correct, picks: x.picks, days: x.days, lastCorrect: x.lastCorrect, ranked: rk.has(x.player) }));
+    return X.places(X.board(rows)).map((x: any) => ({ a: x.player, place: x.place, boardPlace: own.get(x.player) || x.place, pts: x.pts, ...(x.pts10 !== undefined ? { pts10: x.pts10 } : {}), correct: x.correct, picks: x.picks, days: x.days, lastCorrect: x.lastCorrect, ranked: rk.has(x.player) }));
   };
   /** A week's counted play (WEEK_CYCLE.md §2): Monday 00:00 → Saturday 24:00 UTC from Week 1; Sunday's fun rounds are left out. */
   const weekEnd = (w: number) => X.playEnd(w, REST_FROM);
@@ -1129,7 +1271,11 @@ export async function run(o: Opts) {
   fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify({ v: 1, updated: new Date(head.time).toISOString(), weeks: [...known].sort((a, b) => a - b), contract: contract || null, game: VG, prizesFromWeek: PRIZES_FROM,
     // Repo Lens #G-35 G35-2: the ruler switch this run used (null = unset), recorded every run, so the publish job always
     // knows the last published value (a switch change that would rescore a started week is refused against it).
-    rulerFrom: RULER_FROM }) + "\n");
+    rulerFrom: RULER_FROM,
+    // D-1099: with Within 5 / 10 on, the start block and the first counted week (null = shadow), so the page can say
+    // "shadow week: not counted yet" and the publish job refuses a count change that would rescore a started week.
+    // Absent with the switch off (today's file, byte for byte).
+    ...(WITHIN_FROM !== null ? { withinFrom: WITHIN_FROM, withinCount: WITHIN_COUNT } : {}) }) + "\n");
   // Board on KG parts (shape doc BLOCKX-BOARD-PARTS-SHAPE): OFF unless BLOCKX_PARTS=on, so board.json stays v1 (the shipped
   // readers only know v1) until the owner switches it, after Golf's reader and the Vault fallback reader are merged.
   if (E.BLOCKX_PARTS === "on") {

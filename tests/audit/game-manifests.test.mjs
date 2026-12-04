@@ -37,6 +37,9 @@ test("a complete manifest passes; each broken rule is caught", () => {
   bad((m) => (m.status = "done"), /status/);
   bad((m) => (m.picks = { contract: "picks" }), /picks\.gameId/);
   bad((m) => (m.name = "{{name}}"), /placeholders/);
+  bad((m) => (m.resultNeedsPicks = "yes"), /resultNeedsPicks: true or false/);   // card mode (kit)
+  bad((m) => { m.resultNeedsPicks = true; m.kinds = ["staked", "free"]; }, /resultNeedsPicks: free play only/);   // RL1 (#322)
+  { const m = good(); m.resultNeedsPicks = true; m.kinds = ["free"]; assert.ok(!validateManifest(m).some((p) => /resultNeedsPicks/.test(p)), "free-only card mode passes"); }
 });
 
 test("every kit game (a GameModule recorder), and the kit's fixture, validates in KIT mode (Repo Lens #B-11 KC-25)", async () => {
@@ -84,6 +87,14 @@ test("game:new copies the template and game:check reports what is left, in a tem
   fs.writeFileSync(path.join(tmp, "docs/standards/WEEK_CYCLE.md"), "| Test Game (42) | ... |\n");
   const dest = newGame("testgame", 42, "Test Game", tmp);
   assert.ok(fs.existsSync(path.join(dest, "game.json")));
+  // KIT-MIGRATION-PLAN §9: the intake checklist and the five build prompts come with every new game, names filled in.
+  for (const f of ["INTAKE.md", "PROMPTS.md"]) {
+    const t = fs.readFileSync(path.join(dest, f), "utf8");
+    assert.ok(!/\{\{(slug|name|id|Title)\}\}/.test(t), `${f}: the game's names are filled in`);
+    assert.match(t, /testgame/);
+  }
+  assert.equal((fs.readFileSync(path.join(dest, "PROMPTS.md"), "utf8").match(/^## Prompt [1-5]:/gm) || []).length, 5, "five prompts");
+  assert.match(fs.readFileSync(path.join(dest, "INTAKE.md"), "utf8"), /"Not yet" is `NotYet`/);
   assert.throws(() => newGame("testgame", 42, "Test Game", tmp), /already exists/);
   assert.throws(() => newGame("other", 7, "Other", tmp), /belongs to "race"/);
   // Unfilled: the check fails on placeholders (the template's raw values aren't valid JSON numbers either).

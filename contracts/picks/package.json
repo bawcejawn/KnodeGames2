@@ -15,11 +15,24 @@
     "koilib": "9.4.1"
   },
   "devDependencies": {
+    "npm": "file:../../tools/npm-stub",
     "@koinos/sdk-as": "1.5.1",
     "@koinos/sdk-as-cli": "1.0.2",
     "tsx": "4.23.15"
   },
   "config": {
     "protocVersion": "21.12"
+  },
+  "overrides": {
+    "tar": "7.5.23",
+    "form-data": "2.5.6",
+    "lodash": "4.18.1",
+    "semver": "7.8.6",
+    "cross-spawn": "7.0.6",
+    "decode-uri-component": "0.5.1",
+    "http-cache-semantics": "4.3.0",
+    "brace-expansion": "2.1.8",
+    "minimatch": "5.1.9",
+    "npm": "$npm"
   }
 }
