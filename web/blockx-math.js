@@ -203,7 +203,55 @@
     return out;
   }
 
+  // ── one Block X call for another page's card (Daily Card's "Tonight" card; task #21) ──
+  // The same rules as blockx.html, so the card and the page never disagree: the hourly game's rounds (offerRounds, with
+  // the page's 20-block margin), the handicap card's producers in VHP order with the multiplier in plain points words
+  // (D-957: never a "×" sign), and exactly the op blockx.js signs. Pure: no network, no wallet.
+  const HOURLY = forGame(MAINNET_HOURLY);
+  /** Picks game per kind: Exact = 12, Within 5 = 18, Within 10 = 19 (same rounds). */
+  const KIND_GAME = Object.freeze({ 0: MAINNET_HOURLY.id, 5: 18, 10: 19 });
+  const kindGame = (kind = 0) => {
+    const g = KIND_GAME[kind || 0];
+    if (g === undefined) throw new Error("Block X kind must be 0 (exact), 5 or 10");
+    return g;
+  };
+  /** The soonest round a pick sent now can still land in, or null (no head, or in the last minute before its lock).
+   *  headHeight/headTimeMs: the head block; now: ms. The height now is estimated at ~3 s a block, as the page counts. */
+  function cardRound(headHeight, headTimeMs, now, kind = 0) {
+    if (!Number.isSafeInteger(headHeight) || headHeight < 1 || !Number.isFinite(headTimeMs) || !Number.isFinite(now)) return null;
+    const h = headHeight + Math.max(0, Math.floor((now - headTimeMs) / BLOCK_MS));
+    const r = HOURLY.offerRounds(h)[0];
+    if (r === undefined) return null;
+    const lockHeight = HOURLY.lockHeight(r);
+    return { game: kindGame(kind), round: r, target: HOURLY.target(r), lockHeight, locksAtMs: aboutTime(lockHeight, headHeight, headTimeMs) };
+  }
+  const shortName = (a) => (typeof a === "string" && a.length > 12 ? a.slice(0, 5) + "…" + a.slice(-4) : String(a));
+  /** The page's points words for a multiplier (blockx.js multText), 2 decimals. */
+  const pointsText = (m) => (m == null ? "points soon" : `${Number(m).toFixed(2)} points`);
+  /** The top n producers of a handicap card, biggest VHP first (the page's order), as card choices.
+   *  opts.t: the target block's time (picks the cap, as multiplier); opts.nameOf: a name function (default
+   *  window.KNames.of, else a short address); opts.kind: 5 or 10 shows "within N" instead of points (as the page's tab). */
+  function cardChoices(card, n = 6, opts = {}) {
+    const { m } = vhpOf(card);
+    if (!m.size) return [];
+    const K = root.KNames;
+    const nameOf = typeof opts.nameOf === "function" ? opts.nameOf : K && typeof K.of === "function" ? (a) => K.of(a) : shortName;
+    const kind = opts.kind || 0;
+    kindGame(kind);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, Math.max(0, n)).map(([a]) => ({
+      value: a,
+      text: `${nameOf(a)} · ${kind ? `within ${kind}` : pointsText(multiplier(card, a, opts.t))}`,
+    }));
+  }
+  /** Exactly the argument blockx.js passes to the Picks contract's pick call (the card flow adds `player`). */
+  function pickArgs(round, producer, kind = 0) {
+    if (!Number.isSafeInteger(round) || round < 1) throw new Error("Block X round must be a whole number from 1");
+    if (typeof producer !== "string" || !/^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(producer)) throw new Error("Block X producer must be an address");
+    return { game: kindGame(kind), round: String(round), producers: [producer], number: "0" };
+  }
+
   root.KBlockX = {
+    cardRound, cardChoices, pickArgs, pointsText, KIND_GAME,
     // the mainnet game's settings and target functions (game 2), and forGame for any other settings
     ...MAIN, MAINNET_GAME, forGame,
     HOURLY_FROM_WEEK, MAINNET_HOURLY, VAULT_GAME, MAINNET_SCHEDULE, scheduleOf, periodOf,
