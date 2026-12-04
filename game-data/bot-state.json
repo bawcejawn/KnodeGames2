@@ -3,7 +3,7 @@
   "orphans": [],
   "lastCompound": 41621876,
   "warnings": [],
-  "lastProduced": 41637865,
+  "lastProduced": 41639120,
   "producedByDay": {
     "1437": 53,
     "1438": 48,
@@ -13,16 +13,16 @@
     "1442": 43,
     "1443": 59,
     "1444": 42,
-    "1445": 33
+    "1445": 34
   },
-  "producerScannedTo": 41638130,
+  "producerScannedTo": 41639332,
   "settings": "{\"min_stake\":\"100000000\",\"min_stake_next\":\"0\",\"min_stake_next_week\":\"0\",\"max_sponsor_rc\":\"0\",\"min_sponsor_rc\":\"0\",\"paused\":false}",
-  "sealedAt": 41638121,
+  "sealedAt": 41639309,
   "desk": {
     "settings": "{\"fee_bps\":1000,\"min_swap\":\"100000000\",\"max_swap\":\"0\",\"paused\":false,\"timelock\":\"172800000\"}",
     "koin": "48808848951",
     "koinOut": "976228607899",
-    "at": 1796418530390
+    "at": 1796422179900
   },
   "deskProducerKey": "AzCYCDLDa49PPVHKk60xQbOErS6XY1TcEA8bkSo8Sk6E",
   "notified": [
@@ -31,8 +31,8 @@
   ],
   "vhpLists": {
     "5abd6609932a9d013081b5b841a9aea06159d92c2dfb1fde665d086910f3729c": {
-      "n": 23,
-      "last": 41638182
+      "n": 24,
+      "last": 41639369
     },
     "bb60e38ae769254c89e637ee3de89e9315c0051c0f9bc0789077f401a1f3d0bb": {
       "n": 9,
@@ -79,7 +79,7 @@
     "2026-12-01": "909309589",
     "2026-12-02": "832597325",
     "2026-12-03": "872913018",
-    "2026-12-04": "672196507"
+    "2026-12-04": "753999389"
   },
   "games": "[[1,true,true,true,0,0,0],[2,true,true,true,1,3,0],[4,true,true,true,1,6,0],[6,false,true,true,1,5,5],[7,true,true,true,1,3,0],[8,true,true,true,1,7,0],[9,true,true,true,1,5,0],[13,true,true,true,1,6,0],[16,true,true,true,1,7,0]]",
   "vault": {
@@ -116,8 +116,6 @@
     "prizeSeen": {}
   },
   "ownResolves": [
-    1795716559878,
-    1795716575935,
     1795731382714,
     1795749035329,
     1795761528255,
@@ -175,12 +173,14 @@
     1796363576100,
     1796378951632,
     1796405958021,
-    1796405971338
+    1796405971338,
+    1796422146147,
+    1796422158695
   ],
   "codeFlags": {
     "Race picks": "call=false tx=false upload=false",
     "Picks": "call=true tx=true upload=true",
     "Mana sponsor": "call=false tx=true upload=false"
   },
-  "seal": "10298d909285f45738fb8e82e887234ac4b11d04ef0c66ed8b2033a32b580772"
+  "seal": "c632f6495c0aaa196abc81586a0ce63c76cb75836b56af7ce31004228ed2ba50"
 }

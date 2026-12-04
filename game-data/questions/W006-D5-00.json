@@ -344,7 +344,39 @@
           "seal": "2e3c2c9630a11ec4ab766715049ef4c7623b09ee6eecc928798e1c737c548550"
         }
       ],
-      "vhpSeal": "37fb397b8476fe23c03f95af45771a645e042d0a4e45e3b7407840d2975e0d8b"
+      "vhpSeal": "37fb397b8476fe23c03f95af45771a645e042d0a4e45e3b7407840d2975e0d8b",
+      "result": {
+        "void": false,
+        "option": 2,
+        "value": "879",
+        "dataHash": "ed48cb032c5c1f05471b4d8a27f90a2f659c8bd3d3567bdf18ea14d0c8054b39",
+        "resolvedAt": "2026-12-04T21:49:12.560Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41613586,
+          "decidedHeight": 41638979,
+          "readings": [
+            41630008,
+            41630643,
+            41631772,
+            41632970,
+            41634104,
+            41635211,
+            41636390,
+            41636727,
+            41638182
+          ],
+          "readingsInWindow": 9,
+          "values": {
+            "1GGxRhLN7Ek54xycG5XaZBE4bCgwV2xtvk": {
+              "release": "108463750121065",
+              "end": "107570678226469",
+              "change": "−0.82%",
+              "height": 41638182
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D5-00-3",
@@ -685,7 +717,39 @@
           "seal": "735c0ce997446f42167fce7409cb1dec909cc27f731df22f3a58694d364c7bb2"
         }
       ],
-      "vhpSeal": "4b797565e931aee2d92d6d12ac6355dfef349ea00f1c9a4a2cf0a665dd736e50"
+      "vhpSeal": "4b797565e931aee2d92d6d12ac6355dfef349ea00f1c9a4a2cf0a665dd736e50",
+      "result": {
+        "void": false,
+        "option": 1,
+        "value": "530",
+        "dataHash": "ed48cb032c5c1f05471b4d8a27f90a2f659c8bd3d3567bdf18ea14d0c8054b39",
+        "resolvedAt": "2026-12-04T21:49:12.560Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41613586,
+          "decidedHeight": 41638968,
+          "readings": [
+            41630008,
+            41630643,
+            41631772,
+            41632970,
+            41634104,
+            41635211,
+            41636390,
+            41636727,
+            41638182
+          ],
+          "readingsInWindow": 9,
+          "values": {
+            "18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m": {
+              "release": "70892580904930",
+              "end": "71013832894333",
+              "change": "+0.17%",
+              "height": 41630008
+            }
+          }
+        }
+      }
     }
   ],
   "daySeal": "bbe700f3f565d3e0ce5a9bb43d158a40a986f652b2e6a5649811666feadf581a"
