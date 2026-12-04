@@ -1,9 +1,9 @@
 {
-  "checkedUpTo": 238,
+  "checkedUpTo": 242,
   "orphans": [],
   "lastCompound": 41592767,
   "warnings": [],
-  "lastProduced": 41611062,
+  "lastProduced": 41613342,
   "producedByDay": {
     "1436": 53,
     "1437": 53,
@@ -13,16 +13,16 @@
     "1441": 54,
     "1442": 43,
     "1443": 59,
-    "1444": 35
+    "1444": 37
   },
-  "producerScannedTo": 41613058,
+  "producerScannedTo": 41613543,
   "settings": "{\"min_stake\":\"100000000\",\"min_stake_next\":\"0\",\"min_stake_next_week\":\"0\",\"max_sponsor_rc\":\"0\",\"min_sponsor_rc\":\"0\",\"paused\":false}",
-  "sealedAt": 41613052,
+  "sealedAt": 41613280,
   "desk": {
     "settings": "{\"fee_bps\":1000,\"min_swap\":\"100000000\",\"max_swap\":\"0\",\"paused\":false,\"timelock\":\"172800000\"}",
-    "koin": "30921256665",
+    "koin": "31773010456",
     "koinOut": "976228607899",
-    "at": 1796341146160
+    "at": 1796342649750
   },
   "deskProducerKey": "AzCYCDLDa49PPVHKk60xQbOErS6XY1TcEA8bkSo8Sk6E",
   "notified": [],
@@ -62,7 +62,8 @@
     "2026-11-30": "1014460639",
     "2026-12-01": "909309589",
     "2026-12-02": "832597325",
-    "2026-12-03": "872913018"
+    "2026-12-03": "872913018",
+    "2026-12-04": "177949418"
   },
   "games": "[[1,true,true,true,0,0,0],[2,true,true,true,1,3,0],[4,true,true,true,1,6,0],[6,false,true,true,1,5,5],[7,true,true,true,1,3,0],[8,true,true,true,1,7,0],[9,true,true,true,1,5,0],[13,true,true,true,1,6,0],[16,true,true,true,1,7,0]]",
   "vault": {
@@ -165,5 +166,5 @@
     "Picks": "call=true tx=true upload=true",
     "Mana sponsor": "call=false tx=true upload=false"
   },
-  "seal": "e8131ca74e5f66ac21e7296fec8244e52d29e22796996902b94f513c4ba880f2"
+  "seal": "9d84a300ea15b4d0cd2aef690d4284ca0ada6003db9cb260cfb14775f59cf849"
 }
