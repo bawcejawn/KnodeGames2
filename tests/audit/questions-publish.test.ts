@@ -143,3 +143,50 @@ test("questions publish: a file it can't even read holds only Daily Questions' f
   assert.ok(r.alert);
   assert.ok(r.held.includes("questions/W004.json") && r.held.includes("questions/board.json"), r.log);
 });
+
+// ── D-1103: live.json (display only; judged by shape and this job's clock) ─────────────────────────────────────────────
+const live = (o: any = {}) => ({
+  v: 1, updated: new Date(NOW - H).toISOString(),
+  live: { week: 5, start: G + 5 * WK, final: false, rows: [{ a: A, board: "staked", place: 1, pts: 2, points: 2, counted: 2, answers: 3, ranked: true }, { a: B, board: "free", place: 1, pts: 1, points: 1, counted: 1, answers: 1, ranked: false }], ...o },
+});
+
+test("D-1103 live.json: this week's honest live ranking is published, nothing held", () => {
+  const r = check({ "live.json": live() }, {});
+  assert.deepEqual(r.held, [], r.log);
+  assert.equal(r.alert, false);
+});
+
+test("D-1103 live.json: another week (not this week by the job's clock) is held quietly, not an alert", () => {
+  const r = check({ "live.json": live({ week: 4, start: S4 }) }, {});
+  assert.deepEqual(r.held, ["questions/live.json"]);
+  assert.equal(r.alert, false, r.log);
+});
+
+test("D-1103 live.json: a bad shape, a final flag, wrong start, bad rows or a future stamp are held (alert)", () => {
+  const bad: any[] = [
+    { ...live(), extra: 1 },
+    { v: 2, updated: live().updated, live: live().live },
+    { v: 1, updated: "yesterday", live: live().live },
+    live({ final: true }),
+    live({ start: G + 5 * WK + 1 }),
+    live({ rows: [{ a: "not-an-address", board: "free", place: 1, pts: 0, points: 0, counted: 0, answers: 1, ranked: false }] }),
+    live({ rows: [{ a: A, board: "staked", place: 1, pts: 2, points: 3, counted: 2, answers: 3, ranked: true }] }),
+    live({ rows: [{ a: A, board: "staked", place: 0, pts: 2, points: 2, counted: 2, answers: 3, ranked: true }] }),
+    live({ rows: [{ a: A, board: "vip", place: 1, pts: 2, points: 2, counted: 2, answers: 3, ranked: true }] }),
+    live({ rows: [{ a: A, board: "staked", place: 1, pts: 2, points: 2, counted: 2, answers: 3, ranked: true, stake: "1" }] }),
+    live({ rows: [live().live.rows[0], live().live.rows[0]] }),
+    { ...live(), updated: new Date(NOW + 20 * 60000).toISOString() },
+    "not json at all",
+  ];
+  for (const b of bad) {
+    const r = check({ "live.json": b }, {});
+    assert.deepEqual(r.held, ["questions/live.json"], JSON.stringify(b) + "\n" + r.log);
+    assert.equal(r.alert, true, JSON.stringify(b));
+  }
+});
+
+test("D-1103 live.json: a held live ranking never holds the results files of the same run", () => {
+  const { final } = honest();
+  const r = check({ ...finalIn(final), "live.json": live({ final: true }) }, { "W004.json": honest().pending.file });
+  assert.deepEqual(r.held, ["questions/live.json"], r.log);
+});

@@ -424,3 +424,89 @@ test("size warning: silent under 60% of 2 MiB (kit/parts' base), loud from it, a
   assert.match(String(sizeWarning(5, 1_800_000)), /weeks from 6 use the compact parts format/);
   assert.ok(!String(w).includes("\n"), "one line, so the workflow annotation is not cut");
 });
+
+// ── D-1103: live.json, this week's display-only ranking so far ──────────────────────────────────────────────────────────
+/** A world whose current week (5) has its own questions and answers; list_players answers by week. */
+function liveWorld() {
+  const wd = world();
+  const s5 = G + 5 * WK;
+  wd.questions[205] = { week: "5", outcome: 1, lock_time: String(s5 + DAY) };
+  wd.questions[206] = { week: "5", outcome: 0, lock_time: String(s5 + 2 * DAY) };   // still open: the week is in progress
+  wd.next = 207;
+  const five = [
+    { address: B, entry: { stake: "500000000", peak_stake: "500000000", voided: false, answers: [{ question_id: 205, option: 0 }, { question_id: 206, option: 1 }] } },
+    { address: C, entry: { stake: "0", peak_stake: "0", voided: false, answers: [{ question_id: 205, option: 1 }] } },
+  ];
+  const byWeek = (base: Node): Node => ({
+    async read(m: string, a: any = {}) {
+      if (m === "list_players" && a.week === "5") {
+        const xs = [...five].sort((u, v) => (u.address < v.address ? -1 : 1));
+        const i = a.start ? xs.findIndex((x) => x.address === a.start) + 1 : 0;
+        return { rows: xs.slice(i, i + (a.limit ?? 50)) };
+      }
+      return base.read(m, a);
+    },
+  });
+  return { wd, five, byWeek };
+}
+
+test("D-1103 live: the run also writes this week's live ranking; the closing week's files are unchanged", async () => {
+  const { wd, byWeek } = liveWorld();
+  const { prev, out } = dirs();
+  const { prev: prev2, out: out2 } = dirs();
+  const res = await run({ nodes: [byWeek(node(wd)), byWeek(node(wd))], prev, out, live: true, log: quiet });
+  const res2 = await run({ nodes: [byWeek(node(wd)), byWeek(node(wd))], prev: prev2, out: out2, log: quiet });
+  assert.deepEqual(res, res2);
+  assert.deepEqual(files(out), ["W004.json", "board.json", "live.json"]);
+  assert.deepEqual(files(out2), ["W004.json", "board.json"], "without `live` nothing new is written");
+  for (const f of ["W004.json", "board.json"]) assert.equal(fs.readFileSync(path.join(out, f), "utf8"), fs.readFileSync(path.join(out2, f), "utf8"), `${f} is byte for byte the same`);
+  const l = j(path.join(out, "live.json"));
+  assert.deepEqual(Object.keys(l), ["v", "updated", "live"]);
+  assert.equal(l.v, 1);
+  assert.equal(l.updated, new Date(wd.time).toISOString());
+  assert.deepEqual(Object.keys(l.live), ["week", "start", "final", "rows"]);
+  assert.equal(l.live.week, 5); assert.equal(l.live.start, G + 5 * WK); assert.equal(l.live.final, false);
+  // B: staked, 1 right of 1 decided (206 still open, so it doesn't count yet); C: free, wrong on 205.
+  assert.deepEqual(l.live.rows.map((r: any) => [r.a, r.board, r.place, r.pts, r.counted, r.answers]), [[B, "staked", 1, 1, 1, 2], [C, "free", 1, 0, 1, 1]]);
+});
+
+test("D-1103 live: two nodes that disagree, or a node that fails on it, skip live.json and never stop the results", async () => {
+  const { wd, five, byWeek } = liveWorld();
+  const other = (base: Node): Node => ({
+    async read(m: string, a: any = {}) {
+      if (m === "list_players" && a.week === "5") return { rows: five.slice(0, 1) };   // the second node has one player fewer
+      return base.read(m, a);
+    },
+  });
+  let logs: string[] = [];
+  const { prev, out } = dirs();
+  const res = await run({ nodes: [byWeek(node(wd)), other(node(wd))], prev, out, live: true, log: (s) => logs.push(s) });
+  assert.equal(res.state, "pending");
+  assert.deepEqual(files(out), ["W004.json", "board.json"]);
+  assert.ok(logs.some((x) => /live ranking: week 5: the two nodes disagree/.test(x)), logs.join("\n"));
+  const failing = (base: Node): Node => ({ async read(m: string, a: any = {}) { if (m === "list_players" && a.week === "5") throw new Error("node down"); return base.read(m, a); } });
+  logs = [];
+  const d2 = dirs();
+  const res2 = await run({ nodes: [failing(node(wd)), failing(node(wd))], prev: d2.prev, out: d2.out, live: true, callTimeoutMs: 50, log: (s) => logs.push(s) });
+  assert.equal(res2.state, "pending");
+  assert.deepEqual(files(d2.out), ["W004.json", "board.json"]);
+  assert.ok(logs.some((x) => /^::warning::Daily Questions live ranking skipped this run/.test(x)), logs.join("\n"));
+});
+
+test("D-1103 live: its file passes the real publish check; no live ranking for a week that isn't a shared-rules week", async () => {
+  const { wd, byWeek } = liveWorld();
+  const { d } = dirs(), pub = path.join(d, "pub");
+  const out = fs.mkdtempSync(path.join(d, "out-"));
+  fs.mkdirSync(path.join(pub, "vault"), { recursive: true }); fs.writeFileSync(path.join(pub, ".fetched"), "");
+  const res = await run({ nodes: [byWeek(node(wd)), byWeek(node(wd))], prev: pub, out, live: true, log: quiet });
+  assert.equal(res.state, "pending");
+  const p = publish(out, pub, wd.time);
+  assert.deepEqual(p.held, [], p.log);
+  assert.ok(fs.existsSync(path.join(pub, "live.json")));
+  // A vault with a later rule week: neither the closed week nor this week is a shared-rules week, so nothing at all.
+  wd.rule = 7;
+  const out2 = fs.mkdtempSync(path.join(d, "out-"));
+  const res2 = await run({ nodes: [byWeek(node(wd)), byWeek(node(wd))], prev: pub, out: out2, live: true, log: quiet });
+  assert.equal(res2.state, "not-shared");
+  assert.deepEqual(files(out2), [], "a week that isn't a shared-rules week gets no live ranking");
+});
