@@ -50,6 +50,17 @@ export function rounds(now: number) {
 
 const refused = async (f: () => Promise<unknown>) => { try { await f(); return ""; } catch (e: any) { return String(e?.message ?? e).slice(0, 90); } };
 
+/** A refusal proven by chain state (Review R-389-1): the attempt must fail AND the state read afterwards must be the
+ *  state the refusal leaves. An error alone (no Mana, a time-out, a node hiccup) never makes a PASS. The error text is
+ *  shown for information only. */
+export async function provenRefusal(attempt: () => Promise<unknown>, stateHeld: () => Promise<boolean>): Promise<{ ok: boolean; why: string }> {
+  const err = await refused(attempt);
+  const held = await stateHeld();
+  if (!held) return { ok: false, why: `the chain state changed${err ? ` (the send still reported: ${err})` : ""}` };
+  if (!err) return { ok: false, why: "the send reported no error, yet nothing changed on chain" };
+  return { ok: true, why: `refused, state unchanged (${err})` };
+}
+
 export async function rehearse(root: string, rpc: string) {
   refuseLiveRoot(root);
   const f = path.join(root, "testchain.json"), sf = path.join(root, "scenarios.json");
@@ -84,8 +95,10 @@ export async function rehearse(root: string, rpc: string) {
     return finish(out);
   } else {
     // 2. Only the owner can announce.
-    const r = await refused(() => call(rich, "announce_game", { game: GAME20 }, "rich announces game 20"));
-    put("announce-not-owner", r ? "PASS" : "FAIL", r ? `refused (${r})` : "a player could announce a game");
+    const pendingBefore = JSON.stringify((await getGame()).pending ?? null);
+    const r = await provenRefusal(() => call(rich, "announce_game", { game: GAME20 }, "rich announces game 20"),
+      async () => { const x = await getGame(); return !x.game && JSON.stringify(x.pending ?? null) === pendingBefore; });
+    put("announce-not-owner", r.ok ? "PASS" : "FAIL", r.why);
     // 3. The owner announces; the pending settings read back exactly.
     if (!g.pending) await call(owner, "announce_game", { game: GAME20 }, "owner announces game 20");
     g = await getGame();
@@ -95,9 +108,10 @@ export async function rehearse(root: string, rpc: string) {
     if (!pd || d) return finish(out);
     // 4. Not before the wait.
     if (Date.now() < eta - 15_000) {
-      const r2 = await refused(() => call(owner, "apply_game", { game: 20 }, "apply game 20 before the wait"));
-      put("apply-early", r2 ? "PASS" : "FAIL", r2 ? `refused before the wait (${r2})` : "applied before the wait ended");
-      if (!r2) return finish(out);
+      const r2 = await provenRefusal(() => call(owner, "apply_game", { game: 20 }, "apply game 20 before the wait"),
+        async () => { const x = await getGame(); return !x.game && !!x.pending && !sameGame(x.pending.game); });
+      put("apply-early", r2.ok ? "PASS" : "FAIL", r2.why);
+      if (!r2.ok) return finish(out);
     } else put("apply-early", "CHECK", "the wait had already passed on this re-run: not tested");
     // 5. After the wait (2 minutes on the test build), anyone may apply; the game reads back exactly.
     const ms = eta + 15_000 - Date.now();
@@ -117,14 +131,23 @@ export async function rehearse(root: string, rpc: string) {
   const r = have ? "" : await refused(() => call(rich, "pick", pickArgs(rich, R.open, "1"), `rich picks More on card round ${R.open}`));
   const pk = (await view.get_pick({ game: 20, round: String(R.open), player: rich.getAddress() })).result?.pick;
   put("pick", pk && String(pk.number) === "1" ? "PASS" : "FAIL", pk ? `round ${R.open} reads number ${pk.number} (1 = More)` : `no pick recorded${r ? ` (refused: ${r})` : ""}`);
-  const ch = await refused(() => call(rich, "pick", pickArgs(rich, R.open, "2"), "rich tries to change to Fewer"));
-  put("no-change", ch ? "PASS" : "FAIL", ch ? `change refused (${ch})` : "a change went through (game 20 allows 0 changes)");
-  const rg = await refused(() => call(spare, "pick", pickArgs(spare, R.open, "3"), "spare picks 3"));
-  put("range", rg ? "PASS" : "FAIL", rg ? `3 refused (${rg})` : "3 was accepted (only 1 and 2 are allowed)");
-  const lk = await refused(() => call(spare, "pick", pickArgs(spare, R.locked, "2"), "spare picks a locked card"));
-  put("locked", lk ? "PASS" : "FAIL", lk ? `locked card refused (${lk})` : "a locked card took a pick");
-  const fr = await refused(() => call(spare, "pick", pickArgs(spare, R.far, "2"), "spare picks a card more than 3 h ahead"));
-  put("not-open", fr ? "PASS" : "FAIL", fr ? `card more than 3 h ahead refused (${fr})` : "a card more than 3 h ahead took a pick");
+  const pickOf = async (p: Signer, round: number) => JSON.stringify((await view.get_pick({ game: 20, round: String(round), player: p.getAddress() })).result?.pick ?? null);
+  const held = async (p: Signer, round: number, before: string) => (await pickOf(p, round)) === before;
+  const tryPick = async (name: string, p: Signer, round: number, n: string, what: string) => {
+    const before = await pickOf(p, round);
+    const r = await provenRefusal(() => call(p, "pick", pickArgs(p, round, n), what), () => held(p, round, before));
+    put(name, r.ok ? "PASS" : "FAIL", r.why);
+  };
+  await tryPick("no-change", rich, R.open, "2", "rich tries to change to Fewer");
+  await tryPick("range", spare, R.open, "3", "spare picks 3");
+  await tryPick("locked", spare, R.locked, "2", "spare picks a locked card");
+  await tryPick("not-open", spare, R.far, "2", "spare picks a card more than 3 h ahead");
+  // Control: spare CAN send a good pick, so its refusals above were the contract's, not a wallet or node problem.
+  const ctl = R.open + 1, had = (await view.get_pick({ game: 20, round: String(ctl), player: spare.getAddress() })).result?.pick;
+  const ce = had ? "" : await refused(() => call(spare, "pick", pickArgs(spare, ctl, "2"), `spare picks Fewer on card round ${ctl}`));
+  const cp = (await view.get_pick({ game: 20, round: String(ctl), player: spare.getAddress() })).result?.pick;
+  put("spare-ok", cp && String(cp.number) === "2" ? (had ? "CHECK" : "PASS") : "FAIL",
+    cp ? `round ${ctl} reads number ${cp.number} (2 = Fewer)${had ? ": already there from a re-run" : ""}` : `spare's good pick didn't land${ce ? ` (${ce})` : ""}`);
   return finish(out);
 }
 

@@ -160,7 +160,7 @@ export async function send(signer: Signer, operations: any[], what: string) {
     await tx.prepare();
     await tx.sign();
     const receipt: any = await tx.send();
-    if (receipt?.reverted) throw new Error(`${what}: reverted`);
+    if (receipt?.reverted) throw new Error(`${what}: reverted${receipt.logs?.length ? ` (${receipt.logs.join("; ").slice(0, 160)})` : ""}`);
     await tx.wait("byBlock", 60_000);
   });
   say(`OK  ${what}`);
