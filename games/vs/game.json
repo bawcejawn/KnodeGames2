@@ -8,6 +8,7 @@
   "freePrizeDefault": "off",
   "status": "review",
   "firstWeek": 5,
+  "liveBoard": true,
   "picks": { "contract": "picks", "gameId": 17 },
   "sponsor": { "actions": [ { "name": "pick", "manaLimit": 1.3 } ] },
   "week": { "standard": "WEEK_CYCLE", "sundayFunRound": false, "finalNotBefore": "Mon 00:00 UTC" },
