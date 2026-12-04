@@ -9,6 +9,11 @@
  *  - gap 3: any game (old recorders included: games.yml, combo.yml, race.yml) that was paid last week and still has no
  *    vault file for the week that ended, 12 hours before that week's results deadline (Thursday 00:00 UTC).
  * A game with no health.json yet (before its first run with the health file) is a notice, not an alarm.
+ * Old recorders until their kit switch (Combo, task #22, Combo DoD-2; combo.yml until Thu 31 Dec):
+ *  - stale: the recorder's own index file (combo/index.json `updated`, written by every finished run) older than 2 x
+ *    its 1 h target. Cancelled queue runs don't count; only "no run of the last 2 h finished" emails.
+ *  - early vault: paid last week and still no vault file when the payout close starts (Mon 7 AM ET = week end + 12 h),
+ *    so the owner hears it on Monday morning, not only before the Thursday deadline.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -53,6 +58,13 @@ export function bracketProblem({ now, read, testWeek }) {
   return null;
 }
 
+/** Old (non-kit) recorders the watchdog also times, until each one's kit switch. */
+export const OLD_RECORDERS = [
+  { id: "combo", branch: "games-data", index: "combo/index.json", field: "updated", targetMs: 3_600_000, vault: "combo/vault", until: Date.UTC(2026, 11, 31, 12) },
+];
+/** The payout close starts Monday 7 AM ET = 12 h after the week ends (Monday 00:00 UTC). */
+export const CLOSE_START_AFTER_END_MS = 12 * 3_600_000;
+
 export const weekOf = (ms) => Math.floor((ms - GENESIS_MS) / WEEK_MS);
 export const weekEnd = (w) => GENESIS_MS + (w + 1) * WEEK_MS;
 
@@ -60,8 +72,20 @@ export const weekEnd = (w) => GENESIS_MS + (w + 1) * WEEK_MS;
  * Pure: the problems right now. `trees`: { [branch]: { list(folder) -> names, read(file) -> text | null } }.
  * `kitGames`: [{ slug, branch }]. `folders`: [{ id, branch, vault }] (vault = the folder holding W<n>.json).
  */
-export function findProblems({ now, trees, kitGames, folders }) {
+export function findProblems({ now, trees, kitGames, folders, oldRecorders = [] }) {
   const out = [];
+  const lastEnded = weekOf(now) - 1;
+  for (const o of oldRecorders) {
+    if (now >= o.until) continue;
+    const raw = trees[o.branch]?.read(o.index);
+    let at = NaN; try { at = Date.parse(JSON.parse(raw ?? "null")?.[o.field]); } catch { at = NaN; }
+    if (raw == null || !Number.isFinite(at)) out.push({ id: `old:${o.id}`, notice: true, text: `${o.id}: its ${o.index} can't be read yet` });
+    else if (now - at > 2 * o.targetMs) out.push({ id: `stale:${o.id}`, text: `${o.id}: no ${o.id} recorder run has finished since ${new Date(at).toISOString()} (${Math.floor((now - at) / H)} h; over 2 x its ${o.targetMs / H} h target). Check its workflow and the Worker` });
+    const names = new Set(trees[o.branch]?.list(o.vault) ?? []);
+    if (now >= weekEnd(lastEnded) + CLOSE_START_AFTER_END_MS && names.has(`W${lastEnded - 1}.json`) && !names.has(`W${lastEnded}.json`)) {
+      out.push({ id: `vault-early:${o.id}:W${lastEnded}`, text: `${o.id}: no vault file for week ${lastEnded} (paid last week) and the payout close has started (Mon 7 AM ET): check its recorder` });
+    }
+  }
   for (const g of kitGames) {
     const raw = trees[g.branch]?.read(`${g.slug}/health.json`);
     if (raw == null) { out.push({ id: `health:${g.slug}`, notice: true, text: `${g.slug}: no health.json yet (it appears after the first kit run with the recorder health file)` }); continue; }
@@ -137,7 +161,7 @@ async function main() {
   const testWeek = /^[0-9]{1,4}$/.test(process.env.WATCH_BRACKET_TEST_WEEK || "") ? Number(process.env.WATCH_BRACKET_TEST_WEEK) : null;
   const gd = trees["games-data"];
   const bp = gd ? bracketProblem({ now, read: gd.read, testWeek }) : null;
-  const { email, notices, state } = decide([...findProblems({ now, trees, kitGames, folders }), ...(bp ? [bp] : [])], all.recorders, now);
+  const { email, notices, state } = decide([...findProblems({ now, trees, kitGames, folders, oldRecorders: OLD_RECORDERS }), ...(bp ? [bp] : [])], all.recorders, now);
   fs.writeFileSync(STATE, JSON.stringify({ ...all, recorders: state }, null, 2));
   for (const n of notices) console.log(`::notice title=Recorder watchdog::${n}`);
   for (const e of email) console.log(`::error title=Recorder watchdog::${e}`);
