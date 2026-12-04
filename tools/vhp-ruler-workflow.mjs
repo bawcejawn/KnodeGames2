@@ -71,7 +71,11 @@ jobs:
           git -C prev-repo ls-tree -r -z --name-only FETCH_HEAD > "$RUNNER_TEMP/files"
           while IFS= read -r -d '' f; do
             if [[ "$f" =~ ^h/(0|[1-9][0-9]{0,8})\\.json$ ]]; then git -C prev-repo show "FETCH_HEAD:$f" > "$RUNNER_TEMP/prev/$f"; fi
-            if [[ "$f" =~ ^d/(0|[1-9][0-9]{0,8})\\.json$ ]]; then : > "$RUNNER_TEMP/prev/$f"; fi   # names only: the recorder needs which days exist
+            # the whole day files: the producers file (#281) builds the ruler ledger over every published day, as the
+            # publish job's check does (empty stand-ins made it fail with "Unexpected end of JSON input", D-1108)
+            if [[ "$f" =~ ^d/(0|[1-9][0-9]{0,8})\\.json$ ]]; then git -C prev-repo show "FETCH_HEAD:$f" > "$RUNNER_TEMP/prev/$f"; fi
+            # the last producers file: its week and first block are reused when the week is the same (no reads)
+            if [[ "$f" == "p/producers.json" ]]; then mkdir -p "$RUNNER_TEMP/prev/p"; git -C prev-repo show "FETCH_HEAD:$f" > "$RUNNER_TEMP/prev/p/producers.json"; fi
           done < "$RUNNER_TEMP/files"
       - name: Record the next hours
         run: npx tsx bot/vhp-ruler.ts
