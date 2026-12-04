@@ -96,3 +96,10 @@ test("TS-9 owner-address prints the test chain's genesis address (public); uploa
   assert.match(run("upload", "nope", "--root", root), /unknown contract "nope" \(one of: vault, desk, picks, race, sponsor\)/);
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test("TS-10 (Review R-382-1): TEST_BUILDS.picks points at build-testnet-v2.cjs's output folder", () => {
+  const s = fs.readFileSync("contracts/picks/scripts/build-testnet-v2.cjs", "utf8");
+  const out = s.match(/const out = path\.join\(ROOT, "([^"]+)"\)/)![1];          // build/testnet-v2
+  assert.equal(TEST_BUILDS.picks.wasm, `contracts/picks/${out}/contract.wasm`);
+  assert.equal(TEST_BUILDS.picks.manifest, `contracts/picks/${out}/manifest.json`);
+});

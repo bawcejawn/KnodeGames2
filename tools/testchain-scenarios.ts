@@ -150,7 +150,7 @@ export async function deploy(root: string, rpc: string) {
  *  expiry), checked there. Here we only accept that build: its manifest must match the file, come from today's audited
  *  Picks source (hashes.json), name an owner that is one of THIS test chain's wallets, and wait at most 10 minutes. */
 export const TEST_BUILDS: Record<string, { wasm: string; manifest: string; maxTimelockMs: number }> = {
-  picks: { wasm: "contracts/picks/build/testnet/contract.wasm", manifest: "contracts/picks/build/testnet/manifest.json", maxTimelockMs: 600_000 },
+  picks: { wasm: "contracts/picks/build/testnet-v2/contract.wasm", manifest: "contracts/picks/build/testnet-v2/manifest.json", maxTimelockMs: 600_000 },
 };
 /** Race, Vault, Desk, Sponsor need no test build: Race has no timelock and takes its owner at first setup; Vault's and
  *  Desk's timelocks are init settings (the scenario PRs set 120 s); Sponsor has none. */
