@@ -82,3 +82,9 @@ test("the own-Mana check runs in authorize before anything reads another contrac
   const player = contract.indexOf("isPlayer(cfg, payee", a);
   assert.ok(a > 0 && own > a && own < ops && own < player);
 });
+
+test("it never calls get_contract_metadata (system call 112 isn't enabled on the test chain)", () => {
+  assert.doesNotMatch(src, /contractMetadata|invokeGetContractMetadata|get_contract_metadata\b(?![^\n]*thunk)/);
+  assert.match(src, /get_config\(\{\}\)\.then\(\(\) => true, \(\) => false\)/);
+});
+

@@ -27,7 +27,6 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Signer, Provider, Contract, Transaction } from "koilib";
 import { tokenAbi } from "../bot/token-abi.ts";
-import { contractMetadata } from "../bot/chaincheck.ts";
 
 export const MAINNET_CHAIN_ID = "EiBZK_GGVP0H_fXVAM3j6EAuz3-B-l3ejxRSewi7qIBfSA==";
 export const SPONSOR_V4_TRIAL = "d079d3399ef9b923a72f518de9d9557ba5ab4e62b0bbf6705a250b70de0d7cee";
@@ -91,8 +90,10 @@ async function main() {
   console.log(`      sponsor (spare) ${sp}: ${await mana(sp)} Mana · rich ${info.wallets.rich}: ${await mana(info.wallets.rich)} · poor ${info.wallets.poor}: ${await mana(info.wallets.poor)}`);
   if (!send) { console.log("\nDry run only: nothing was sent. Add --send to upload, set the settings and run the three checks on the TEST chain."); return; }
 
-  const meta = await contractMetadata(provider, sp);
-  if (!meta.exists) {
+  // The test chain doesn't enable get_contract_metadata (system call 112, "thunk 112 is not enabled"), so ask the
+  // sponsor itself: a contract that answers get_config is already uploaded; anything else means "not there yet".
+  const uploaded = await (sponsor.functions as any).get_config({}).then(() => true, () => false);
+  if (!uploaded) {
     const { operation } = await sponsor.deploy({ abi: JSON.stringify(abi), authorizesCallContract: false, authorizesTransactionApplication: true, authorizesUploadContract: false, onlyOperation: true } as any);
     const up = new Transaction({ signer: sponsorSigner, provider, options: { payer: sp, payee: sp, rcLimit: MANA(90) } });
     await up.pushOperation(operation);
@@ -100,8 +101,7 @@ async function main() {
     if (rec?.reverted) throw new Error(`upload reverted: ${JSON.stringify(rec.logs)}`);
     await up.wait("byBlock", 60_000);
     console.log("OK    sponsor v4 uploaded on the spare wallet");
-  } else if (!meta.tx) throw new Error("The spare wallet has a contract that doesn't authorize transactions: reset the test chain (testchain.ps1 reset). Stopping.");
-  else console.log("OK    sponsor already uploaded on the spare wallet");
+  } else console.log("OK    sponsor already uploaded on the spare wallet");
 
   const r = await (sponsor.functions as any).set_config({ config: testConfig({ game: info.genesis, desk, koin: info.koin }) }, { rcLimit: MANA(5) });
   await r.transaction.wait("byBlock", 60_000);
