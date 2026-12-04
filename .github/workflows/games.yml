@@ -2333,7 +2333,7 @@ jobs:
               mv "$IN/bracket" "$RUNNER_TEMP/bracket-held"; BRACKET_ALERT=1
             fi
           fi
-          bad=$(find "$IN" -mindepth 1 \( -type l -o \( -type d ! -path "$IN/blockx" ! -path "$IN/blockx/vault" ! -path "$IN/bracket" ! -path "$IN/bracket/vault" ! -path "$IN/bracket/ruler" ! -path "$IN/questions" ! -path "$IN/questions/vault" ! -regex "$IN/questions/W[0-9][0-9][0-9]" ! -regex "$IN/questions/W[0-9][0-9][0-9]/p" \) -o \( -type f ! -regex "$IN/blockx/\(index\|board\|W[0-9][0-9][0-9]\|P[0-9][0-9][0-9]\|X[0-9][0-9][0-9]-[0-6]\)\.json" ! -regex "$IN/blockx/vault/W[0-9][0-9]*\.json" ! -regex "$IN/bracket/\(index\|board\|W[0-9][0-9][0-9]\)\.json" ! -regex "$IN/bracket/vault/W[0-9][0-9]*\.json" ! -regex "$IN/bracket/ruler/W[0-9][0-9][0-9]\.json" ! -regex "$IN/bracket/ruler/W[0-9][0-9][0-9]-R[0-4]\.json" ! -regex "$IN/questions/\(board\|W[0-9][0-9][0-9]\)\.json" ! -regex "$IN/questions/vault/W[0-9][0-9]*\.json" ! -regex "$IN/questions/vault/\(HOLD\|RELEASE\)-W[0-9][0-9]*\.json" ! -regex "$IN/questions/W[0-9][0-9][0-9]/manifest\.json" ! -regex "$IN/questions/W[0-9][0-9][0-9]/wk\.[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]\.json" ! -regex "$IN/questions/W[0-9][0-9][0-9]/p/[0-9a-f]\.[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]\.json" \) \) -print)
+          bad=$(find "$IN" -mindepth 1 \( -type l -o \( -type d ! -path "$IN/blockx" ! -path "$IN/blockx/vault" ! -path "$IN/bracket" ! -path "$IN/bracket/vault" ! -path "$IN/bracket/ruler" ! -path "$IN/questions" ! -path "$IN/questions/vault" ! -regex "$IN/questions/W[0-9][0-9][0-9]" ! -regex "$IN/questions/W[0-9][0-9][0-9]/p" \) -o \( -type f ! -regex "$IN/blockx/\(index\|board\|W[0-9][0-9][0-9]\|P[0-9][0-9][0-9]\|X[0-9][0-9][0-9]-[0-6]\)\.json" ! -regex "$IN/blockx/vault/W[0-9][0-9]*\.json" ! -regex "$IN/bracket/\(index\|board\|W[0-9][0-9][0-9]\)\.json" ! -regex "$IN/bracket/vault/W[0-9][0-9]*\.json" ! -regex "$IN/bracket/ruler/W[0-9][0-9][0-9]\.json" ! -regex "$IN/bracket/ruler/W[0-9][0-9][0-9]-R[0-4]\.json" ! -regex "$IN/questions/\(board\|live\|W[0-9][0-9][0-9]\)\.json" ! -regex "$IN/questions/vault/W[0-9][0-9]*\.json" ! -regex "$IN/questions/vault/\(HOLD\|RELEASE\)-W[0-9][0-9]*\.json" ! -regex "$IN/questions/W[0-9][0-9][0-9]/manifest\.json" ! -regex "$IN/questions/W[0-9][0-9][0-9]/wk\.[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]\.json" ! -regex "$IN/questions/W[0-9][0-9][0-9]/p/[0-9a-f]\.[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]\.json" \) \) -print)
           if [ -n "$bad" ]; then echo "::error::Refusing to publish unexpected files: $bad"; exit 1; fi
           big=$(find "$IN" -type f -size +2048k -print)
           if [ -n "$big" ]; then echo "::error::Refusing to publish files over 2 MB: $big"; exit 1; fi
@@ -3725,7 +3725,7 @@ jobs:
           # run, Block X included, still publishes. Any failure that isn't just "not yet" fails the job at the end (an email).
           # The points are recomputed here from the published inputs with this job's own copy of games/questions/math.js
           # (games/questions/tests/math.test.mjs and tests/audit/questions-publish.test.ts run both over thousands of random weeks).
-          import hashlib, json, os, re, sys, time
+          import calendar, hashlib, json, os, re, sys, time
           d, pub, heldf = sys.argv[1], sys.argv[2], sys.argv[3]
           # KG parts v1 (from vault week PARTS_FROM): the step before this one checked every incoming questions/W<NNN>/ folder
           # with kit/parts and wrote it back as an old-shape week file in <dec>/in (the published one in <dec>/pub); a folder
@@ -3879,6 +3879,24 @@ jobs:
                       hold("board.json", "its week has no week file (published or in this run)", True)
                   elif json.dumps(board_of(src, score(src), b["updated"]), sort_keys=True) != json.dumps(b, sort_keys=True):
                       hold("board.json", "its rows aren't the ones recomputed from the week file", True)
+              # D-1103: live.json, this week's display-only ranking so far (the kit's liveBoard shape). Nothing is paid from it
+              # (the vault reads only vault/) and the open week isn't published, so it is judged by its shape and this job's
+              # clock only: this week, an open week's start, the board's row shape, not stamped in the future.
+              if "live.json" in files:
+                  lj = injson("live.json"); lw = lj.get("live") if type(lj) is dict else None
+                  rkeys = {"a", "board", "place", "pts", "points", "counted", "answers", "ranked"}
+                  rowok = lambda x: (type(x) is dict and set(x) == rkeys and isaddr(x["a"]) and x["board"] in ("staked", "free") and nat(x["place"]) and x["place"] >= 1
+                                     and nat(x["pts"]) and x["points"] == x["pts"] and type(x["points"]) is int and nat(x["counted"]) and nat(x["answers"]) and type(x["ranked"]) is bool)
+                  if type(lj) is not dict or list(lj) != ["v", "updated", "live"] or lj["v"] != 1 or type(lj["v"]) is not int or type(lj["updated"]) is not str \
+                          or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", lj["updated"]) or type(lw) is not dict:
+                      hold("live.json", "not the live ranking's shape", True)
+                  elif list(lw) != ["week", "start", "final", "rows"] or not nat(lw["week"]) or lw["week"] != cw:
+                      hold("live.json", "not this week's live ranking, by this job's clock", False)
+                  elif lw["final"] is not False or lw["start"] != GENESIS + cw * WEEK or type(lw["rows"]) is not list or len(lw["rows"]) > 2000 or not all(rowok(x) for x in lw["rows"]) \
+                          or len(set(x["a"] for x in lw["rows"])) != len(lw["rows"]):
+                      hold("live.json", "not an open week's board rows", True)
+                  elif calendar.timegm(time.strptime(lj["updated"][:19], "%Y-%m-%dT%H:%M:%S")) * 1000 > now + 10 * 60000:
+                      hold("live.json", "updated in the future by this job's clock", True)
               for f in vfiles:
                   name = "vault/" + f; j = injson(name)
                   m = re.fullmatch(r"(HOLD-|RELEASE-)?W([0-9]+)\.json", f)

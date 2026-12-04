@@ -28,7 +28,7 @@ function run(blockxAndQuestions, bracket) {
 }
 
 test("allowlist: Daily Questions' results, HOLD and RELEASE files are published, not refused", () => {
-  const r = run(["blockx/index.json", "questions/board.json", "questions/W004.json", "questions/vault/W4.json", "questions/vault/HOLD-W4.json", "questions/vault/RELEASE-W4.json", "questions/vault/W12.json"], []);
+  const r = run(["blockx/index.json", "questions/board.json", "questions/live.json", "questions/W004.json", "questions/vault/W4.json", "questions/vault/HOLD-W4.json", "questions/vault/RELEASE-W4.json", "questions/vault/W12.json"], []);
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /PASSED/);
   assert.doesNotMatch(r.out, /Refusing to publish/);
@@ -54,7 +54,7 @@ test("allowlist: a Daily Questions parts folder (vault week 6 on: manifest, wk, 
 });
 
 test("allowlist: names that are not a recorder's are still refused", () => {
-  for (const bad of ["questions/vault/HOLDW4.json", "questions/vault/HOLD-RELEASE-W4.json", "questions/vault/X-W4.json", "questions/vault/W4.json.bak", "questions/notes.json"]) {
+  for (const bad of ["questions/vault/HOLDW4.json", "questions/vault/HOLD-RELEASE-W4.json", "questions/vault/X-W4.json", "questions/vault/W4.json.bak", "questions/notes.json", "questions/vault/live.json", "questions/live2.json"]) {
     const r = run(["blockx/index.json", bad], []);
     assert.notEqual(r.status, 0, `${bad} was let through`);
     assert.match(r.out, /Refusing to publish unexpected files/, bad);
