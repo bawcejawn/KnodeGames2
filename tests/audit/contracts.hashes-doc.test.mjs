@@ -54,7 +54,8 @@ test("each contract has its own lockfile: exact versions, entries from npmjs wit
     const lock = JSON.parse(read(`contracts/${n}/package-lock.json`));
     assert.ok(lock.lockfileVersion >= 2 && lock.packages?.[""], `${n}: lockfile v2+`);
     for (const sec of ["dependencies", "devDependencies", "optionalDependencies"]) {
-      for (const [d, v] of Object.entries(p[sec] || {})) if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(String(v))) bad.push(`${n}: ${d}@${v} is not exact`);
+      // The one allowed non-version entry: the repo's own empty npm stand-in (#337), never a download.
+      for (const [d, v] of Object.entries(p[sec] || {})) if (!(sec === "devDependencies" && d === "npm" && v === "file:../../tools/npm-stub") && !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(String(v))) bad.push(`${n}: ${d}@${v} is not exact`);
       assert.deepEqual(lock.packages[""][sec] || {}, p[sec] || {}, `${n}: lock ${sec} differs from package.json`);
     }
     for (const [k, e] of Object.entries(lock.packages)) {

@@ -2,7 +2,7 @@
    It only ever keeps the site's own page files. Game data (game-data/), the contract ABI, chain reads (RPC) and
    anything from another site always go straight to the network and are never stored here. Every page file is
    fetched fresh first; the stored copy is only used when the network can't be reached. */
-const CACHE = "knode-shell-v7";
+const CACHE = "knode-shell-v8";
 const SHELL = ["./", "index.html", "games.html", "games.js", "styles.css", "app.js", "board.js", "board.css", "leaders.js", "race-math.js", "results.js", "ruler-void.js", "wallet.js", "nav.js", "guest.js", "extras.js", "demo-data.js", "get.html", "get.js", "manifest.webmanifest", "media/icon.svg", "media/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -17,13 +17,16 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   const scope = new URL(self.registration.scope);
   // Only this site's own page files: not game data, not the ABI, not other sites (RPC, fonts, wallet scripts).
-  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname) || url.search) return;
+  // The published pages ask for their own files as name?v=<commit> (Speed, #321); that query is the only one kept.
+  const versioned = /^\?v=[0-9a-f]{7}$/.test(url.search);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname) || (url.search && !versioned)) return;
   const rel = url.pathname.slice(scope.pathname.length) || "./";
   if (!SHELL.includes(rel)) return;
   e.respondWith(fetch(req, { cache: "no-cache" }).then((res) => {
     if (res.ok && res.type === "basic") { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}); }
     return res;
-  }).catch(() => caches.match(req).then((hit) => hit || (req.mode === "navigate" ? caches.match("./") : Response.error()))));
+  }).catch(() => caches.match(req).then((hit) => hit || (versioned ? caches.match(req, { ignoreSearch: true }) : null))
+    .then((hit) => hit || (req.mode === "navigate" ? caches.match("./") : Response.error()))));
 });
 
 // A reminder notification (shown only while a Knode Games page is open): tapping it opens or focuses Knode Games.

@@ -17,6 +17,7 @@
     "koilib": "9.4.1"
   },
   "devDependencies": {
+    "npm": "file:../../tools/npm-stub",
     "@koinos/sdk-as": "1.5.1",
     "@koinos/sdk-as-cli": "1.0.2",
     "tsx": "4.23.15"
@@ -34,6 +35,6 @@
     "http-cache-semantics": "4.3.0",
     "brace-expansion": "2.1.8",
     "minimatch": "5.1.9",
-    "npm": "12.2.3"
+    "npm": "$npm"
   }
 }

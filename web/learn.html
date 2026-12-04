@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <!-- Only these sources may run scripts, load data or be framed. 'unsafe-eval' is needed by koilib (its protobuf
        encoder builds functions at run time); CDN scripts are pinned by their integrity hash. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://api.koinos.io https://koinos.armana.io https://api.koinosblocks.com https://koinvault.app https://us.i.posthog.com https://data.knodegames.com/ https://live.knodegames.com/live.json; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://api.koinos.io https://koinos.armana.io https://api.koinosblocks.com https://koinvault.app https://us.i.posthog.com https://data.knodegames.com/ https://live.knodegames.com/live.json; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Learn · Knode Games</title>
@@ -31,9 +31,8 @@
   <link rel="apple-touch-icon" href="media/icon-180.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#14161F">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts/inter.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="learn.css">
   <link rel="stylesheet" href="page-box.css">
@@ -141,6 +140,17 @@
         <summary>How do I start for free?</summary>
         <p>Open a game, tap your pick and send it as a guest, with no wallet and nothing to install. Your picks count on that game's weekly board.</p>
         <a class="learn-go" href="games.html">Pick a game</a>
+      </details>
+      <details class="learn-row" id="guest-wallet">
+        <summary>Your guest wallet: keep it or move it</summary>
+        <p>A guest wallet lives in this browser only, and the browser can delete it, so back up its key. With that key you can keep the same wallet in Kondor, points and prizes included.</p>
+        <ol class="learn-steps">
+          <li>On Knode Games, tap the wallet button, then <b>Back up or move my wallet</b>, then <b>Back up guest key</b>.</li>
+          <li>Tap <b>Tap to reveal</b>, then <b>Show</b>, then <b>Copy</b>. Write it down or keep it in a password manager.</li>
+          <li>In Kondor on a computer, open the account menu and choose <b>Import account</b>. Give it a nickname, leave watch mode off, put the key in the <b>Private Key</b> box, and tap <b>accept</b>.</li>
+          <li>Back on Knode Games, tap the wallet button, then <b>Add another account</b> (or <b>Connect a wallet</b>), choose <b>Kondor</b> and pick that account. Knode Games usually pays the Mana to collect a prize; a little KOIN in that wallet means you can always collect it yourself.</li>
+        </ol>
+        <p class="learn-warn">Anyone with this key controls the wallet. Never share it. Enter it only in Kondor's own import screen, or in "Restore a guest key" in this site's wallet menu. Knode Games never asks you to send it, and no one from Knode Games ever will.</p>
       </details>
       <details class="learn-row" id="week">
         <summary>How does a week work?</summary>

@@ -71,7 +71,11 @@ jobs:
           git -C prev-repo ls-tree -r -z --name-only FETCH_HEAD > "$RUNNER_TEMP/files"
           while IFS= read -r -d '' f; do
             if [[ "$f" =~ ^h/(0|[1-9][0-9]{0,8})\\.json$ ]]; then git -C prev-repo show "FETCH_HEAD:$f" > "$RUNNER_TEMP/prev/$f"; fi
-            if [[ "$f" =~ ^d/(0|[1-9][0-9]{0,8})\\.json$ ]]; then : > "$RUNNER_TEMP/prev/$f"; fi   # names only: the recorder needs which days exist
+            # the whole day files: the producers file (#281) builds the ruler ledger over every published day, as the
+            # publish job's check does (empty stand-ins made it fail with "Unexpected end of JSON input", D-1108)
+            if [[ "$f" =~ ^d/(0|[1-9][0-9]{0,8})\\.json$ ]]; then git -C prev-repo show "FETCH_HEAD:$f" > "$RUNNER_TEMP/prev/$f"; fi
+            # the last producers file: its week and first block are reused when the week is the same (no reads)
+            if [[ "$f" == "p/producers.json" ]]; then mkdir -p "$RUNNER_TEMP/prev/p"; git -C prev-repo show "FETCH_HEAD:$f" > "$RUNNER_TEMP/prev/p/producers.json"; fi
           done < "$RUNNER_TEMP/files"
       - name: Record the next hours
         run: npx tsx bot/vhp-ruler.ts
@@ -226,7 +230,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -d "$IN" ]; then echo "Nothing to publish."; exit 0; fi
-          bad=$(find "$IN" -mindepth 1 \\( -type l -o \\( -type d ! -path "$IN/h" ! -path "$IN/d" \\) -o \\( -type f ! -regex "$IN/[hd]/\\(0\\|[1-9][0-9]*\\)\\.json" ! -path "$IN/remove.txt" \\) \\) -print)
+          bad=$(find "$IN" -mindepth 1 \\( -type l -o \\( -type d ! -path "$IN/h" ! -path "$IN/d" ! -path "$IN/p" ! -path "$IN/p/h" \\) -o \\( -type f ! -regex "$IN/[hd]/\\(0\\|[1-9][0-9]*\\)\\.json" ! -regex "$IN/p/h/\\(0\\|[1-9][0-9]*\\)\\.json" ! -path "$IN/remove.txt" ! -path "$IN/p/producers.json" \\) \\) -print)
           if [ -n "$bad" ]; then echo "::error::Refusing to publish unexpected files: $bad"; exit 1; fi
           remote="https://x-access-token:\${GH_TOKEN}@github.com/\${GITHUB_REPOSITORY}.git"
           git init -q work
@@ -236,7 +240,7 @@ jobs:
             parent=$(git -C work rev-parse FETCH_HEAD)
             git -C work ls-tree -r -z --name-only FETCH_HEAD > "$RUNNER_TEMP/pubfiles"
             while IFS= read -r -d '' f; do
-              if [[ "$f" =~ ^[hd]/(0|[1-9][0-9]{0,8})\\.json$ ]]; then mkdir -p "$RUNNER_TEMP/published/\${f%/*}"; git -C work show "FETCH_HEAD:$f" > "$RUNNER_TEMP/published/$f"; fi
+              if [[ "$f" =~ ^[hd]/(0|[1-9][0-9]{0,8})\\.json$ || "$f" =~ ^p/h/(0|[1-9][0-9]{0,8})\\.json$ || "$f" == "p/producers.json" ]]; then mkdir -p "$RUNNER_TEMP/published/\${f%/*}"; git -C work show "FETCH_HEAD:$f" > "$RUNNER_TEMP/published/$f"; fi
             done < "$RUNNER_TEMP/pubfiles"
           fi
           /usr/bin/python3 -I -B - "$IN" "$RUNNER_TEMP/published" "$KEEP" <<'PY'
@@ -244,6 +248,13 @@ ${body}          PY
           # the checks passed: the published files, plus the new ones, minus the removals
           mkdir -p tree && cp -R "$RUNNER_TEMP/published/." tree/ 2>/dev/null || true
           for d in h d; do if [ -d "$IN/$d" ]; then mkdir -p "tree/$d"; cp "$IN/$d/"*.json "tree/$d/"; fi; done
+          if [ -f "$IN/p/producers.json" ]; then mkdir -p tree/p; cp "$IN/p/producers.json" tree/p/producers.json; fi
+          for f in "$IN"/p/h/*.json; do if [ -f "$f" ]; then mkdir -p tree/p/h; cp "$f" tree/p/h/; fi; done
+          # keep the producers file of the last 360 block-hours (15 days: the kit re-reads this week and all of last week)
+          if [ -d tree/p/h ]; then
+            newest=$(ls tree/p/h | sed -n 's/^\\([0-9][0-9]*\\)\\.json$/\\1/p' | sort -n | tail -1)
+            for f in tree/p/h/*.json; do [ -f "$f" ] || continue; n=$(basename "$f" .json); if [ -n "$newest" ] && [ "$n" -lt $((newest - 360)) ]; then rm -f "$f"; fi; done
+          fi
           if [ -f "$IN/remove.txt" ]; then while IFS= read -r f || [ -n "$f" ]; do [ -n "$f" ] && rm -f "tree/$f"; done < "$IN/remove.txt"; fi
           cd tree
           git init -q -b vhp-data

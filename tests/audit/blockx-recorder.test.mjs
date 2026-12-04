@@ -1188,3 +1188,109 @@ test("48-hour old-points fallback, through the real entryFor: no ruler data at a
   const sents = xFiles(sh.out).filter((f) => f.startsWith("X003-")).flatMap((f) => JSON.parse(fs.readFileSync(path.join(sh.out, f), "utf8")).targets);
   assert.ok(sents.length > 0 && !sents.some((e) => RR.isFallback(e)), "shadow: never a fallback");
 });
+
+// ── Within 5 / within 10 at the week-end re-read (Repo Lens 1 #255 (a)) ──
+test("within-N re-read: an honest week with the switch on passes; any within-N edit holds the week", async () => {
+  const start = (H0 / X.ROUND + 6) * X.ROUND, on = { prizesFromWeek: 0, withinFrom: start };
+  const honest = await weekEditThenLook(() => {}, on);
+  assert.equal(heldNote(honest.r), undefined, JSON.stringify(honest.r.problems).slice(0, 400));
+  assert.equal(honest.r.board.lastWeek.final, true);
+  const late = (wf) => wf.targets.find((x) => !x.void && x.height > start && Array.isArray(x.next));
+  const cases = {
+    "one of the 9 later signers": [(wf) => { const t = late(wf); t.next[4] = t.next[4] === MID ? BIG : MID; }, /reads differently now/],
+    "the 9 signers removed": [(wf) => { const t = late(wf); delete t.next; delete t.w5; delete t.w10; }, /within-N signers are missing/],
+    "a within 5 pick that was never made": [(wf) => { const t = late(wf); t.w5.push([ALICE, BIG, t.time - 1000, 1]); }, /within 5 picks read differently now/],
+    "a within 10 Staked flag": [(wf) => { const t = late(wf); const p = t.w10.find((x) => x[0] === GUEST); p[3] = 1; }, /Staked \/ Free play flag reads differently now/],
+    "within picks on a target before the switch": [(wf) => { const t = wf.targets.find((x) => !x.void && x.height < start); t.w5 = []; t.w10 = []; }, /within-N picks but no within-N signers/],
+  };
+  for (const [what, [edit, why]] of Object.entries(cases)) {
+    const { r, out } = await weekEditThenLook(edit, on);
+    const note = heldNote(r);
+    assert.ok(note && why.test(note), `${what}: ${JSON.stringify(r.problems).slice(0, 400)}`);
+    assert.ok(!fs.existsSync(path.join(out, "P003.json")) && !fs.existsSync(path.join(out, "vault", "W3.json")), what);
+  }
+});
+
+// ── Within 5 / within 10 on the one board (D-298): ON week, rows in tenths ──
+test("within-N board: games 18/19 picks score on the ruler entry's card in tenths; exact rows count pts × 10; switch off: no pts10", async () => {
+  const W = await import(path.resolve(APP, "bot/games/blockx-within.ts"));
+  const card = { producers: [{ a: BIG, entry: true, k: "600", form: "1000000" }, { a: MID, entry: true, k: "300", form: "1000000" }, { a: SMALL, entry: true, k: "3", form: "1000000" }] };
+  const json = JSON.stringify(card) + "\n", start = (H0 / X.ROUND + 6) * X.ROUND;
+  const picks = async (node, r, g) => (g === 18 ? [{ player: ALICE, producer: BIG, time: T(r * X.ROUND) - 60000 }] : g === 19 ? [{ player: ALICE, producer: MID, time: T(r * X.ROUND) - 60000 }] : picksGuest(node, r));
+  // The stub entry carries `credits` as the real one does: BIG full, MID half (the picked producer's own credit, Ruler).
+  const CR = { [BIG]: 1000000, [MID]: 500000, [SMALL]: 1000000 };
+  const withCredits = (f) => (t, lead, now, old) => { const e = f(t, lead, now, old); return t.next && !e.void ? { ...e, credits: Object.fromEntries([...new Set([t.signer, ...t.next])].sort().map((a) => [a, CR[a] ?? null])) } : e; };
+  const on = await weekThenLookOut(picks, 13, { rulerFrom: 3, withinFrom: start, withinCountFrom: 3, rulerEntryOf: withCredits(stubEntry(1234, { card: json })) });
+  const lw = on.r.board.lastWeek;
+  assert.ok(lw.rows.every((x) => Number.isSafeInteger(x.pts10) && x.pts === Math.floor((x.pts10 + 5) / 10)), JSON.stringify(lw.rows));
+  const g = lw.rows.find((x) => x.a === GUEST);
+  assert.equal(g.pts10, 12340 * g.correct, "exact rows: the ruler's points × 10");
+  // Alice's tenths from the week file: every counted target's within picks, scored on the card with the 9 later signers.
+  const wf = JSON.parse(fs.readFileSync(path.join(on.out, "W003.json"), "utf8")), end = X.playEnd(3);
+  let want = 0, hits = 0;
+  for (const t of wf.targets) {
+    if (t.void || t.time >= end || !t.next) continue;
+    const seen = new Set([t.signer, ...t.next]);
+    for (const [n, list] of [[5, t.w5], [10, t.w10]]) for (const p of list) { const r = W.scoreWithin(card, p[1], [t.signer, ...t.next], n, 120, false, seen.has(p[1]) ? BigInt(CR[p[1]]) : 0n); want += r.pts10; if (r.pts10 > 0) hits++; }
+  }
+  const a = lw.rows.find((x) => x.a === ALICE);
+  assert.ok(want > 0 && a, "Alice's within 5 picks on BIG hit (BIG signs the blocks after X)");
+  assert.equal(a.pts10, want); assert.equal(a.correct, hits, "a within hit counts as a correct pick (tie order)");
+  // Switch off: today's board, no pts10 anywhere.
+  const off = await weekThenLookOut(picks, 13, { rulerFrom: 3, rulerEntryOf: stubEntry(1234) });
+  assert.ok(off.r.board.lastWeek.rows.every((x) => !("pts10" in x)));
+  assert.ok(!off.r.board.lastWeek.rows.some((x) => x.a === ALICE), "games 18/19 are never read with the switch off");
+});
+
+// Vault V318-2 (golden week): with within 5 / 10 on, the vault file's staked rows follow the one board's order (pts10),
+// and the free prize is the combined top 2; with the switch off, the vault file is today's.
+test("within-N vault file: staked rows in the one board's order (pts10); free prize from the combined board", async () => {
+  const card = { producers: [{ a: BIG, entry: true, k: "600", form: "1000000" }, { a: MID, entry: true, k: "300", form: "1000000" }, { a: SMALL, entry: true, k: "3", form: "1000000" }] };
+  const json = JSON.stringify(card) + "\n", start = (H0 / X.ROUND + 6) * X.ROUND;
+  const CR = { [BIG]: 1000000, [MID]: 1000000, [SMALL]: 1000000 };
+  const withCredits = (f) => (t, lead, now, old) => { const e = f(t, lead, now, old); return t.next && !e.void ? { ...e, credits: Object.fromEntries([...new Set([t.signer, ...t.next])].sort().map((a) => [a, CR[a] ?? null])) } : e; };
+  // Alice (staked) plays within 5 on BIG every round; Bob (staked) plays exact on BIG; the guest is free.
+  const picks = async (node, r, g) => (g === 18 ? [{ player: ALICE, producer: BIG, time: T(r * X.ROUND) - 60000 }] : g === 19 ? [] : picksGuest(node, r));
+  const on = await weekEditThenLook(() => {}, { picksOf: picks, prizesFromWeek: 0, rulerFrom: 3, withinFrom: start, withinCountFrom: 3, rulerEntryOf: withCredits(stubEntry(1234, { card: json })) });
+  const out = on.out, lw = on.r.board.lastWeek;
+  assert.equal(lw.final, true);
+  const vf = JSON.parse(fs.readFileSync(path.join(out, "vault", "W3.json"), "utf8"));
+  const staked = lw.rows.filter((x) => x.ranked).sort((a, b) => a.boardPlace - b.boardPlace).map((x) => x.a);
+  assert.deepEqual(vf.rows.map((x) => x.player), staked, "the vault's staked order is the board's (pts10)");
+  assert.ok(lw.rows.every((x) => Number.isSafeInteger(x.pts10)), "the week is counted in tenths");
+  const off = await weekEditThenLook(() => {}, { picksOf: picks, prizesFromWeek: 0, rulerFrom: 3, rulerEntryOf: stubEntry(1234) });
+  const offOut = off.out, offLw = off.r.board.lastWeek;
+  const vOff = JSON.parse(fs.readFileSync(path.join(offOut, "vault", "W3.json"), "utf8"));
+  assert.ok(offLw.rows.every((x) => !("pts10" in x)) && !vOff.rows.some((x) => x.player === ALICE), "switch off: today's file, no within player");
+});
+
+// Vault V318-3 (D-1099 shadow weeks): within-N picks recorded (switch on) but not counted yet (BLOCKX_WITHIN_COUNT_FROM_WEEK
+// unset or later): everything that pays uses exact picks only. The golden week run as a shadow week gives the same vault
+// file, byte for byte, as the same week with the game 18/19 picks removed; the board has no pts10 and no within player;
+// a player with ONLY within picks is nowhere (their days don't count toward the 3-day prize rule).
+test("within-N shadow week (V318-3): the vault file and board equal the exact-only week byte for byte", async () => {
+  const { withinCountFrom } = await import(path.resolve(APP, "bot/games/blockx.ts"));
+  assert.equal(withinCountFrom(""), null); assert.equal(withinCountFrom("off"), null); assert.equal(withinCountFrom(" 9 "), 9);
+  for (const bad of ["0", "-1", "9.5", "on", "w9", "1234567"]) assert.throws(() => withinCountFrom(bad));
+  const card = { producers: [{ a: BIG, entry: true, k: "600", form: "1000000" }, { a: MID, entry: true, k: "300", form: "1000000" }, { a: SMALL, entry: true, k: "3", form: "1000000" }] };
+  const json = JSON.stringify(card) + "\n", start = (H0 / X.ROUND + 6) * X.ROUND;
+  const CR = { [BIG]: 1000000, [MID]: 1000000, [SMALL]: 1000000 };
+  const withCredits = (f) => (t, lead, now, old) => { const e = f(t, lead, now, old); return t.next && !e.void ? { ...e, credits: Object.fromEntries([...new Set([t.signer, ...t.next])].sort().map((a) => [a, CR[a] ?? null])) } : e; };
+  const within = async (node, r, g) => (g === 18 ? [{ player: ALICE, producer: BIG, time: T(r * X.ROUND) - 60000 }] : g === 19 ? [{ player: GUEST, producer: MID, time: T(r * X.ROUND) - 60000 }] : picksGuest(node, r));
+  const exact = async (node, r, g) => (g === 18 || g === 19 ? [] : picksGuest(node, r));
+  const base = { prizesFromWeek: 0, rulerFrom: 3, withinFrom: start, rulerEntryOf: withCredits(stubEntry(1234, { card: json })) };
+  for (const count of [undefined, null, 4]) {   // unset (env empty), off, and a later week: all shadow for week 3
+    const extra = count === undefined ? {} : { withinCountFrom: count };
+    const sh = await weekEditThenLook(() => {}, { ...base, ...extra, picksOf: within });
+    const ex = await weekEditThenLook(() => {}, { ...base, ...extra, picksOf: exact });
+    assert.equal(sh.r.board.lastWeek.final, true, JSON.stringify(sh.r.problems).slice(0, 300));
+    const wsh = JSON.parse(fs.readFileSync(path.join(sh.out, "W003.json"), "utf8"));
+    assert.ok(wsh.targets.some((t) => Array.isArray(t.w5) && t.w5.length), "shadow: the within picks are recorded");
+    assert.equal(fs.readFileSync(path.join(sh.out, "vault", "W3.json"), "utf8"), fs.readFileSync(path.join(ex.out, "vault", "W3.json"), "utf8"), `vault file, count=${count}`);
+    assert.deepEqual(sh.r.board.lastWeek.rows, ex.r.board.lastWeek.rows, `board, count=${count}`);
+    assert.ok(sh.r.board.lastWeek.rows.every((x) => !("pts10" in x)) && !sh.r.board.lastWeek.rows.some((x) => x.a === ALICE), "no tenths, no within-only player");
+  }
+  // From the count week on, the same picks count (the V318-2 path).
+  const on = await weekEditThenLook(() => {}, { ...base, withinCountFrom: 3, picksOf: within });
+  assert.ok(on.r.board.lastWeek.rows.some((x) => x.a === ALICE) && on.r.board.lastWeek.rows.every((x) => Number.isSafeInteger(x.pts10)));
+});

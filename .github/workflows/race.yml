@@ -289,6 +289,30 @@ jobs:
               return M - 1 if lam > 0 and r >= M else r
 
 
+          def p_more_of(lam, line_halves):
+              """Card mode (D-1094): P(Poisson(λ) > line_halves ÷ 2) in millionths, as pMoreOf in vhp-ruler.js."""
+              lam, line_halves = _int(lam), _int(line_halves)
+              if lam < 0:
+                  raise ValueError("pMoreOf needs λ ≥ 0")
+              if line_halves < 1 or line_halves % 2 != 1:
+                  raise ValueError("pMoreOf needs an odd number of half blocks (a line at x.5)")
+              k = (line_halves + 1) // 2
+              if lam == 0:
+                  return 0
+              q, i, total, below = PCT_SCALE, 0, 0, 0
+              while True:
+                  if i < k:
+                      below += q
+                  total += q
+                  nx = q * lam // (M * (i + 1))
+                  i += 1
+                  if nx == 0 and i * M > lam and i > k:
+                      break
+                  q = nx
+              r = (total - below) * M // total
+              return 1 if r < 1 else M - 1 if r > M - 1 else r
+
+
           def fpct(n, a, b, x):
               """A′: the field percentile, the same arithmetic as fpct in vhp-ruler.js."""
               n, a, b, x = _int(n), _int(a), _int(b), _int(x)
@@ -626,6 +650,33 @@ jobs:
           def _not_yet(L, h0, h1):
               r = sorted((x for x in L.pending if x["h0"] <= h1 and x["h1"] >= h0), key=lambda x: x["h0"])[0]
               return "not yet: unverified chained hours in the card's windows (from block %d); it is made once the next live hour checks them" % r["h0"]
+
+
+          def producers_file(L, week, week_from):
+              """The public producers file (p/producers.json), byte for byte the same as the JS producersFile."""
+              if not isinstance(week, int) or isinstance(week, bool) or week < 0 or not isinstance(week_from, int) or isinstance(week_from, bool):
+                  raise ValueError("producersFile: week and weekFrom must be whole numbers")
+              H = L.to + 1
+              d0, w0, N = max(L.valid_from, H - AVG), max(L.valid_from, week_from), L.N(H)
+
+              def luck(s, e):
+                  return str(s * M * M // e) if e > 0 else None
+
+              rows = []
+              for a in L.addrs:
+                  b24 = L.signed_in(a, d0, H - 1)
+                  if b24 == 0:
+                      continue
+                  vhp, e24 = L.eff(a, H), L.share_sum(a, d0, H - 1)
+                  bW = L.signed_in(a, w0, H - 1) if w0 <= H - 1 else 0
+                  eW = L.share_sum(a, w0, H - 1) if w0 <= H - 1 else 0
+                  act = L.signed_in(a, H - ACTIVE, H - 1) > 0
+                  rows.append({"a": a, "vhp": str(vhp), "share": str(vhp * M // N if N > 0 else 0), "form": str(form_of(L, a, H)["form"]),
+                               "blocks24h": b24, "expected24h": str(e24), "luck24h": luck(b24, e24),
+                               "blocksWeek": bW, "expectedWeek": str(eW), "luckWeek": luck(bW, eW),
+                               "lastBlock": L.signed_blocks(a, L.frm, L.to)[-1], "active": act, "listed": act and b24 >= 10})
+              rows.sort(key=lambda r: (-int(r["vhp"]), r["a"]))
+              return json.dumps({"v": 1, "asOfBlock": L.to, "week": week, "weekFromBlock": week_from, "producers": rows}, separators=(",", ":"))
 
 
           def newcomer(L, a, T):
@@ -1828,6 +1879,44 @@ jobs:
               return errs
 
 
+          PRODUCERS_FILE = "p/producers.json"
+          _PRODUCERS_HOUR = re.compile(r"p/h/(0|[1-9][0-9]{0,8})\.json")
+
+
+          def producers_check(tree, text, prev_text):
+              """The recorder's p/producers.json against the data it will be published with (tree: the h/ and d/ files after
+              this run). Every number is rebuilt here; only the week and its first block are taken from the file, and those are
+              checked against the last published file. Returns a list of errors (empty = OK)."""
+              try:
+                  f = json.loads(text)
+              except Exception:
+                  return ["p/producers.json isn't JSON"]
+              if not isinstance(f, dict) or list(f.keys()) != ["v", "asOfBlock", "week", "weekFromBlock", "producers"] or f["v"] != 1:
+                  return ["p/producers.json isn't a version-1 producers file"]
+              week, wfb = f["week"], f["weekFromBlock"]
+              if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in (week, wfb)):
+                  return ["p/producers.json: week and weekFromBlock must be whole numbers"]
+              try:
+                  L, _ = ledger_of_tree(tree)
+              except Exception as e:
+                  return ["p/producers.json: the data doesn't load (%s)" % str(e)[:200]]
+              if f["asOfBlock"] != L.to:
+                  return ["p/producers.json is as of block %s, the data ends at %d" % (f["asOfBlock"], L.to)]
+              if wfb > L.to:
+                  return ["p/producers.json: the week starts after the data ends"]
+              if prev_text:
+                  try:
+                      pv = json.loads(prev_text)
+                      pw, pb = int(pv["week"]), int(pv["weekFromBlock"])
+                  except Exception:
+                      pw = pb = None
+                  if pw is not None and (week < pw or (week == pw and wfb != pb) or (week > pw and wfb <= pb)):
+                      return ["p/producers.json: week %d from block %d doesn't follow the published week %d from block %d" % (week, wfb, pw, pb)]
+              if producers_file(L, week, wfb) != text:
+                  return ["p/producers.json: the numbers aren't the ruler's (rebuilt here from the data)"]
+              return []
+
+
           def publish_main(argv):
               """argv: incoming dir, published dir, keep days. Env RPC_VERIFY (a third node, optional) or RPC_CHECK: every new
               block is read again there by this job. Exit 0 = publish, 1 = refuse."""
@@ -1841,8 +1930,49 @@ jobs:
                   with open(rf, encoding="utf-8") as fh:
                       removals = [x for x in fh.read().split("\n") if x]
               errs, warns = publish_check(incoming, published, removals, keep)
+              prod = None
+              if PRODUCERS_FILE in other and not os.path.islink(os.path.join(inc_dir, "p", "producers.json")):
+                  other = [p for p in other if p != PRODUCERS_FILE]
+                  with open(os.path.join(inc_dir, "p", "producers.json"), "rb") as fh:
+                      prod = fh.read().decode("utf-8", "replace")
+              # the same file kept by block-hour (p/h/<n>.json), so a card can pin the one it was built from: one per run, only
+              # with p/producers.json, named by its asOfBlock's block-hour, byte for byte the same
+              hourly = [p for p in other if _PRODUCERS_HOUR.fullmatch(p) and not os.path.islink(os.path.join(inc_dir, p))]
+              if prod is not None and len(hourly) == 1:
+                  other = [p for p in other if p != hourly[0]]
               for p in other:
                   errs.append("unexpected file %s" % p)
+              if prod is not None and not errs:
+                  tree = {p: t for p, t in published.items() if p not in removals}
+                  tree.update({p: t for p, t in incoming.items() if p not in removals})
+                  prev = None
+                  pf = os.path.join(pub_dir, "p", "producers.json")
+                  if os.path.isfile(pf) and not os.path.islink(pf):
+                      with open(pf, "rb") as fh:
+                          prev = fh.read().decode("utf-8", "replace")
+                  perrs = producers_check(tree, prod, prev)
+                  if perrs:
+                      # the hours were checked on their own: they still go; only the producers file is held back (removed here,
+                      # so the push step never copies it), with a red line for a look
+                      os.remove(os.path.join(inc_dir, "p", "producers.json"))
+                      for e in perrs:
+                          print("::error::" + e + " (the producers file is not published this run; the hours are)")
+                  if len(hourly) == 1:
+                      hp = os.path.join(inc_dir, hourly[0])
+                      herr = None
+                      if perrs:
+                          herr = "held back with p/producers.json"
+                      else:
+                          with open(hp, "rb") as fh:
+                              htext = fh.read().decode("utf-8", "replace")
+                          n = int(_PRODUCERS_HOUR.fullmatch(hourly[0]).group(1))
+                          if htext != prod:
+                              herr = "isn't the same bytes as p/producers.json"
+                          elif json.loads(prod)["asOfBlock"] // HOUR != n:
+                              herr = "is named for another block-hour than the file's asOfBlock"
+                      if herr:
+                          os.remove(hp)
+                          print("::error::%s %s (not published this run)" % (hourly[0], herr))
               new_hours = [t for p, t in sorted(incoming.items()) if p.startswith("h/") and p not in published]
               if not errs and new_hours:
                   # #D-10 M-1: the record job runs repository code and npm packages; this job runs neither, and reads every new
@@ -1869,6 +1999,11 @@ jobs:
               """A Ledger over the published vhp-data (h/ and d/ files), every hour checked in order. For a game's publish job:
               recompute its cards from the ruler's data (§7). Returns (Ledger, checks)."""
               tree, _ = _read_tree(data_dir)
+              return ledger_of_tree(tree)
+
+
+          def ledger_of_tree(tree):
+              """load_ledger over {path: text} (h/ and d/ files) instead of a folder."""
               texts = {}
               for p, t in tree.items():
                   m = _DAY_FILE.fullmatch(p)
@@ -2110,7 +2245,7 @@ jobs:
           # D-1065 (Race's half-week split): from this week on, the 1-hour races that start Thursday 00:00 UTC or later are in
           # R<week>-5.json, the rest stay in R<week>-1.json. None = off (one file, as today). Equal to R1_SPLIT_FROM_WEEK in
           # web/race-math.js (a test keeps the two in step); it can't be set until this file accepts R###-5.json.
-          R1_SPLIT_FROM_WEEK = None
+          R1_SPLIT_FROM_WEEK = 8
           R1_SPLIT_FROM = int(os.environ["RACE_R1_SPLIT_FROM"]) if os.environ.get("RACE_R1_SPLIT_FROM") else R1_SPLIT_FROM_WEEK   # the tests set RACE_R1_SPLIT_FROM; the workflow never does
           NOCARD_FROM_WEEK = 5   # = NOCARD_FROM_WEEK in bot/race.ts (Fix 1, owner 14 Nov: from Week 2; a test checks they match)
           NOCARD_FROM = int(os.environ.get("RACE_NOCARD_FROM") or NOCARD_FROM_WEEK)   # the tests set RACE_NOCARD_FROM; the workflow never does
@@ -2741,6 +2876,13 @@ jobs:
             done < <(find "$IN" -type f -name '*.json' -print0 | sort -z)
             rm -f "$RUNNER_TEMP/seal.pem" "$RUNNER_TEMP/seal.msg" "$RUNNER_TEMP/seal.json"
           else
+            # Repo Lens I-5: once game-data/deployment.json (this run's commit) has resultsSealKey, a run without the secret
+            # publishes nothing rather than unsealed files. If that file can't be read, the job warns and goes on as before.
+            dep="${SEAL_DEPLOYMENT_URL:-}"
+            [ -n "$dep" ] || [ -z "${GITHUB_SHA:-}" ] || dep="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/game-data/deployment.json"
+            if [ -n "$dep" ] && curl -fsS --max-time 20 "$dep" 2>/dev/null | grep -Eq '"resultsSealKey"[[:space:]]*:[[:space:]]*"[^"]'; then
+              echo "::error::deployment.json has resultsSealKey, but the RESULTS_SEAL_KEY secret is not set, so nothing is published unsealed. Add the secret (docs/ops/RESULTS-SEAL.md)."; exit 1
+            fi
             echo "::warning::RESULTS_SEAL_KEY is not set: results files and boards go out unsealed (the vault bot holds unsealed weeks once deployment.json has resultsSealKey)."
           fi
           # END results-seal

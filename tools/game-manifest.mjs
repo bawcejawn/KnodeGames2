@@ -75,7 +75,7 @@ export function validateManifest(m, opts = {}) {
   return p;
 }
 
-export const KIT_FIELDS = ["payoutRule", "vaultValues", "minPts", "rowCap", "entry", "budgets", "liveWeek", "liveBoard", "roundsCorrectable", "maxRoundPoints", "inputsFile", "inputsLeadHours", "published", "vhpData", "cardPerRound", "parts", "firstWeek", "rolling"];
+export const KIT_FIELDS = ["payoutRule", "vaultValues", "minPts", "rowCap", "entry", "budgets", "liveWeek", "liveBoard", "roundsCorrectable", "maxRoundPoints", "inputsFile", "inputsLeadHours", "published", "vhpData", "cardPerRound", "resultNeedsPicks", "parts", "firstWeek", "rolling", "freshnessHours"];
 /** Budget ceilings: a game's whole run must fit its own record job (25 min, KC-4). */
 export const BUDGET_MAX = { reads: 200000, ms: 20 * 60000, atOnce: 16, tries: 6 };
 /** A game's name is rendered into its workflow: one plain line (KC-14). */
@@ -96,7 +96,9 @@ function checkKitFields(m, need) {
       `budgets: optional whole numbers above 0 for ${BUDGET_KEYS.join(", ")}, at most ${JSON.stringify(BUDGET_MAX)} (KC-4)`);
   }
   if (m.maxRoundPoints !== undefined) need(Number.isInteger(m.maxRoundPoints) && m.maxRoundPoints >= 1 && m.maxRoundPoints <= 1000000, "maxRoundPoints: a whole number from 1 to 1,000,000");
-  for (const f of ["liveWeek", "liveBoard", "roundsCorrectable", "inputsFile", "vhpData", "cardPerRound"]) if (m[f] !== undefined) need(typeof m[f] === "boolean", `${f}: true or false`);
+  for (const f of ["liveWeek", "liveBoard", "roundsCorrectable", "inputsFile", "vhpData", "cardPerRound", "resultNeedsPicks"]) if (m[f] !== undefined) need(typeof m[f] === "boolean", `${f}: true or false`);
+  // RL1 (#322): card mode is free play only until the publish check can rebuild per-player (signer-count) results.
+  if (m.resultNeedsPicks === true) need(Array.isArray(m.kinds) && !m.kinds.includes("staked"), "resultNeedsPicks: free play only (kinds without \"staked\") until the publish check can rebuild per-player results (#322)");
   // B2 (2): liveBoard (a display-only live.json for a staked weekly game) is for games without liveWeek's open week copy.
   if (m.liveBoard === true) need(m.liveWeek !== true, "liveBoard: only for a game without liveWeek (a liveWeek game already publishes its open week)");
   // FC-9: the inputs file is made this many hours before the week opens (default 48 = Saturday 00:00 UTC), at most
@@ -105,6 +107,7 @@ function checkKitFields(m, need) {
   // KG parts v1 (Capacity): the week file is written as a folder of parts, one per UTC day ("d") or per round ("r").
   if (m.parts !== undefined) need(m.parts === "d" || m.parts === "r", 'parts: "d" (one part per UTC day) or "r" (one part per round)');
   // The first vault week the kit records (Fantasy, 14 Nov): earlier weeks are never read, recorded or alerted on.
+  if (m.freshnessHours !== undefined) need(typeof m.freshnessHours === "number" && m.freshnessHours >= 0.5 && m.freshnessHours <= 48, "freshnessHours: the recorder health target, 0.5–48 hours (a blocking warning older than this emails)");
   if (m.firstWeek !== undefined) need(Number.isInteger(m.firstWeek) && m.firstWeek >= 0 && m.firstWeek <= 9999, "firstWeek: the first vault week the kit records, a whole number 0–9999");
   // Rolling rounds (Over/Under, D-342 to D-370): a new round every roundMin on the vault's grid, write-once schedule
   // files between scheduleFromMin and scheduleToMin before each start, cancelled without one by cancelAfterMin.
@@ -115,6 +118,8 @@ function checkKitFields(m, need) {
     need(m.parts === undefined || m.parts === "r", 'rolling: parts, if used, must be "r" (one part per round)');
   }
   // Phase 1 item 6: other kit games whose published final weeks this game reads (ctx.published.games).
+  // KIT-MIGRATION-PLAN §3 (part 2): a shadow game records as usual but publishes only to the kit-shadow branch.
+  if (m.shadow !== undefined) need(m.shadow === true || m.shadow === false, "shadow: true or false (true = publish only to the kit-shadow branch, for the two shadow weeks)");
   if (m.published !== undefined) need(Array.isArray(m.published) && m.published.length <= 4 && m.published.every((x) => typeof x === "string" && /^[a-z][a-z0-9-]{1,23}$/.test(x) && x !== m.slug) && new Set(m.published).size === m.published.length, "published: up to 4 other kit games' slugs");
 }
 

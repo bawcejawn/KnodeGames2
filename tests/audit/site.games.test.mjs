@@ -142,7 +142,8 @@ test("Leaderboards and Results: the box is game-neutral, every game is listed (g
     const js = read(f);
     assert.match(js, /g\.status === "live" \|\| g\.status === "preview"/, `${f}: every live or preview game is listed`);
     assert.match(js, /class: [^}]*"soon"/, `${f}: a game with nothing yet is greyed, not hidden`);
-    assert.match(js, /first\.textContent = q \? "Questions" : "Play"/, `${f}: the first tab follows the game`);
+    if (f === "web/leaders.js") assert.match(js, /first\.textContent = "Play";/, `${f}: every game, Questions included, gets the same Play tab (D-1103 item 1)`);
+    else assert.match(js, /first\.textContent = q \? "Questions" : "Play"/, `${f}: the first tab follows the game`);
     assert.match(js, /nav\.setAttribute\("aria-label", g\.name\)/, `${f}: the tabs' label follows the game`);
   }
   assert.match(read("web/stake-page.js"), /Only games that take a stake are listed here\. New games appear once they open for staking\. Free-play games don't need a stake\./);

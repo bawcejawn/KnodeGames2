@@ -7,7 +7,12 @@ name: Node watchdog
 on:
   schedule:
     - cron: "*/30 * * * *"   # an outage email arrives within about 30-60 min of the node going silent
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      bracket_test_week:
+        description: "Optional: a week number to send one TEST Producer Bracket alert (never-void plan rehearsal). Leave empty."
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -68,6 +73,15 @@ jobs:
           WATCH_PRODUCER: ${{ vars.PERSONAL_PRODUCER }}
           WATCH_LABEL: personal node
           WATCH_MINUTES: "30"
+      # Recorder health, part 2 (claude/architecture/RECORDER-HEALTH-DESIGN-2026-12-02.md): a kit game with no finished
+      # run in 2 x its freshness target, or a game paid last week with no vault file 12 h before this week's results
+      # deadline, emails once (reminder every 12 h). Read-only: public data branches, no token.
+      - name: Check the recorders
+        if: ${{ always() }}
+        run: node bot/watch-recorders.mjs
+        env:
+          # Never-void plan C3 test: a hand-started run with a week number sends one TEST alert (the script accepts digits only).
+          WATCH_BRACKET_TEST_WEEK: ${{ github.event_name == 'workflow_dispatch' && inputs.bracket_test_week || '' }}
       - run: test -f watch-state.json || echo '{}' > watch-state.json
         if: always()
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0

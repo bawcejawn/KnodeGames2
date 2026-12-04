@@ -3,11 +3,11 @@
 **Why (audit AB-058).** The hourly bot pays each game's weekly bucket from a results file, and checks it against the game's board. Both files sit on a data branch (`race-data`, `games-data`). Anything able to push to that branch could replace both, and the bot would post them with the operator key. So each publish job now **seals** what it publishes, and the bot posts only sealed files.
 
 **How it works.**
-- **The five publish jobs seal what they publish.** They are `race.yml` publish, `games.yml` publish, `golf.yml` publish, `combo.yml` publish and `kit-games.yml` publish-kit.
+- **The six publish jobs seal what they publish.** They are `race.yml` publish, `games.yml` publish, `golf.yml` publish, `combo.yml` publish, `kit-games.yml` publish-kit and `lastnode.yml` publish (AB-068; it also writes `RELEASE-W<week>.json` when you release a held week).
   - They run the same lines, `kit/publish/results-seal.sh`.
   - Each `vault/W<n>.json`, `vault/RELEASE-W<n>.json` and `board.json` that the run itself publishes gets a `<file>.seal` next to it.
   - The seal is an Ed25519 signature over `knodegames-results-v1`, the file's place (`<branch>:<path>`) and its exact bytes.
-  - The key is the secret `RESULTS_SEAL_KEY` in the GitHub **environment `seal`**, which only `main` may use. Only those five jobs name that environment and read it (`tests/audit/site.ci-deps.test.mjs`).
+  - The key is the secret `RESULTS_SEAL_KEY` in the GitHub **environment `seal`**, which only `main` may use. Only those six jobs name that environment and read it (`tests/audit/site.ci-deps.test.mjs`).
   - **Why an environment (Security SEC-01):** a *repository* secret can be read by a workflow file on any pushed branch, so anyone who could push a branch could forge seals. An environment secret limited to `main` can't be read from another branch.
 - **The bot checks the seal.** Once `game-data/deployment.json` has `"resultsSealKey"` (the public key), the hourly bot:
   - **holds** a week whose results file or board isn't sealed with that key;

@@ -83,3 +83,22 @@ test("rule 16: who pays, as web/wallet.js decides (vault decides; Kondor with se
   assert.equal(B.payerOf({ kind: "guest", ownRc: MIN * 9n, selfPayMin: MIN, freeLeft: 0n }), "sponsor");   // a guest only ever names the sponsor
   assert.deepEqual(B.batches(Array.from({ length: 10 }, (_, i) => ({ key: `16:${i}`, game: 16, round: String(i), choice: "1", locksAt: 9e15 })), false).map((g) => g.length), [10]);
 });
+
+test("PR C: the old basket moves once into card-flow's kg-basket:daily-card:<wallet>, nothing lost, no duplicates, at most 10", async () => {
+  const fs = await import("node:fs"), vm = await import("node:vm");
+  const box = { window: undefined, module: { exports: {} } };
+  vm.runInNewContext(fs.readFileSync("web/card-flow.js", "utf8"), box);   // card-flow.js is a classic script with module.exports
+  const CF = box.module.exports;
+  let old = [];
+  for (let i = 0; i < 3; i++) old = B.choose(old, pick(i)).picks;
+  assert.equal(B.flowKey("1Abc"), "kg-basket:daily-card:1Abc");
+  const moved = B.toFlow(old, [{ id: old[0].key, value: "2", label: "x", at: 5 }, { id: "other", value: "1", label: "y", at: 6 }]);
+  assert.deepEqual(moved.map((p) => p.id), [...old.map((p) => p.key), "other"]);
+  assert.equal(moved[0].value, old[0].choice);
+  assert.equal(moved[0].card.round, old[0].round);
+  assert.deepEqual(JSON.parse(JSON.stringify(CF.readBasket(JSON.stringify(moved), 10).map((p) => p.id))), moved.map((p) => p.id), "card-flow reads the moved basket as is");
+  let ten = [];
+  for (let i = 0; i < 10; i++) ten = B.choose(ten, pick(i)).picks;
+  assert.equal(B.toFlow(ten, [{ id: "extra", value: "1", label: "z", at: 1 }]).length, 10);
+  assert.deepEqual(B.toFlow("not json"), []);
+});
