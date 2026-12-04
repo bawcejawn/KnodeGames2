@@ -562,9 +562,17 @@
             "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR": "2175861972325"
           },
           "seal": "a6107ddc711b301a1a36dbde3f116b6673cc7371f0bd0893ebc983b8c63252e2"
+        },
+        {
+          "height": 41635211,
+          "readAt": "2026-12-04T18:38:25.967Z",
+          "values": {
+            "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR": "2175452104462"
+          },
+          "seal": "a754be8a2d5917fd07084c0c9833677f2cdefeeffd865bcb7caf5b7ea344bc36"
         }
       ],
-      "vhpSeal": "ecbba7a3d708fdff0d04c5d2e3aa6d1a260e424eec634aa075debde68516a179"
+      "vhpSeal": "01585102e65b9c31e0a3f448469a64155a20d332959597db572e520683ccd450"
     },
     {
       "id": "W006-D4-4",
