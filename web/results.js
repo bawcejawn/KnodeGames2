@@ -146,8 +146,14 @@
         if (this.trtried.has(key)) return;
         this.trtried.add(key);
         try {
-          const j = await fetchJson(RAW + `race-data/R${p3}-${t}.json`);
-          if (j && j.v === 1 && j.week === w && Array.isArray(j.races)) { this.tfailed.delete(key); if (j.mode === "on" && j.shadow !== true) this.truler.set(key, j); }
+          // D-1065 (Option B): a split week's 1-hour results are two parts, R<www>-1.json (Mon-Wed UTC) and R<www>-5.json
+          // (Thu-Sun UTC), read as one. A missing part 5 (404) is fine early in the week; any other failure retries.
+          const ok = (x) => (x && x.v === 1 && x.week === w && Array.isArray(x.races) ? x : null);
+          const part = async (n) => { try { return ok(await fetchJson(RAW + `race-data/R${p3}-${n}.json`)); } catch (e) { if (String(e && e.message) === "404") return null; throw e; } };
+          const split = t === 1 && M.r1SplitOn(w);
+          const j = split ? M.r1Join(await part(1), await part(M.R1_PART2)) : ok(await fetchJson(RAW + `race-data/R${p3}-${t}.json`));
+          if (split && !j) throw new Error("404");
+          if (j) { this.tfailed.delete(key); if (j.mode === "on" && j.shadow !== true) this.truler.set(key, j); }
         } catch (e) { if (String(e && e.message) !== "404") { this.tfailed.add(key); this.trtried.delete(key); } }
       })]);
     },

@@ -839,7 +839,14 @@
     // The race types (option A): their ruler files too, once the types are live (R<week>-<type>.json).
     const names = (x) => [`R${String(x).padStart(3, "0")}.json`].concat(typesLive() ? [1, 2, 3, 4].map((t) => `R${String(x).padStart(3, "0")}-${t}.json`) : []);
     const failed = new Set();
-    for (const x of [w - 1, w]) for (const n of names(x)) { try { const j = await fetchJson(`${DATA}${n}`); if (j && j.v === 1 && j.week === x && Array.isArray(j.races)) files.push(Object.assign(j, { _type: /-([1-4])\.json$/.test(n) ? Number(n.slice(-6, -5)) : 0 })); } catch (e) { if (String(e && e.message) !== "404") failed.add(x); /* 404: none yet */ } }
+    // D-1065 (Option B): in a split week the 1-hour races' results come in two parts, R<w>-1.json (Mon-Wed UTC) and
+    // R<w>-5.json (Thu-Sun UTC); they are read as ONE type-1 file. A part that fails to load marks the week failed.
+    const one = async (x, n) => { try { const j = await fetchJson(`${DATA}${n}`); return j && j.v === 1 && j.week === x && Array.isArray(j.races) ? j : null; } catch (e) { if (String(e && e.message) !== "404") failed.add(x); return null; /* 404: none yet */ } };
+    for (const x of [w - 1, w]) for (const n of names(x)) {
+      const t = /-([1-4])\.json$/.test(n) ? Number(n.slice(-6, -5)) : 0;
+      const j = t === 1 && M.r1SplitOn(x) ? M.r1Join(await one(x, n), await one(x, `R${String(x).padStart(3, "0")}-${M.R1_PART2}.json`)) : await one(x, n);
+      if (j) files.push(Object.assign(j, { _type: t }));
+    }
     rulerFiles = files; rulerFailed = failed; rulerReady = true;
     if ($("ruler-types")) $("ruler-types").hidden = !typesLive();
     const cur = files.find((j) => j.week === w) || files[files.length - 1];
@@ -1185,6 +1192,7 @@
     $("rt-note").textContent = notes.join(" ");
     const st = liveStandings(cur);
     rtBoard(cur, card, st);
+    rtToday(cur, st, who);
     // Picks: the next races of this type.
     const key = JSON.stringify([who, rtype, cur.index, [...rtPicks], sending, card && card.at]);
     if (force || key !== rtKey) {
@@ -1211,6 +1219,39 @@
       }
       $("rt-results").replaceChildren(...done);
     }
+  }
+  /** IDEAS A1 (Race IDEAS v2, D-1093): "Your picks today" strip at the top of the card: each of today's picks of this
+   *  race length (since local midnight) with its time and a mark, and one summary line. Display only: the marks come from
+   *  the same published results and Ruler places as the results list (pickOutcome), and the live race from the board. */
+  function rtToday(cur, st, who) {
+    const box = $("rt-today"); if (!box) return;
+    if (!who) { box.hidden = true; box.replaceChildren(); return; }
+    const day = new Date(Date.now()); day.setHours(0, 0, 0, 0);
+    const chips = [];
+    let wins = 0, running = 0;
+    for (let i = cur.index - 1, n = 0; n < 48; i--, n++) {
+      const r = M.typedRace(rtype, i); if (r.start < day.getTime()) break;
+      const res = (typedRec(rtype, r.id) || {}).result;
+      const p = res && Array.isArray(res.picks) ? res.picks.find((x) => x[0] === who) : null;
+      if (!p) continue;
+      let mark = "checking", cls = "";
+      if (res.final && !res.missed) {
+        const o = pickOutcome(r, rtype, res, p);
+        if (o.wait) mark = "checking";
+        else if (o.ok) { const won = /^✓ (1st|Win)\b/.test(o.mark); mark = won ? "won" : "placed"; cls = "ok"; if (won) wins++; }
+        else { mark = "missed"; cls = "no"; }
+      } else if (res.final && res.missed) mark = "not run";
+      chips.unshift(el("span", { class: `rt-tchip ${cls}`, title: `${nameOf(p[1])} · ${dayTime(r.start)}` }, el("b", { text: clock(r.start) }), ` ${nameOf(p[1])} · ${mark}`));
+    }
+    const mine = rtPicks.get(`${rtype}:${cur.index}`);
+    if (mine && cur.start >= day.getTime()) {
+      const rk = (st || []).findIndex((x) => x.a === mine) + 1;
+      running++;
+      chips.push(el("span", { class: "rt-tchip live", title: `${nameOf(mine)} · live now` }, el("b", { text: clock(cur.start) }), ` ${nameOf(mine)} · ${rk ? `running ${ord(rk)}` : "running"}`));
+    }
+    box.hidden = !chips.length;
+    if (!chips.length) { box.replaceChildren(); return; }
+    box.replaceChildren(el("p", { class: "rt-tsum", text: `Today: ${chips.length} pick${chips.length === 1 ? "" : "s"}, ${wins} win${wins === 1 ? "" : "s"}, ${running} running` }), el("div", { class: "rt-tchips" }, ...chips));
   }
   setInterval(() => { if (!document.hidden && rtype) rtRender(); }, 6000);
 

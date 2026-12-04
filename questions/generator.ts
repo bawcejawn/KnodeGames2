@@ -396,8 +396,10 @@ async function run() {
   if (blocks.length < (need - 0.5) * BLOCKS_PER_DAY) throw new Error(`Need about ${need} days of blocks; have ${fmt(blocks.length / BLOCKS_PER_DAY, 1)}.`);
   const libHeight = isNaN(lib) ? blocks[blocks.length - 1].h : lib;
 
+  // Late-round fix (bot, Wed 2 Dec): "sync" only brings the block history up to date, while the release run waits.
+  if (args.cmd === "sync") { console.log(`Block history ready: ${fmt(blocks.length)} blocks up to ${blocks[blocks.length - 1].h}.`); return; }
   if (args.cmd === "resolve") return resolve(blocks);
-  if (args.cmd !== "release") throw new Error(`Unknown command "${args.cmd}". Use release, resolve or show.`);
+  if (args.cmd !== "release") throw new Error(`Unknown command "${args.cmd}". Use release, resolve, sync or show.`);
 
   const file = path.join(DIR, "questions", `${args.date}.json`);
   if (fs.existsSync(file) && !args.force) throw new Error(`${file} already exists. Questions are released once per day (use --force only for testing).`);
