@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { refuseLiveRoot, pinned, sha256, line, SCENARIOS, TVHP, TESTTOKEN_SHA256, NAME_SERVICE_WASM_SHA256, NS_SYSCALL, NS_ENTRY, LIVE_ROOTS } from "../../tools/testchain-scenarios.ts";
+import { refuseLiveRoot, pinned, sha256, line, SCENARIOS, TVHP, TESTTOKEN_SHA256, NAME_SERVICE_WASM_SHA256, NS_SYSCALL, NS_ENTRY, LIVE_ROOTS, checkTestBuild, TEST_BUILDS, ownerAddress } from "../../tools/testchain-scenarios.ts";
 
 const src = fs.readFileSync("tools/testchain-scenarios.ts", "utf8");
 const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");   // without comments
@@ -68,4 +68,31 @@ test("TS-7 the test token is test-only: not in contracts/hashes.json, says so in
   assert.match(tt, /System\.checkAccountAuthority\(a\.from\)/, "a contract caller needs an allowance (mainnet behaviour)");
   const idx = fs.readFileSync("contracts/testtoken/assembly/index.ts", "utf8");
   for (const id of ["0x74e21680", "0x32f09fa1", "0x27f576ca", "0xdc6f17bb", "0x5c721497"]) assert.ok(idx.includes(`case ${id}:`), id);
+});
+
+test("TS-8 PR2: Picks runs on the test chain only as its audited TEST build (owner = a test wallet, timelock ≤ 10 min)", () => {
+  const hashes = JSON.parse(fs.readFileSync("contracts/hashes.json", "utf8"));
+  const audited: string = typeof hashes.picks === "string" ? hashes.picks : hashes.picks.source;
+  const wasm = Buffer.from("test build bytes");
+  const good = { sha256: sha256(wasm), auditedSha256: audited, owner: "1Owner", timelockMs: 120000 };
+  assert.deepEqual(checkTestBuild("picks", wasm, good, audited, ["1Owner", "1Rich"]), []);
+  assert.match(checkTestBuild("picks", Buffer.from("other"), good, audited, ["1Owner"]).join(), /doesn't match its manifest/);
+  assert.match(checkTestBuild("picks", wasm, { ...good, auditedSha256: "00".repeat(32) }, audited, ["1Owner"]).join(), /today's audited picks source/);
+  assert.match(checkTestBuild("picks", wasm, { ...good, owner: "1635QUrBNDp7WqmFkRvrkGwjJXTtFvH717" }, audited, ["1Owner"]).join(), /owner isn't one of this test chain's wallets/);
+  assert.match(checkTestBuild("picks", wasm, { ...good, timelockMs: 172800000 }, audited, ["1Owner"]).join(), /timelock 172800000 ms/);
+  assert.match(checkTestBuild("race", wasm, good, audited, ["1Owner"]).join(), /no test build/);
+  assert.deepEqual(Object.keys(TEST_BUILDS), ["picks"], "Race / Vault / Desk / Sponsor need none");
+  const src = fs.readFileSync("tools/testchain-scenarios.ts", "utf8");
+  assert.match(src, /build-testnet-v2\.cjs --owner <owner-address> --timelock-min 2/, "120 s");
+  assert.match(fs.readFileSync("contracts/picks/scripts/build-testnet-v2.cjs", "utf8"), new RegExp(`AUDITED_V2 = "${audited}"`), "the test-build script is pinned to today's Picks source");
+});
+
+test("TS-9 owner-address prints the test chain's genesis address (public); upload knows hashes.json's plain hashes", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ts-root-"));
+  fs.writeFileSync(path.join(root, "testchain.json"), JSON.stringify({ genesis: "155eDg56RnPyKi129vxJDxPJuM7DaRUJiY", wallets: {} }));
+  assert.equal(ownerAddress(root), "155eDg56RnPyKi129vxJDxPJuM7DaRUJiY");
+  const run = (...a: string[]) => { try { return execFileSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "tools/testchain-scenarios.ts", ...a], { encoding: "utf8", stdio: "pipe" }); } catch (e: any) { return String(e.stderr) + String(e.stdout); } };
+  assert.equal(run("owner-address", "--root", root).trim(), "155eDg56RnPyKi129vxJDxPJuM7DaRUJiY");
+  assert.match(run("upload", "nope", "--root", root), /unknown contract "nope" \(one of: vault, desk, picks, race, sponsor\)/);
+  fs.rmSync(root, { recursive: true, force: true });
 });
