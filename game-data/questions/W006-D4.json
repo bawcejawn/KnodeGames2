@@ -187,7 +187,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 4,
+      "chainDataHash": "0x70ac77dc51e55e01252455bcd948db93abeae3051030c7c7cf2c372b5440fcf7"
     },
     {
       "id": "W006-D4-2",
@@ -488,9 +490,17 @@
             "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR": "2180370429304"
           },
           "seal": "bd76b8186d6d63e880453308e71b16eb32f6230a5166e8cbeaa7552a83f5e3f4"
+        },
+        {
+          "height": 41626552,
+          "readAt": "2026-12-04T11:08:25.367Z",
+          "values": {
+            "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR": "2180370429304"
+          },
+          "seal": "ef9ecb0272911782b585317e9df1fb85d452e0ef9dce0a36cbe340a40ace4bd2"
         }
       ],
-      "vhpSeal": "6f58a74291de1f9ef3b5b70f8dc30ac5f49d1ce6409abcd54e97b331e22d1e60"
+      "vhpSeal": "ee8d178cfc9f4182c8a027fc591956fc48c821606c5861dcdc1c905e7a6448a9"
     },
     {
       "id": "W006-D4-4",
