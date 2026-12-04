@@ -5,6 +5,7 @@
  *   node node_modules\tsx\dist\cli.mjs tools/testchain-scenarios.ts deploy          name service + test VHP (tVHP) + funding
  *   node node_modules\tsx\dist\cli.mjs tools/testchain-scenarios.ts run [name|all]  prints SCENARIO <name>: PASS|FAIL|CHECK
  *   node node_modules\tsx\dist\cli.mjs tools/testchain-scenarios.ts upload <contract>  a built contract from contracts/<name>
+ *   node node_modules\tsx\dist\cli.mjs tools/testchain-scenarios.ts owner-address     the owner for test builds (Picks)
  *
  * Guards (as tools/testchain.ts): the chain id must be THIS test chain's (C:\kg-testchain\testchain.json) and never
  * mainnet's; no .env is read; every key is a throwaway test key kept in <root>\keys\keys.json and never printed; rc
@@ -144,22 +145,59 @@ export async function deploy(root: string, rpc: string) {
   say(`Done. Name service ${nsId}, tVHP ${ttId}. Next: ...testchain-scenarios.ts run all`);
 }
 
-/** Uploads one of our built contracts (contracts/<name>/build/release/contract.wasm, sha-checked against
- *  contracts/hashes.json "source") from a new throwaway key. No init: the scenario PRs set each one up. */
+/** Picks hard-codes its owner and its 48 h timelock, so on the test chain it runs as the TEST build made by
+ *  contracts/picks/scripts/build-testnet-v2.cjs: the audited source with exactly 3 lines changed (owner, timelock,
+ *  expiry), checked there. Here we only accept that build: its manifest must match the file, come from today's audited
+ *  Picks source (hashes.json), name an owner that is one of THIS test chain's wallets, and wait at most 10 minutes. */
+export const TEST_BUILDS: Record<string, { wasm: string; manifest: string; maxTimelockMs: number }> = {
+  picks: { wasm: "contracts/picks/build/testnet-v2/contract.wasm", manifest: "contracts/picks/build/testnet-v2/manifest.json", maxTimelockMs: 600_000 },
+};
+/** Race, Vault, Desk, Sponsor need no test build: Race has no timelock and takes its owner at first setup; Vault's and
+ *  Desk's timelocks are init settings (the scenario PRs set 120 s); Sponsor has none. */
+export function checkTestBuild(name: string, wasm: Buffer, manifest: any, auditedSource: string, testAddresses: string[]): string[] {
+  const t = TEST_BUILDS[name], why: string[] = [];
+  if (!t) return [`${name} has no test build`];
+  if (!manifest || manifest.sha256 !== sha256(wasm)) why.push("the build doesn't match its manifest (rebuild it)");
+  if (manifest?.auditedSha256 !== auditedSource) why.push(`it wasn't made from today's audited ${name} source (${String(manifest?.auditedSha256).slice(0, 12)}…, want ${auditedSource.slice(0, 12)}…)`);
+  if (!testAddresses.includes(manifest?.owner)) why.push("its owner isn't one of this test chain's wallets (build it with --owner from `owner-address`)");
+  if (!(Number(manifest?.timelockMs) > 0 && Number(manifest?.timelockMs) <= t.maxTimelockMs)) why.push(`its timelock ${manifest?.timelockMs} ms is not 1 ms to ${t.maxTimelockMs / 60000} min`);
+  if (sha256(wasm) === auditedSource) why.push("it is the mainnet build, not the test build");
+  return why;
+}
+
+/** Uploads one of our built contracts from a new throwaway key (no init: the scenario PRs set each one up).
+ *  Release builds are sha-checked against contracts/hashes.json "source"; Picks uploads its test build (above). */
 export async function uploadContract(root: string, rpc: string, name: string) {
   refuseLiveRoot(root);
   const hashes = JSON.parse(fs.readFileSync(path.join(REPO, "contracts", "hashes.json"), "utf8"));
-  if (!hashes[name]?.source || name === "_" || name === "emergency") throw new Error(`unknown contract "${name}" (one of: ${Object.keys(hashes).filter((k) => k !== "_" && k !== "emergency").join(", ")})`);
-  const { provider } = await testChain(root, rpc);
+  if (!hashes[name] || typeof hashes[name] !== "string" && !hashes[name]?.source || name === "_" || name === "emergency") throw new Error(`unknown contract "${name}" (one of: ${Object.keys(hashes).filter((k) => k !== "_" && k !== "emergency").join(", ")})`);
+  const source: string = typeof hashes[name] === "string" ? hashes[name] : hashes[name].source;
+  const { provider, info } = await testChain(root, rpc);
+  let bytecode: Buffer;
+  if (TEST_BUILDS[name]) {
+    const t = TEST_BUILDS[name], wf = path.join(REPO, t.wasm), mf = path.join(REPO, t.manifest);
+    if (!fs.existsSync(wf) || !fs.existsSync(mf)) throw new Error(`${name}: no test build yet. Build it: node contracts/picks/scripts/build-testnet-v2.cjs --owner <owner-address> --timelock-min 2`);
+    bytecode = fs.readFileSync(wf);
+    const why = checkTestBuild(name, bytecode, JSON.parse(fs.readFileSync(mf, "utf8")), source, [info.genesis, ...Object.values<string>(info.wallets)]);
+    if (why.length) throw new Error(`${name} test build refused: ${why.join("; ")}`);
+  } else bytecode = pinned(path.join(REPO, "contracts", name, "build", "release", "contract.wasm"), source, name);
   const keys: any = harnessKeys(root);
   keys.harness.contracts ??= {};
   if (!keys.harness.contracts[name]) { keys.harness.contracts[name] = newWif(); fs.writeFileSync(keysFile(root), JSON.stringify(keys, null, 2) + "\n", { mode: 0o600 }); }
   const s = Signer.fromWif(keys.harness.contracts[name]); s.provider = provider;
-  await upload(s, pinned(path.join(REPO, "contracts", name, "build", "release", "contract.wasm"), hashes[name].source, name), name);
+  await upload(s, bytecode, TEST_BUILDS[name] ? `${name} (test build)` : name);
   const f = path.join(root, "scenarios.json");
   const j = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {};
   j.contracts = { ...(j.contracts ?? {}), [name]: s.getAddress() };
   fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+}
+
+/** The public address a test build's owner should be: the test chain's genesis wallet (prints no key). */
+export function ownerAddress(root: string): string {
+  refuseLiveRoot(root);
+  const f = path.join(root, "testchain.json");
+  if (!fs.existsSync(f)) throw new Error(`no ${f}: run the test chain's bootstrap first`);
+  return JSON.parse(fs.readFileSync(f, "utf8")).genesis;
 }
 
 type Ctx = { provider: Provider; chainId: string; info: any; keys: any; sc: any; token: Contract; signer: (w: string) => Signer };
@@ -248,15 +286,16 @@ export async function run(root: string, rpc: string, which: string) {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const argv = process.argv.slice(2);
-  const cmd = argv.find((a) => ["deploy", "run", "upload"].includes(a));
+  const cmd = argv.find((a) => ["deploy", "run", "upload", "owner-address"].includes(a));
   const opt = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
   const root = opt("root", "C:\\kg-testchain")!, rpc = opt("rpc", DEFAULT_RPC)!;
   const arg = cmd ? argv[argv.indexOf(cmd) + 1] : undefined;
   const go = async () => {
     if (cmd === "deploy") return deploy(root, rpc);
     if (cmd === "run") return run(root, rpc, arg && !arg.startsWith("--") ? arg : "all");
+    if (cmd === "owner-address") return say(ownerAddress(root));
     if (cmd === "upload") { if (!arg || arg.startsWith("--")) throw new Error("upload needs a contract name"); return uploadContract(root, rpc, arg); }
-    throw new Error(`usage: testchain-scenarios.ts deploy | run [name|all] | upload <contract> [--root C:\\kg-testchain] (got: ${JSON.stringify(argv)})`);
+    throw new Error(`usage: testchain-scenarios.ts deploy | run [name|all] | upload <contract> | owner-address [--root C:\\kg-testchain] (got: ${JSON.stringify(argv)})`);
   };
   go().catch((e) => { console.error(`✖ ${e?.message ?? e}`); process.exitCode = 1; });
 }

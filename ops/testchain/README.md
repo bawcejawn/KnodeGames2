@@ -34,3 +34,16 @@ node node_modules\tsx\dist\cli.mjs tools/testchain-scenarios.ts run all
 - `run`: one `SCENARIO <name>: PASS|FAIL|CHECK — why` line each. Paste the block to the owning chat.
 - `upload <contract>`: uploads `contracts/<name>/build/release/contract.wasm` (sha-checked against contracts/hashes.json) from a new test key.
 - `contracts/testtoken` is test-only: never on mainnet, not in contracts/hashes.json.
+
+### Picks on the test chain (task #54 PR2)
+Picks hard-codes its owner and a 48 h wait, so the test chain runs its audited TEST build (owner = the test chain's
+genesis wallet, 2-minute wait, 24 h expiry; exactly 3 lines changed, checked by the build script):
+```powershell
+cd C:\knodegames2
+cd contracts\picks; npm ci --ignore-scripts; npm test; cd ..\..
+$owner = node node_modules\tsx\dist\cli.mjs tools/testchain-scenarios.ts owner-address
+node contracts\picks\scripts\build-testnet-v2.cjs --owner $owner --timelock-min 2
+node node_modules\tsx\dist\cli.mjs tools/testchain-scenarios.ts upload picks
+```
+`upload picks` accepts only that test build (manifest matches, made from today's audited Picks, owner is a test wallet,
+wait ≤ 10 min). Race needs no test build (no wait; owner set at first setup). Vault and Desk waits are init settings.
