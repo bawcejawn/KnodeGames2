@@ -54,3 +54,43 @@ test("kit games come from games/<slug>/game.json, and the watchdog step runs in 
   const w = fs.readFileSync(path.join(APP, "bot/watch.mjs"), "utf8");
   assert.match(w, /const r = readState\(\)\.recorders;/, "the node watchdog keeps the recorder watchdog's state");
 });
+
+// Never-void plan (D-1038 §3): the Producer Bracket's next week, watched outside its recorder.
+import { bracketProblem, BRACKET_REMIND_MS, GENESIS_MS as G0, WEEK_MS as WK } from "../../bot/watch-recorders.mjs";
+const bweek = (w, status, seeding = { size: 16 }) => JSON.stringify({ v: 5, week: w, status, seeding });
+const bread = (files) => (f) => (f in files ? files[f] : null);
+
+test("Bracket: quiet before seeding + 2 h; missing or unseeded next week alerts every 3 h until the deadline", () => {
+  const w = 7, start = G0 + w * WK, seed = start - 86_400_000;
+  assert.equal(bracketProblem({ now: seed + 2 * H - 1, read: bread({}) }), null, "too early");
+  const p = bracketProblem({ now: seed + 2 * H, read: bread({}) });
+  assert.equal(p.id, "bracket:seed:7");
+  assert.equal(p.remind, BRACKET_REMIND_MS);
+  assert.match(p.text, /^Producer Bracket week 7 is not published\. It turns void at Sun 7:00 PM ET \(in about 22 h\)\. Runbook: docs\/games\/ProducerBracket-RUNBOOK\.md$/);
+  assert.match(bracketProblem({ now: seed + 3 * H, read: bread({ "bracket/W007.json": bweek(7, "waiting", null) }) }).text, /week 7 is published but not seeded/);
+  assert.match(bracketProblem({ now: seed + 3 * H, read: bread({ "bracket/W007.json": "{" }) }).text, /week 7 can't be read/);
+  for (const ok of [bweek(7, "open"), bweek(7, "none", { size: 0 }), bweek(7, "final")]) assert.equal(bracketProblem({ now: start - 1, read: bread({ "bracket/W007.json": ok }) }), null, ok);
+  // the reminder cadence: 3 h, not the 12 h of the other checks
+  const a = decide([p], {}, seed + 2 * H);
+  assert.equal(decide([p], a.state, seed + 5 * H - 1).email.length, 0);
+  assert.equal(decide([p], a.state, seed + 5 * H).email.length, 1);
+});
+
+test("Bracket: after the deadline one 'was voided' line (no reminders), then quiet after 6 h", () => {
+  const w = 7, start = G0 + w * WK;
+  const p = bracketProblem({ now: start, read: bread({ "bracket/W007.json": bweek(7, "void") }) });
+  assert.equal(p.id, "bracket:void:7");
+  assert.match(p.text, /week 7 is void after its deadline \(Sun 7:00 PM ET\): it was voided/);
+  const a = decide([p], {}, start);
+  assert.equal(a.email.length, 1);
+  assert.equal(decide([p], a.state, start + 5 * H).email.length, 0, "never again");
+  assert.equal(bracketProblem({ now: start + 6 * H, read: bread({}) }), null);
+  assert.equal(bracketProblem({ now: start + 1, read: bread({ "bracket/W007.json": bweek(7, "open") }) }), null);
+});
+
+test("Bracket: the by-hand test alert names the week, says TEST, and mails every time", () => {
+  const p = bracketProblem({ now: 0, read: bread({}), testWeek: 99 });
+  assert.match(p.text, /^TEST: Producer Bracket week 99 is not published\. .*nothing is wrong/);
+  const a = decide([p], {}, 1000);
+  assert.equal(decide([p], a.state, 1001).email.length, 1);
+});

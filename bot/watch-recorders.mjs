@@ -22,6 +22,37 @@ export const WARN_BEFORE_DEADLINE_MS = 12 * 3_600_000;
 export const REMIND_MS = 12 * 3_600_000;
 const H = 3_600_000;
 
+// Never-void plan (D-1038 §3; claude/architecture/NEVER-VOID-ARCH-PART-2026-12-02.md): the Producer Bracket's next week
+// is seeded Sunday 00:00 UTC (web/bracket-math.js seedTime) and turns void if still unseeded 24 h later (bot/games/bracket.ts
+// SEED_GRACE), i.e. at the week's start (Monday 00:00 UTC = Sunday 7 PM ET). From seeding + 2 h until then, a next-week file
+// that is missing or not open is an alert, every 3 hours; for 6 h after the deadline one "was voided" line.
+export const BRACKET_SEED_BEFORE_MS = 86_400_000;
+export const BRACKET_ALERT_AFTER_SEED_MS = 2 * 3_600_000;
+export const BRACKET_REMIND_MS = 3 * 3_600_000;
+export const BRACKET_AFTER_DEADLINE_MS = 6 * 3_600_000;
+const etTime = (ms) => new Date(ms).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" }) + " ET";
+
+/** Pure: the Bracket's next-week problem right now, or null. `read(file)` reads games-data. `testWeek`: a by-hand test alert. */
+export function bracketProblem({ now, read, testWeek }) {
+  if (testWeek != null) return { id: `bracket:test:${testWeek}`, remind: 0, text: `TEST: Producer Bracket week ${testWeek} is not published. It turns void at ${etTime(GENESIS_MS + testWeek * WEEK_MS)}. (A test alert started by hand: nothing is wrong.)` };
+  const w = weekOf(now) + 1, start = GENESIS_MS + w * WEEK_MS, seed = start - BRACKET_SEED_BEFORE_MS;
+  const cur = weekOf(now), after = now - (GENESIS_MS + cur * WEEK_MS) < BRACKET_AFTER_DEADLINE_MS;
+  const check = (wk, late) => {
+    const raw = read(`bracket/W${String(wk).padStart(3, "0")}.json`);
+    let j = null; try { j = raw == null ? null : JSON.parse(raw); } catch { j = null; }
+    // seeded: "open" (or later "final"), or "none" (too few producers: no bracket this week, not a failure)
+    const ok = j && j.week === wk && j.seeding && typeof j.seeding === "object" && (j.status === "open" || j.status === "final" || j.status === "none");
+    if (ok) return null;
+    const what = raw == null ? "is not published" : !j ? "can't be read" : j.status === "void" ? "is void" : "is published but not seeded";
+    if (late) return { id: `bracket:void:${wk}`, remind: Infinity, text: `Producer Bracket week ${wk} ${what} after its deadline (${etTime(GENESIS_MS + wk * WEEK_MS)}): it was voided. Runbook: docs/games/ProducerBracket-RUNBOOK.md` };
+    const h = Math.max(0, Math.ceil((GENESIS_MS + wk * WEEK_MS - now) / 3_600_000));
+    return { id: `bracket:seed:${wk}`, remind: BRACKET_REMIND_MS, text: `Producer Bracket week ${wk} ${what}. It turns void at ${etTime(GENESIS_MS + wk * WEEK_MS)} (in about ${h} h). Runbook: docs/games/ProducerBracket-RUNBOOK.md` };
+  };
+  if (now >= seed + BRACKET_ALERT_AFTER_SEED_MS && now < start) return check(w, false);
+  if (after) return check(weekOf(now), true);
+  return null;
+}
+
 export const weekOf = (ms) => Math.floor((ms - GENESIS_MS) / WEEK_MS);
 export const weekEnd = (w) => GENESIS_MS + (w + 1) * WEEK_MS;
 
@@ -59,7 +90,7 @@ export function decide(problems, state, now) {
     const was = state?.[p.id];
     const first = Number.isSafeInteger(was?.first) ? was.first : now;
     const lastMail = Number.isSafeInteger(was?.mailed) ? was.mailed : null;
-    const mail = lastMail === null || now - lastMail >= REMIND_MS;
+    const mail = lastMail === null || now - lastMail >= (p.remind ?? REMIND_MS);
     next[p.id] = { first, mailed: mail ? now : lastMail };
     (mail ? email : notices).push(p.text + (lastMail !== null && mail ? ` (still, since ${new Date(first).toISOString()})` : ""));
   }
@@ -103,7 +134,10 @@ async function main() {
   const now = Number(process.env.WATCH_NOW_MS || Date.now());   // the tests set a clock; the workflow never does
   const STATE = "watch-state.json";
   let all = {}; try { all = JSON.parse(fs.readFileSync(STATE, "utf8")); } catch { all = {}; }
-  const { email, notices, state } = decide(findProblems({ now, trees, kitGames, folders }), all.recorders, now);
+  const testWeek = /^[0-9]{1,4}$/.test(process.env.WATCH_BRACKET_TEST_WEEK || "") ? Number(process.env.WATCH_BRACKET_TEST_WEEK) : null;
+  const gd = trees["games-data"];
+  const bp = gd ? bracketProblem({ now, read: gd.read, testWeek }) : null;
+  const { email, notices, state } = decide([...findProblems({ now, trees, kitGames, folders }), ...(bp ? [bp] : [])], all.recorders, now);
   fs.writeFileSync(STATE, JSON.stringify({ ...all, recorders: state }, null, 2));
   for (const n of notices) console.log(`::notice title=Recorder watchdog::${n}`);
   for (const e of email) console.log(`::error title=Recorder watchdog::${e}`);
