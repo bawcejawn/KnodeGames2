@@ -4,7 +4,8 @@
 // The recipe: claude/newgames/CARD-MODE-OU-CONFIG-2026-12-02.md (v2.2). Security rules S-1 .. S-5 are marked inline.
 //
 // - Picks game 20 (kind 3: 1 = More, 2 = Fewer), round_size 6 minutes, lead 5 minutes, ahead 3 hours, max_changes 0,
-//   max_picks_per_day 50. Card k (1..10) answered in UTC hour h is sent as round (h + 2) * 10 + (k - 1).
+//   max_picks_per_day 50. Card k (1..10) answered in UTC hour h is sent as round (h + 2) * 10 + k (Review R-379-1: all 10 cards of an hour lock
+//   inside one vault week; card 10 starts exactly 3 h after the hour, the contract's 'ahead').
 // - S-2 seed: sha256("wallet|h|k|blockId"), blockId = the first irreversible block of hour h (nobody can know a card before
 //   its hour starts; anyone can rebuild it after). sha256 is passed in (the Ruler's pure one: KRuler.sha256).
 // - S-1 window: fixed by the round's time, never by the answer: the first block at or after T(round), for L blocks.
@@ -34,12 +35,12 @@ const u64 = (d, off) => { let n = 0n; for (let i = 0; i < 8; i++) n = (n << 8n) 
 export function roundOf(h, k) {
   if (!Number.isSafeInteger(h) || h < 0) throw new Error("hour must be a whole number");
   if (!Number.isInteger(k) || k < 1 || k > CARDS_PER_HOUR) throw new Error("card number must be 1 to 10");
-  return (h + AHEAD_HOURS) * CARDS_PER_HOUR + (k - 1);
+  return (h + AHEAD_HOURS) * CARDS_PER_HOUR + k;
 }
 /** Card k and hour h back from a round (null if the round isn't a card round). */
 export function cardOfRound(r) {
-  if (!Number.isSafeInteger(r) || r < 0) return null;
-  const h = Math.floor(r / CARDS_PER_HOUR) - AHEAD_HOURS, k = (r % CARDS_PER_HOUR) + 1;
+  if (!Number.isSafeInteger(r) || r < 1) return null;
+  const h = Math.floor((r - 1) / CARDS_PER_HOUR) - AHEAD_HOURS, k = ((r - 1) % CARDS_PER_HOUR) + 1;
   return h < 0 ? null : { h, k };
 }
 /** The round's time T (ms): its window starts at the first block at or after T (S-1). */

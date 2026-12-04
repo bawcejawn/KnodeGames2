@@ -86,3 +86,29 @@ test("score times stay inside the vault week (NK-19); a void card scores 0 at 0"
   assert.deepEqual(sc.get(W1), { points: 1, at: ws });
   assert.deepEqual(sc.get(W2), { points: 0, at: 0 });
 });
+
+test("R-379-1: across a week boundary every card of an hour is in ONE week, and cards 1-3 of the week's first hour all score", async () => {
+  const ws = WEEK0 + 7 * WEEK_MS, prev = { start: ws - WEEK_MS, end: ws }, next = { start: ws, end: ws + WEEK_MS };
+  const hFirst = ws / C.HOUR_MS - 2, hLast = hFirst - 1;                    // hours whose cards play Mon 00:00 and Sun 23:00 UTC
+  const ids = (span: any) => new Set(cardRounds(span).map((r) => r.pickRound));
+  for (let k = 1; k <= 10; k++) {
+    assert.ok(ids(next).has(C.roundOf(hFirst, k)) && !ids(prev).has(C.roundOf(hFirst, k)), `first hour, card ${k}: new week only`);
+    assert.ok(ids(prev).has(C.roundOf(hLast, k)) && !ids(next).has(C.roundOf(hLast, k)), `last hour, card ${k}: old week only`);
+  }
+  // the kit's picksOf only knows the new week's rounds: cards 1-3 of the first hour are all there, so all three are judged
+  const weekRounds = cardRounds(next);
+  const rOf = (k: number) => weekRounds.find((r) => r.pickRound === C.roundOf(hFirst, k))!;
+  const pk = (k: number, n: number) => ({ wallet: W1, round: `c${C.roundOf(hFirst, k)}`, pick: { number: n, height: 10 + k, time: C.lockTime(C.roundOf(hFirst, k)) - 60000 }, at: C.lockTime(C.roundOf(hFirst, k)) - 60000 });
+  const by = new Map([1, 2, 3].map((k) => [`c${C.roundOf(hFirst, k)}`, [pk(k, C.MORE)]]));
+  const ctx = (k: number) => ({
+    picks: by.get(`c${C.roundOf(hFirst, k)}`), picksOf: (id: string) => (weekRounds.some((r) => r.id === id) ? by.get(id) ?? [] : []),
+    blockAt: async (ms: number) => (ms === hFirst * C.HOUR_MS ? SEED.height : B0), blockIdAt: async () => SEED.id,
+    vhp: { producersAt: (n: number) => (n === N ? FILE : null), signedCount: (_a: string, f: number, t: number) => t - f + 1 },
+  });
+  for (const k of [1, 2, 3]) {
+    const res: any = await resultOfCards(rOf(k), ctx(k), sha256);
+    assert.equal(res.rows[W1].status, "scored", `card ${k}`);
+    assert.equal(res.rows[W1].points, 1, `card ${k}: every block signed, More is right`);
+  }
+});
+

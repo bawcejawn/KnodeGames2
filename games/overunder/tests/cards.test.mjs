@@ -27,13 +27,18 @@ test("the Ruler's sha256 matches node:crypto (the seed every reader uses)", () =
   assert.equal(Buffer.from(sha256(s)).toString("hex"), crypto.createHash("sha256").update(s).digest("hex"));
 });
 
-test("round mapping: card k of hour h is round (h+2)*10 + k-1; plays 2 hours later; locks 5 minutes before", () => {
-  assert.equal(C.roundOf(500000, 1), 5000020); assert.equal(C.roundOf(500000, 10), 5000029);
-  assert.deepEqual(C.cardOfRound(5000029), { h: 500000, k: 10 });
+test("round mapping: card k of hour h is round (h+2)*10 + k; plays 2 hours later; locks 5 minutes before", () => {
+  assert.equal(C.roundOf(500000, 1), 5000021); assert.equal(C.roundOf(500000, 10), 5000030);
+  assert.deepEqual(C.cardOfRound(5000030), { h: 500000, k: 10 });
+  assert.deepEqual(C.cardOfRound(5000021), { h: 500000, k: 1 });
+  assert.equal(C.cardOfRound(0), null);
+  for (let r = 5000011; r <= 5000040; r++) assert.equal(C.roundOf(C.cardOfRound(r).h, C.cardOfRound(r).k), r);
   const r = C.roundOf(500000, 4);
-  assert.equal(C.roundTime(r), (500000 + 2) * 3600000 + 3 * 360000);
+  assert.equal(C.roundTime(r), (500000 + 2) * 3600000 + 4 * 360000);
   assert.equal(C.lockTime(r), C.roundTime(r) - 300000);
-  assert.ok(C.roundTime(C.roundOf(500000, 10)) - 500000 * 3600000 < 3 * 3600000, "inside the contract's 3-hour 'ahead'");
+  assert.equal(C.roundTime(C.roundOf(500000, 10)) - 500000 * 3600000, 3 * 3600000, "card 10 starts exactly at the contract's 3-hour 'ahead'");
+  // R-379-1: an hour's 10 cards lock inside one UTC hour (h+2), so never on both sides of a week boundary
+  for (let k = 1; k <= 10; k++) assert.equal(Math.floor(C.lockTime(C.roundOf(500000, k)) / 3600000), 500002);
   assert.throws(() => C.roundOf(500000, 11)); assert.throws(() => C.roundOf(500000, 0));
 });
 

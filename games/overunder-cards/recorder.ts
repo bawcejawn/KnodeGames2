@@ -1,7 +1,7 @@
 // More or Fewer CARDS (game 20, free play, points only; D-1094, D-1096): the kit's part of the per-player cards.
 // Every player gets their own cards: card k (1..10) of hour h is built from sha256(wallet|h|k|id of the first irreversible
 // block of hour h) and the Ruler's pinned producers file p/h/<n>.json, n = floor(seedHeight / 1,200) - 2. Card k of hour h
-// is Picks round (h + 2) x 10 + (k - 1): one kit round per Picks round, 10 an hour, each starting at T(round) = round x 6 min.
+// is Picks round (h + 2) x 10 + k (all 10 lock inside hour h + 2, so inside one vault week): one kit round per Picks round, 10 an hour, each starting at T(round) = round x 6 min.
 // Picks 1 = More, 2 = Fewer; no changes. 1 point per card called right; void cards score nothing.
 // Every rule is in ../overunder/cards.js and cards-resolve.js (pure, tested there). This file only gathers the inputs:
 // - ctx.picksOf(roundId): the same wallet's answers to cards 1..10 of the hour (S-4: in order, first answer counts);

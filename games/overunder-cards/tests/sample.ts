@@ -44,7 +44,7 @@ const EXTRA = 10 * 28800;
 const LAST = FROM + PRE + EXTRA - 1;
 const SAT_END = at(WEEK) + 7 * DAY;
 const ROUND_MS = 360000, PLAY = at(WEEK) + 2 * DAY + 10 * HOUR;   // Wed 2 Dec, 10:00 UTC: card 1 of hour PLAY - 2 h
-const R1 = PLAY / ROUND_MS;                                        // the Picks round of card 1 (T = round x 6 min)
+const R1 = PLAY / ROUND_MS + 1;                                    // the Picks round of card 1 (T = round x 6 min = 10:06)
 const lockOf = (r: number) => r * ROUND_MS - 300000;
 
 export function sampleWorld(t: number, decided: boolean): World {
