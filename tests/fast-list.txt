@@ -105,3 +105,4 @@ tests/audit/site.board-shared-look.test.mjs
 tests/audit/testchain.test.ts
 tests/audit/picks-watch.H2.test.ts
 tests/audit/testchain-scenarios.test.ts
+tests/audit/site.home-fold-68.test.mjs

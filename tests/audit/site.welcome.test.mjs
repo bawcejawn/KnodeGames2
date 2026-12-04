@@ -14,7 +14,7 @@ test("the home hero is short and calm: the tagline, the headline (no money in it
   assert.match(welcome, /<p class="tagline">Call the next block\.<\/p>/);
   assert.equal(welcome.split('id="welcome-go"').length - 1, 1, "exactly one main button on the home page");
   assert.match(welcome, /href="daily-card\.html" id="welcome-go">Play now<\/a>/);
-  assert.match(welcome, /Tonight's card: one pick from each open game, about 2 minutes\. Or <a href="#welcome-games">pick a game<\/a>\./);
+  assert.match(welcome, /Tonight's card: tonight's quick calls on one screen, about 2 minutes\. Or <a href="#welcome-games">pick a game<\/a>\./);
   assert.ok(welcome.indexOf('id="welcome-games"') < welcome.indexOf('id="quick-call"'), "the games come before Quick Call");
   const hero = welcome.slice(welcome.indexOf('class="home-hero"'), welcome.indexOf('class="welcome-also'));
   assert.doesNotMatch(hero, /VHP|prize|fee|bet|odds|earn|guarantee/i, "no money wording in the first screen");

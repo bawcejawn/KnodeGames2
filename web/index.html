@@ -151,12 +151,12 @@
               <span class="muted" id="welcome-paths">Have a Koinos wallet? <button class="linklike" type="button" id="welcome-connect">Connect it</button></span>
             </div>
             <!-- Owner bot review (2 Dec): one "Play now" at the top of Home, straight to Tonight's card. -->
-            <p class="muted home-now" id="home-now">Tonight's card: one pick from each open game, about 2 minutes. Or <a href="#welcome-games">pick a game</a>.</p>
+            <p class="muted home-now" id="home-now">Tonight's card: tonight's quick calls on one screen, about 2 minutes. Or <a href="#welcome-games">pick a game</a>.</p>
           </div>
           <img class="stage-blocky" src="media/blocky-happy.svg" fetchpriority="high" alt="" width="260" height="260">
         </div>
         <div class="welcome-also game-grid" id="welcome-games">
-          <a class="also-card gtile" href="daily-card.html" data-game="daily-card"><span class="gi acc-sun" aria-hidden="true">🌙</span><div><b>Tonight's card</b><p>Tonight's first pick from each open game, on one screen. Free to play.</p></div></a>
+          <a class="also-card gtile" href="daily-card.html" data-game="daily-card"><span class="gi acc-sun" aria-hidden="true">🌙</span><div><b>Tonight's card</b><p>Tonight's quick calls, on one screen. Free to play.</p></div></a>
           <h2 class="game-head">Pick a game</h2>
           <a class="also-card gtile" href="race.html" data-game="race"><span class="gi acc-blue" aria-hidden="true">🏇</span><div><b>Producer Race</b><p>Pick the winning producer in live races. Free to play.</p></div></a>
           <a class="also-card gtile" href="#play" data-game="questions"><span class="gi acc-violet" aria-hidden="true">🎯</span><div><b>Daily Questions</b><p>Quick questions, Monday to Saturday.</p></div></a>
@@ -176,6 +176,10 @@
           <a class="also-card gtile" href="run-node.html"><span aria-hidden="true">🖥️</span><div><b>Run a node</b><p>Run your own Koinos block-producer node, with step-by-step help.</p>
         </div></a>
         </div>
+        <!-- #68 (site review, 4 Dec): Quick Call, the steps and "What is Knode Games?" sit in one closed "How it works" box,
+             so Home stays under 5 phone screens. Their words are unchanged (Vault's pre-approved wording). -->
+        <details class="welcome-how home-how" id="home-how">
+        <summary>How it works</summary>
         <!-- Quick Call (UI Hub, M-889 item 3): one practice call, no wallet, real chain data. Hidden until quick-call.js runs. -->
         <section class="qc" id="quick-call" aria-labelledby="qc-h" hidden>
           <h2 id="qc-h">Quick Call <span class="qc-tag">practice</span></h2>
@@ -185,7 +189,7 @@
           <div class="qc-out" id="qc-out" role="status" aria-live="polite"></div>
         </section>
         <section class="how-strip" aria-labelledby="how-h">
-          <h2 id="how-h">How it works</h2>
+          <h2 id="how-h">Four steps</h2>
           <ol class="how-steps">
             <li><span>1</span><div><b>Pick</b> which computer builds the next block.</div></li>
             <li><span>2</span><div><b>See the result</b> in seconds.</div></li>
@@ -216,6 +220,7 @@
           <li><span>3</span><div><b>The best free players win VHP</b><p><span id="rt-free-pts">A win is 3 points and a 2nd or 3rd is 1.</span> Each week the 2 best free players win 2 VHP and 1 VHP.</p></div></li>
           <li class="last"><span>4</span><div><b>Want more? Stake to share the pool</b><p>With a Koinos wallet (KOIN Vault on a phone, Kondor on a computer), stake 1 VHP or more in a game to share that game's part of the week's rewards. Your stake is never spent: take it back any time. <a href="get.html">No wallet or VHP yet?</a></p></div></li>
         </ol>
+        </details>
         </details>
         <section class="vc" id="vault-card" aria-label="The Knode pool" hidden></section>
         <div class="stats-strip" id="stats-strip" hidden></div>
