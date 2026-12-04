@@ -376,7 +376,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 3,
+      "chainDataHash": "0xed48cb032c5c1f05471b4d8a27f90a2f659c8bd3d3567bdf18ea14d0c8054b39"
     },
     {
       "id": "W006-D5-00-3",
@@ -749,7 +751,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 2,
+      "chainDataHash": "0xed48cb032c5c1f05471b4d8a27f90a2f659c8bd3d3567bdf18ea14d0c8054b39"
     }
   ],
   "daySeal": "bbe700f3f565d3e0ce5a9bb43d158a40a986f652b2e6a5649811666feadf581a"
