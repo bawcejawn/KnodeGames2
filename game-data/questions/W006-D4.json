@@ -121,9 +121,17 @@
             "1UG4UUn7Da9JqE4PKbYUWgjbNwE5F9531": "225851511594680"
           },
           "seal": "577a44bdd361a5bd21f3c3b43ed758ee5a0695a15867f728b0017fd232860044"
+        },
+        {
+          "height": 41620375,
+          "readAt": "2026-12-04T05:52:09.916Z",
+          "values": {
+            "1UG4UUn7Da9JqE4PKbYUWgjbNwE5F9531": "225780198563532"
+          },
+          "seal": "683563b54d25066eea7ffbb693078f31c34c13c015d6b4b05c901c787b7727cb"
         }
       ],
-      "vhpSeal": "e56a1f59b0f6a91d6acbce945ae7760b8e3c157e0d22d2a2d0c56df58a2d729f"
+      "vhpSeal": "479c7dc73405c19d2fa4545502469597c254bd6c84bf3b4f1898d2aa9d584e1d"
     },
     {
       "id": "W006-D4-2",
@@ -236,7 +244,35 @@
           "seal": "11e776a9807c9c841e4fbe34775c51ebcbb02c3367f2cfe5de92e9a49ba739fe"
         }
       ],
-      "vhpSeal": "80b60a9d3350b8757924bffae7afb34f3699a032a21e86f96fd58a1c5ad43166"
+      "vhpSeal": "80b60a9d3350b8757924bffae7afb34f3699a032a21e86f96fd58a1c5ad43166",
+      "result": {
+        "void": false,
+        "option": 3,
+        "value": "99.2%",
+        "dataHash": "d3444a45310b012e59c2311c77af68e929641294a75de5be9ebb41690c837f89",
+        "resolvedAt": "2026-12-04T05:29:53.510Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41599557,
+          "decidedHeight": 41619967,
+          "readings": [
+            41614991,
+            41616060,
+            41617171,
+            41618365,
+            41619522
+          ],
+          "readingsInWindow": 5,
+          "values": {
+            "network": {
+              "release": "2298650206861611",
+              "end": "2294712806703537",
+              "change": "−0.17%",
+              "height": 41619522
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D4-3",
@@ -354,9 +390,17 @@
             "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR": "2185698458006"
           },
           "seal": "e18eb0f321cfbd320c85aab8a1c6de5b4949641fb425a4f5e81ed6251e92712c"
+        },
+        {
+          "height": 41620375,
+          "readAt": "2026-12-04T05:52:09.916Z",
+          "values": {
+            "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR": "2184059076257"
+          },
+          "seal": "37beb4806e90e3f6a10095237e1132afb9a942b1bcea784169ba439ea27a51e9"
         }
       ],
-      "vhpSeal": "7dcf03900db168c626411027419b3377b707b881a99a9463ea2e54d46ab2b0a2"
+      "vhpSeal": "7fe4375178a320d97ccc085f3df946d03bcccd98133ade5cb8b7b50322ab147e"
     },
     {
       "id": "W006-D4-4",
@@ -469,7 +513,35 @@
           "seal": "731500c6ef5de6816b6c585bdf71ad13613492d8c70302ff0d462b87003b49a7"
         }
       ],
-      "vhpSeal": "2338af2acb24e6e572aa49683e486e75da3a25e48dbc1899d91b6799f64a2095"
+      "vhpSeal": "2338af2acb24e6e572aa49683e486e75da3a25e48dbc1899d91b6799f64a2095",
+      "result": {
+        "void": false,
+        "option": 0,
+        "value": "42",
+        "dataHash": "d3444a45310b012e59c2311c77af68e929641294a75de5be9ebb41690c837f89",
+        "resolvedAt": "2026-12-04T05:29:53.510Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41599557,
+          "decidedHeight": 41619972,
+          "readings": [
+            41614991,
+            41616060,
+            41617171,
+            41618365,
+            41619522
+          ],
+          "readingsInWindow": 5,
+          "values": {
+            "network": {
+              "release": "2298650206861611",
+              "end": "2294712806703537",
+              "change": "−0.17%",
+              "height": 41619522
+            }
+          }
+        }
+      }
     }
   ],
   "daySeal": "9d4a6b4db3be5f947b95b386ed3812c3a4b89a0fb0c02d2e8393ac95faec5585"
