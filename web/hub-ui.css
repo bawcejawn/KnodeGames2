@@ -299,3 +299,14 @@ main { min-height: 100vh; min-height: 100svh; }
 #g-live:has(> .note:only-child) { min-height: 100vh; min-height: 100svh; }
 /* Fantasy on a phone: the five team slots and the "Your move" line keep their space until they fill in. */
 @media (max-width: 640px) { #fx-slots:empty { min-height: 380px; } #fx-next:empty { min-height: 76px; } }
+/* #68 (site review, 4 Dec): Home game tiles on a phone. The icon sits beside the name, the line under it is kept to
+   three lines, and Tonight's card spans the row, so the game list is about a third shorter at 390 px. */
+@media (max-width: 480px) {
+  #welcome-games { gap: 10px; }
+  #welcome-games .gtile { min-height: 0; display: grid; grid-template-columns: 32px 1fr; column-gap: 8px; row-gap: 2px; align-items: center; padding: 10px 12px; }
+  #welcome-games .gtile > div { display: contents; }
+  #welcome-games .gtile > span[aria-hidden] { width: 32px; height: 32px; font-size: 18px; border-radius: 9px; display: grid; place-items: center; margin: 0; }
+  #welcome-games .gtile b { line-height: 1.2; }
+  #welcome-games .gtile p { grid-column: 1 / -1; margin: 0; font-size: .875rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  #welcome-games .gtile[data-game="daily-card"] { grid-column: 1 / -1; }
+}
