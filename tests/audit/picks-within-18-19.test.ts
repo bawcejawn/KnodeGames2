@@ -38,15 +38,14 @@ test("games 18 and 19 use the same targets as game 12: same round size and offse
   assert.equal(g12.round, 1200); assert.equal(g12.offset, 0);
 });
 
-test("the mainnet list is 12 games; 18 and 19 are appended, nothing moved or dropped", () => {
+test("the mainnet list's first 12 games; 18 and 19 are appended, nothing moved or dropped (game 20 comes after: picks-cards-20)", () => {
   const m = mainnet();
-  assert.equal(m.games.length, 12);
-  assert.deepEqual(m.games.map((g: any) => g.id), [2, 12, 9, 4, 5, 8, 3, 13, 16, 17, 18, 19]);
+  assert.deepEqual(m.games.slice(0, 12).map((g: any) => g.id), [2, 12, 9, 4, 5, 8, 3, 13, 16, 17, 18, 19]);
   assert.equal(byId(18), T.WITHIN5_GAME); assert.equal(byId(19), T.WITHIN10_GAME);
 });
 
 test("every other game's announce config is unchanged (sha256 of the ten configs on main before this change)", () => {
-  const ten = mainnet().games.filter((g: any) => g.id !== 18 && g.id !== 19).map((g: any) => T.buildGameConfig(g));
+  const ten = mainnet().games.filter((g: any) => g.id !== 18 && g.id !== 19 && g.id !== 20).map((g: any) => T.buildGameConfig(g));
   assert.equal(ten.length, 10);
   const sha = crypto.createHash("sha256").update(JSON.stringify(ten)).digest("hex");
   assert.equal(sha, "2604fbe038f09335368cd6128a79769e3e3b56ed5f6e695ac42bc3eb2da724d0", "update only if another game's shape was meant to change");

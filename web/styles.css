@@ -599,7 +599,7 @@ body[data-view="welcome"] .foot .eco { display: none; }
 .q h3 .qno { font-size: .78rem; padding: 4px 8px; vertical-align: 3px; margin-right: 2px; }
 .q-where { font-weight: 700; color: var(--ink); }
 .q-done { color: var(--mint); font-weight: 800; }
-/* M-891: an answer on its way (web/send-queue.js): waiting, sending, trying again, done */
+/* M-891: an answer on its way (KWallet.send phases): waiting, sending, trying again, done */
 .q-sending { color: var(--muted); font-weight: 700; }
 .q-sending.q-done { color: var(--mint); }
 .q-answered { border-color: color-mix(in srgb, var(--mint) 45%, var(--line)); }
