@@ -38,9 +38,16 @@ test("H2: a handover to the planned new owner is a calm note; to anyone else it 
 });
 
 test("H2: each announced game is emailed once, with the pause command", () => {
-  const a = run({ owner: OWNER }, [{ game: { id: 20, name: "More or Fewer cards" } }, { game: { id: 21, name: "" } }]);
-  assert.deepEqual(a.map((x) => x[0]), ["picks-announce:20:More or Fewer cards", "picks-announce:21:"]);
+  const a = run({ owner: OWNER }, [{ game: { id: 20, name: "More or Fewer cards" }, eta: String(ETA) }, { game: { id: 21, name: "" }, eta: "0" }]);
+  assert.deepEqual(a.map((x) => x[0]), [`picks-announce:20:${ETA}`, "picks-announce:21:0"]);
+  assert.match(a[0][1], /can apply it from 2026-12-05 17:00 UTC/);
   assert.match(a[0][1], /npm run picks -- pause 20/);
+});
+
+test("Review R-373-1: a second announcement of the same game (a new eta, same name) gets a new key, so it emails again", () => {
+  const first = run({ owner: OWNER }, [{ game: { id: 20, name: "More or Fewer Cards" }, eta: "1765000000000" }]);
+  const again = run({ owner: OWNER }, [{ game: { id: 20, name: "More or Fewer Cards" }, eta: "1765100000000" }]);
+  assert.notEqual(first[0][0], again[0][0]);
 });
 
 test("H2: an owner on chain that differs from the file is emailed; a file without an owner is not compared", () => {

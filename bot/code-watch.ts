@@ -54,14 +54,14 @@ export async function codeWatch(list: Watched[], metadata: (contract: string) =>
 // still time to clear or cancel one he didn't make. Read-only: two reads on one node; a read that fails waits an hour.
 
 /** What the Picks contract holds about its owner steps (the same mapping as bot/picks.ts readOwnerView). */
-export type PicksView = { owner: string; pending: string | null; eta: number; upgradeHash: string | null; upgradeEta: number; announced: { id: number; name: string }[] };
+export type PicksView = { owner: string; pending: string | null; eta: number; upgradeHash: string | null; upgradeEta: number; announced: { id: number; name: string; eta: number }[] };
 export function picksViewOf(cfg: any, pending: any[]): PicksView {
   const pend = ADDRESS.test(String(cfg?.pending_owner ?? "")) ? String(cfg.pending_owner) : null;
   const upEta = Number(cfg?.upgrade_eta ?? 0);
   return {
     owner: String(cfg?.owner ?? ""), pending: pend, eta: Number(cfg?.pending_owner_eta ?? 0),
     upgradeHash: cfg?.upgrade_hash && upEta > 0 ? String(cfg.upgrade_hash) : null, upgradeEta: upEta,
-    announced: (pending ?? []).map((x: any) => ({ id: Number(x?.game?.id), name: String(x?.game?.name ?? "") })),
+    announced: (pending ?? []).map((x: any) => ({ id: Number(x?.game?.id), name: String(x?.game?.name ?? ""), eta: Number(x?.eta ?? 0) })),
   };
 }
 
@@ -87,5 +87,5 @@ export function picksWatch(v: PicksView, file: { owner?: string; nextOwner?: str
     alert(`picks-upgrade:${v.upgradeHash}:${v.upgradeEta}`, `Picks: a code upgrade to ${v.upgradeHash}${known ? " (the code already on chain)" : ""} is announced; it can be uploaded from ${utc(v.upgradeEta)}. If you did not schedule it, clear it before then: npm run picks -- upgrade-clear (dry run first), and treat the Picks owner key as compromised.`);
   }
   for (const g of v.announced)
-    alert(`picks-announce:${g.id}:${g.name}`, `Picks: game ${g.id} (${g.name || "no name"}) is announced; anyone can apply it 48 hours after the announcement. If you did not announce it, the Picks owner key may be compromised: once it applies, switch it off at once with npm run picks -- pause ${g.id} (dry run first).`);
+    alert(`picks-announce:${g.id}:${g.eta}`, `Picks: game ${g.id} (${g.name || "no name"}) is announced; anyone can apply it from ${utc(g.eta)}. If you did not announce it, the Picks owner key may be compromised: once it applies, switch it off at once with npm run picks -- pause ${g.id} (dry run first).`);
 }
