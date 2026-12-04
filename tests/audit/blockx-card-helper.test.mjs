@@ -32,15 +32,38 @@ test("cardRound: in the last minute before the lock it moves to the next round (
   assert.equal(X.cardRound(lock - 41, T0, T0 + 20 * 3000).round, r);
 });
 
-test("cardRound: kinds use games 18 / 19 with the same rounds; bad input gives null or throws", () => {
-  const h = 41605745;
-  assert.equal(X.cardRound(h, T0, T0, 5).game, 18);
-  assert.equal(X.cardRound(h, T0, T0, 10).game, 19);
-  assert.equal(X.cardRound(h, T0, T0, 5).round, X.cardRound(h, T0, T0).round);
+test("cardRound: kinds use games 18 / 19 with the same rounds once Within is open; bad input gives null or throws", () => {
+  const h = 41605745, from = 1200 * 34000;   // a start block well before h: every offered round is open
+  assert.equal(X.cardRound(h, T0, T0, 5, { withinFrom: from }).game, 18);
+  assert.equal(X.cardRound(h, T0, T0, 10, { withinFrom: from }).game, 19);
+  assert.equal(X.cardRound(h, T0, T0, 5, { withinFrom: from }).round, X.cardRound(h, T0, T0).round);
+  assert.equal("shadow" in X.cardRound(h, T0, T0), false);   // exact rounds carry no shadow flag
   assert.throws(() => X.cardRound(h, T0, T0, 7));
   assert.equal(X.cardRound(0, T0, T0), null);
   assert.equal(X.cardRound(NaN, T0, T0), null);
   assert.equal(X.cardRound(h, NaN, T0), null);
+});
+
+test("R-386-1: Within rounds follow the page's withinOpen / withinShadow (blockx/index.json withinFrom / withinCount)", () => {
+  const h = 41605745, first = X.cardRound(h, T0, T0).round;
+  // not open yet (no withinFrom): nothing, as the page shows no Within tab
+  for (const o of [undefined, {}, { withinFrom: null }, { withinFrom: 0 }, { withinFrom: "41700000" }]) assert.equal(X.cardRound(h, T0, T0, 5, o), null);
+  // a start block after the soonest round: the soonest round at or after it
+  const from = (first + 2) * 1200;
+  assert.equal(X.cardRound(h, T0, T0, 5, { withinFrom: from }).round, first + 2);
+  assert.equal(X.cardRound(h, T0, T0, 10, { withinFrom: from + 1 }).round, first + 3);
+  // a start block beyond the 12-hour window: nothing yet
+  assert.equal(X.cardRound(h, T0, T0, 5, { withinFrom: (first + 20) * 1200 }), null);
+  // shadow: no count week = shadow; the round's week before it = shadow; at or after it = counted
+  const r = X.cardRound(h, T0, T0, 5, { withinFrom: from });
+  const wk = X.weekOf(T0 + (r.target - h) * 3000);
+  assert.equal(r.shadow, true);
+  assert.equal(X.cardRound(h, T0, T0, 5, { withinFrom: from, withinCount: wk + 1 }).shadow, true);
+  assert.equal(X.cardRound(h, T0, T0, 5, { withinFrom: from, withinCount: wk }).shadow, false);
+  // the page's own rules, pinned so the two can't drift apart
+  const page = fs.readFileSync(path.join(APP, "web/blockx.js"), "utf8");
+  assert.match(page, /const withinOpen = \(r\) => G\.GAME_ID === X\.MAINNET_HOURLY\.id && withinIdx\.from !== null && G\.target\(r\) >= withinIdx\.from;/);
+  assert.match(page, /const withinShadow = \(r\) => withinIdx\.count === null \|\| M\.weekOf\(about\(G\.target\(r\)\)\) < withinIdx\.count;/);
 });
 
 test("cardChoices: biggest VHP first, top n, points words from multiplier (no '×')", () => {

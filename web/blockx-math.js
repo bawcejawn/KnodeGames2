@@ -216,14 +216,29 @@
     return g;
   };
   /** The soonest round a pick sent now can still land in, or null (no head, or in the last minute before its lock).
-   *  headHeight/headTimeMs: the head block; now: ms. The height now is estimated at ~3 s a block, as the page counts. */
-  function cardRound(headHeight, headTimeMs, now, kind = 0) {
+   *  headHeight/headTimeMs: the head block; now: ms. The height now is estimated at ~3 s a block, as the page counts.
+   *  Within 5 / 10 (kind 5|10) as the page's tab (blockx.js withinOpen / withinShadow, Review R-386-1): only rounds whose
+   *  target is at or after opts.withinFrom (blockx/index.json `withinFrom`; unset = Within not open, null); `shadow` is
+   *  true while opts.withinCount is unset or the round's week is before it ("not counted yet"). */
+  function cardRound(headHeight, headTimeMs, now, kind = 0, opts = {}) {
     if (!Number.isSafeInteger(headHeight) || headHeight < 1 || !Number.isFinite(headTimeMs) || !Number.isFinite(now)) return null;
+    const game = kindGame(kind);
     const h = headHeight + Math.max(0, Math.floor((now - headTimeMs) / BLOCK_MS));
-    const r = HOURLY.offerRounds(h)[0];
+    let rounds = HOURLY.offerRounds(h);
+    if (kind) {
+      const from = opts && opts.withinFrom;
+      if (!Number.isSafeInteger(from) || from < 1) return null;
+      rounds = rounds.filter((x) => HOURLY.target(x) >= from);
+    }
+    const r = rounds[0];
     if (r === undefined) return null;
-    const lockHeight = HOURLY.lockHeight(r);
-    return { game: kindGame(kind), round: r, target: HOURLY.target(r), lockHeight, locksAtMs: aboutTime(lockHeight, headHeight, headTimeMs) };
+    const lockHeight = HOURLY.lockHeight(r), target = HOURLY.target(r);
+    const out = { game, round: r, target, lockHeight, locksAtMs: aboutTime(lockHeight, headHeight, headTimeMs) };
+    if (kind) {
+      const count = opts.withinCount;
+      out.shadow = !(Number.isSafeInteger(count) && count >= 0) || weekOf(aboutTime(target, headHeight, headTimeMs)) < count;
+    }
+    return out;
   }
   const shortName = (a) => (typeof a === "string" && a.length > 12 ? a.slice(0, 5) + "…" + a.slice(-4) : String(a));
   /** The page's points words for a multiplier (blockx.js multText), 2 decimals. */
