@@ -172,17 +172,17 @@ describe("v6 game registry", () => {
     expect(() => { gK!.propose_game(new kpred.propose_game_arguments(2, "Again", true, false)); }).toThrow();
   });
 
-  it("at most 12 games besides the question game", () => {
+  it("at most 32 games besides the question game (v6.2, D-1091)", () => {
     const k = setup();
     gK = k;
     at(110);
     as(OWNER);
-    for (let i: u32 = 2; i <= 13; i++) k.propose_game(new kpred.propose_game_arguments(i, "G", true, false));
+    for (let i: u32 = 2; i <= 33; i++) k.propose_game(new kpred.propose_game_arguments(i, "G", true, false));
     at(110 + LOCK + 1);
     as(OWNER);
-    for (let i: u32 = 2; i <= 13; i++) k.apply_game(new kpred.apply_game_arguments(i));
-    expect(k.config.get()!.game_count).toBe(12);
-    expect(() => { gK!.propose_game(new kpred.propose_game_arguments(14, "G", true, false)); }).toThrow();
+    for (let i: u32 = 2; i <= 33; i++) k.apply_game(new kpred.apply_game_arguments(i));
+    expect(k.config.get()!.game_count).toBe(32);
+    expect(() => { gK!.propose_game(new kpred.propose_game_arguments(34, "G", true, false)); }).toThrow();
   });
 });
 
@@ -1087,7 +1087,6 @@ describe("v6 audit fixes", () => {
     as(OWNER);
     for (let id: u32 = 2; id <= 13; id++) k.apply_game(new kpred.apply_game_arguments(id));
     MockVM.commitTransaction();
-    expect(() => { gK!.propose_game(new kpred.propose_game_arguments(14, "Too many", true, false, 0)); }).toThrow();
     at(200);
     depositQ(k, A, 10 * VHP);
     seedIn(k, 500 * VHP);
@@ -1097,6 +1096,7 @@ describe("v6 audit fixes", () => {
       give(VHP_TAG, CONTRACT, 70 * VHP);
       closeWeek(k, w);
       const wk = k.get_week(new kpred.get_week_arguments(w)).week!;
+      expect(wk.closed).toBe(true);                // v6.2: 13 games (with the question game) still close in one send
       expect(wk.gain).toBe(70 * VHP);
       k.assertSolvent();
     }
