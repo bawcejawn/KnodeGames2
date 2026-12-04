@@ -3,7 +3,7 @@
   "orphans": [],
   "lastCompound": 41621876,
   "warnings": [],
-  "lastProduced": 41630557,
+  "lastProduced": 41631699,
   "producedByDay": {
     "1437": 53,
     "1438": 48,
@@ -13,16 +13,16 @@
     "1442": 43,
     "1443": 59,
     "1444": 42,
-    "1445": 26
+    "1445": 28
   },
-  "producerScannedTo": 41630588,
+  "producerScannedTo": 41631722,
   "settings": "{\"min_stake\":\"100000000\",\"min_stake_next\":\"0\",\"min_stake_next_week\":\"0\",\"max_sponsor_rc\":\"0\",\"min_sponsor_rc\":\"0\",\"paused\":false}",
-  "sealedAt": 41630583,
+  "sealedAt": 41631712,
   "desk": {
     "settings": "{\"fee_bps\":1000,\"min_swap\":\"100000000\",\"max_swap\":\"0\",\"paused\":false,\"timelock\":\"172800000\"}",
     "koin": "45401543960",
     "koinOut": "976228607899",
-    "at": 1796395277470
+    "at": 1796398736740
   },
   "deskProducerKey": "AzCYCDLDa49PPVHKk60xQbOErS6XY1TcEA8bkSo8Sk6E",
   "notified": [
@@ -31,24 +31,24 @@
   ],
   "vhpLists": {
     "5abd6609932a9d013081b5b841a9aea06159d92c2dfb1fde665d086910f3729c": {
-      "n": 16,
-      "last": 41630643
+      "n": 17,
+      "last": 41631772
     },
     "080a293aa00189a737c24da093775541b6dae261ee0119abddd009cd9d3933bd": {
-      "n": 2,
-      "last": 41630643
+      "n": 3,
+      "last": 41631772
     },
     "bb60e38ae769254c89e637ee3de89e9315c0051c0f9bc0789077f401a1f3d0bb": {
-      "n": 2,
-      "last": 41630643
+      "n": 3,
+      "last": 41631772
     },
     "3750e5f68b8fe325c7a5317aede825d9d8d12b0b8692925fc8425ee6d6ff17aa": {
-      "n": 2,
-      "last": 41630643
+      "n": 3,
+      "last": 41631772
     },
     "54702df8a4b02364e6af023a5a1d5eae2e424e312e78e9c9e13165778f9f91b6": {
-      "n": 2,
-      "last": 41630643
+      "n": 3,
+      "last": 41631772
     }
   },
   "manaByDay": {
@@ -190,5 +190,5 @@
     "Picks": "call=true tx=true upload=true",
     "Mana sponsor": "call=false tx=true upload=false"
   },
-  "seal": "07d029af35b18f068d4429073f267b3bb4d6c03397af1a4148ec58838673e027"
+  "seal": "da78dc53c1b53f62c5cbc6a791842c7a6dc8dab728ffda4ec76e54472c5b9c73"
 }
