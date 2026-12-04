@@ -310,3 +310,9 @@ main { min-height: 100vh; min-height: 100svh; }
   #welcome-games .gtile p { grid-column: 1 / -1; margin: 0; font-size: .875rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   #welcome-games .gtile[data-game="daily-card"] { grid-column: 1 / -1; }
 }
+/* D-1112 / #72: the small "Share this game" link (web/nav.js). Out of the way: one quiet line, right-aligned, or the
+   last item of a page's own links row. */
+.share-line { margin: var(--sp-5, 24px) 0 var(--sp-3, 12px); text-align: right; font-size: .875rem; }
+.share-line .share-link { display: inline-block; padding: 10px 0; color: var(--muted, #4B4766); }
+.share-link { white-space: nowrap; }
+.share-note { color: var(--muted, #4B4766); overflow-wrap: anywhere; }
