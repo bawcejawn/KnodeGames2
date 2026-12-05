@@ -195,7 +195,40 @@
           "seal": "3219f1dd131372fdffbfe07b0ff747c0592d021ad160bb344f111074acd74880"
         }
       ],
-      "vhpSeal": "abd7ccda8f623e21416bcf4a4fb8310f75166a22a9e485964ddda40552a8ef0e"
+      "vhpSeal": "abd7ccda8f623e21416bcf4a4fb8310f75166a22a9e485964ddda40552a8ef0e",
+      "result": {
+        "void": false,
+        "option": 1,
+        "value": "1,786",
+        "dataHash": "3545757b66340cf65b06ecee538d59b0014c3b8b89d5dd332ac6a3eb42bf947b",
+        "resolvedAt": "2026-12-05T09:54:05.390Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41627597,
+          "decidedHeight": 41652999,
+          "readings": [
+            41643980,
+            41645157,
+            41646367,
+            41646478,
+            41647035,
+            41648067,
+            41649226,
+            41650386,
+            41651594,
+            41652729
+          ],
+          "readingsInWindow": 10,
+          "values": {
+            "1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW": {
+              "release": "216697898632185",
+              "end": "214825586557578",
+              "change": "−0.86%",
+              "height": 41652729
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D5-2",
@@ -553,7 +586,40 @@
           "seal": "bd4039a880355371d58a21d2ee7ed3a90425fc80d25b351b48274f6c1e623878"
         }
       ],
-      "vhpSeal": "e38880adb7379fc4169a18c98e3032f6d578026e476e0862afa687518e81e9c2"
+      "vhpSeal": "e38880adb7379fc4169a18c98e3032f6d578026e476e0862afa687518e81e9c2",
+      "result": {
+        "void": false,
+        "option": 7,
+        "value": "774",
+        "dataHash": "3545757b66340cf65b06ecee538d59b0014c3b8b89d5dd332ac6a3eb42bf947b",
+        "resolvedAt": "2026-12-05T09:54:05.390Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41627597,
+          "decidedHeight": 41652812,
+          "readings": [
+            41643980,
+            41645157,
+            41646367,
+            41646478,
+            41647035,
+            41648067,
+            41649226,
+            41650386,
+            41651594,
+            41652729
+          ],
+          "readingsInWindow": 10,
+          "values": {
+            "1DAHmrQJMAbn4FmMMrew78wPUizjVdbBrd": {
+              "release": "86184749435992",
+              "end": "85386918915493",
+              "change": "−0.93%",
+              "height": 41652729
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D5-4",
