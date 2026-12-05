@@ -1,0 +1,105 @@
+// Task #54 PR1: the test-chain stress harness base (tools/testchain-scenarios.ts) and the test-only token.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { refuseLiveRoot, pinned, sha256, line, SCENARIOS, TVHP, TESTTOKEN_SHA256, NAME_SERVICE_WASM_SHA256, NS_SYSCALL, NS_ENTRY, LIVE_ROOTS, checkTestBuild, TEST_BUILDS, ownerAddress } from "../../tools/testchain-scenarios.ts";
+
+const src = fs.readFileSync("tools/testchain-scenarios.ts", "utf8");
+const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");   // without comments
+
+test("TS-1 a live node folder (or one holding it) is never a test root; the test chain's own folder is", () => {
+  for (const r of ["C:\\kpred-node", "c:\\KPRED-NODE\\", "C:\\kpred-desk-node\\basedir", "C:\\koinos-personal", "C:\\kpred-testnet\\x", "C:\\"]) assert.throws(() => refuseLiveRoot(r), /LIVE node folder/, r);
+  for (const r of ["C:\\kg-testchain", "D:\\tests\\kg-testchain", "C:\\kpred-node-copy"]) assert.doesNotThrow(() => refuseLiveRoot(r), r);
+  assert.equal(LIVE_ROOTS.length, 4);
+});
+
+test("TS-2 pinned files: a wrong or missing build is refused with its hash", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-pin-"));
+  const f = path.join(dir, "x.wasm");
+  fs.writeFileSync(f, "abc");
+  assert.equal(pinned(f, sha256(Buffer.from("abc")), "x").toString(), "abc");
+  assert.throws(() => pinned(f, "00".repeat(32), "x"), /not the pinned build \(sha256 ba7816bf/);
+  assert.throws(() => pinned(path.join(dir, "nope"), "00", "x"), /is missing/);
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.match(TESTTOKEN_SHA256, /^[0-9a-f]{64}$/);
+  assert.match(NAME_SERVICE_WASM_SHA256, /^[0-9a-f]{64}$/);
+  const built = "contracts/testtoken/build/release/contract.wasm";
+  if (fs.existsSync(built)) assert.equal(crypto.createHash("sha256").update(fs.readFileSync(built)).digest("hex"), TESTTOKEN_SHA256, "the pinned hash is today's build of contracts/testtoken");
+});
+
+test("TS-3 scenarios: unique names, an expected result each, one SCENARIO line format", () => {
+  const names = SCENARIOS.map((s) => s.name);
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(SCENARIOS.every((s) => s.expect.length > 10));
+  for (const n of ["chain-guard", "name-service", "tvhp-balances", "tvhp-approve", "tvhp-unsigned-transfer", "mana-levels", "rc-limit-too-high"]) assert.ok(names.includes(n), n);
+  assert.equal(line("x", "PASS", "why"), "SCENARIO x: PASS — why");
+  assert.deepEqual(TVHP, { rich: "1000", spare: "100", poor: "10" });
+});
+
+test("TS-4 name lookup wired like local Koinos: get_contract_name / get_contract_address (10000 / 10001) → the name service", () => {
+  assert.deepEqual(NS_SYSCALL, { get_contract_name: 10000, get_contract_address: 10001 });
+  assert.deepEqual(NS_ENTRY, { set_record: 0xe248c73a, get_name: 0xe5070a16, get_address: 0xa61ae5e8 });
+});
+
+test("TS-5 guards in the code: this test chain's id only, no .env, no key printed, capped rc limits, no pob name", () => {
+  assert.match(src, /c\.chainId === MAINNET_CHAIN_ID \|\| c\.chainId !== info\.chainId/);
+  assert.doesNotMatch(code, /\.env\b|process\.env/);
+  assert.doesNotMatch(code, /getPrivateKey|console\.log\([^)]*(keys|wif)/i);
+  assert.match(src, /rcLimit: await rcLimitFor\(signer\)/);
+  assert.doesNotMatch(src, /rec\("pob"/);
+});
+
+test("TS-6 CLI: a wrong command says what it got; a live root is refused before any network call", () => {
+  const run = (...a: string[]) => { try { return execFileSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "tools/testchain-scenarios.ts", ...a], { encoding: "utf8", stdio: "pipe" }); } catch (e: any) { return String(e.stderr) + String(e.stdout); } };
+  assert.match(run("bogus"), /got: \["bogus"\]/);
+  assert.match(run("run", "all", "--root", "C:\\kpred-node", "--rpc", "http://127.0.0.1:9"), /LIVE node folder/);
+  assert.match(run("upload", "--root", "C:\\kg-testchain"), /upload needs a contract name/);
+});
+
+test("TS-7 the test token is test-only: not in contracts/hashes.json, says so in its source, KCS-4 entry ids", () => {
+  const hashes = JSON.parse(fs.readFileSync("contracts/hashes.json", "utf8"));
+  assert.ok(!("testtoken" in hashes));
+  const tt = fs.readFileSync("contracts/testtoken/assembly/TestToken.ts", "utf8");
+  assert.match(tt, /for the private test chain ONLY/);
+  assert.match(tt, /System\.checkAccountAuthority\(a\.from\)/, "a contract caller needs an allowance (mainnet behaviour)");
+  const idx = fs.readFileSync("contracts/testtoken/assembly/index.ts", "utf8");
+  for (const id of ["0x74e21680", "0x32f09fa1", "0x27f576ca", "0xdc6f17bb", "0x5c721497"]) assert.ok(idx.includes(`case ${id}:`), id);
+});
+
+test("TS-8 PR2: Picks runs on the test chain only as its audited TEST build (owner = a test wallet, timelock ≤ 10 min)", () => {
+  const hashes = JSON.parse(fs.readFileSync("contracts/hashes.json", "utf8"));
+  const audited: string = typeof hashes.picks === "string" ? hashes.picks : hashes.picks.source;
+  const wasm = Buffer.from("test build bytes");
+  const good = { sha256: sha256(wasm), auditedSha256: audited, owner: "1Owner", timelockMs: 120000 };
+  assert.deepEqual(checkTestBuild("picks", wasm, good, audited, ["1Owner", "1Rich"]), []);
+  assert.match(checkTestBuild("picks", Buffer.from("other"), good, audited, ["1Owner"]).join(), /doesn't match its manifest/);
+  assert.match(checkTestBuild("picks", wasm, { ...good, auditedSha256: "00".repeat(32) }, audited, ["1Owner"]).join(), /today's audited picks source/);
+  assert.match(checkTestBuild("picks", wasm, { ...good, owner: "1635QUrBNDp7WqmFkRvrkGwjJXTtFvH717" }, audited, ["1Owner"]).join(), /owner isn't one of this test chain's wallets/);
+  assert.match(checkTestBuild("picks", wasm, { ...good, timelockMs: 172800000 }, audited, ["1Owner"]).join(), /timelock 172800000 ms/);
+  assert.match(checkTestBuild("race", wasm, good, audited, ["1Owner"]).join(), /no test build/);
+  assert.deepEqual(Object.keys(TEST_BUILDS), ["picks"], "Race / Vault / Desk / Sponsor need none");
+  const src = fs.readFileSync("tools/testchain-scenarios.ts", "utf8");
+  assert.match(src, /build-testnet-v2\.cjs --owner <owner-address> --timelock-min 2/, "120 s");
+  assert.match(fs.readFileSync("contracts/picks/scripts/build-testnet-v2.cjs", "utf8"), new RegExp(`AUDITED_V2 = "${audited}"`), "the test-build script is pinned to today's Picks source");
+});
+
+test("TS-9 owner-address prints the test chain's genesis address (public); upload knows hashes.json's plain hashes", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ts-root-"));
+  fs.writeFileSync(path.join(root, "testchain.json"), JSON.stringify({ genesis: "155eDg56RnPyKi129vxJDxPJuM7DaRUJiY", wallets: {} }));
+  assert.equal(ownerAddress(root), "155eDg56RnPyKi129vxJDxPJuM7DaRUJiY");
+  const run = (...a: string[]) => { try { return execFileSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "tools/testchain-scenarios.ts", ...a], { encoding: "utf8", stdio: "pipe" }); } catch (e: any) { return String(e.stderr) + String(e.stdout); } };
+  assert.equal(run("owner-address", "--root", root).trim(), "155eDg56RnPyKi129vxJDxPJuM7DaRUJiY");
+  assert.match(run("upload", "nope", "--root", root), /unknown contract "nope" \(one of: vault, desk, picks, race, sponsor\)/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test("TS-10 (Review R-382-1): TEST_BUILDS.picks points at build-testnet-v2.cjs's output folder", () => {
+  const s = fs.readFileSync("contracts/picks/scripts/build-testnet-v2.cjs", "utf8");
+  const out = s.match(/const out = path\.join\(ROOT, "([^"]+)"\)/)![1];          // build/testnet-v2
+  assert.equal(TEST_BUILDS.picks.wasm, `contracts/picks/${out}/contract.wasm`);
+  assert.equal(TEST_BUILDS.picks.manifest, `contracts/picks/${out}/manifest.json`);
+});

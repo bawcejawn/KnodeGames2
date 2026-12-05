@@ -69,6 +69,7 @@ export function kitConfig(m: any, dep = readDeployment()): KitGameCfg {
     maxRoundPoints: m.maxRoundPoints ?? 1000000,
     ...(m.inputsFile === true ? { inputsFile: true, inputsLeadMs: (m.inputsLeadHours ?? 48) * 3600000 } : {}),
     ...(m.vhpData === true ? { vhpData: true, cardPerRound: m.cardPerRound !== false } : {}),
+    ...(m.resultNeedsPicks === true ? { resultNeedsPicks: true } : {}),
     // K1: the Game Standard's seasonWeeks (1–4); a season game is one with more than 1.
     ...(m.seasonWeeks > 1 ? { seasonWeeks: m.seasonWeeks } : {}),
     ...(m.parts !== undefined ? { parts: m.parts } : {}),

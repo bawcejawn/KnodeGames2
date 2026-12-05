@@ -61,6 +61,15 @@ export function withinFrom(v: string): number | null {
   if (!/^[1-9][0-9]{0,11}$/.test(s)) throw new Error(`BLOCKX_WITHIN_FROM must be off or a block number, not ${JSON.stringify(v)}`);
   return Number(s);
 }
+/** BLOCKX_WITHIN_COUNT_FROM_WEEK (D-1099, Vault V318-3): "" or "off" = within-N picks never count (shadow: recorded and
+ *  shown, never in a board, a vault file or the 3-day prize rule); a vault week number N = they count from week N on.
+ *  Weeks before N are shadow weeks. Anything else throws. */
+export function withinCountFrom(v: string): number | null {
+  const s = String(v).trim();
+  if (s === "" || s === "off") return null;
+  if (!/^[1-9][0-9]{0,5}$/.test(s)) throw new Error(`BLOCKX_WITHIN_COUNT_FROM_WEEK must be off or a vault week number, not ${JSON.stringify(v)}`);
+  return Number(s);
+}
 /** Capacity (owner, 12 Nov): a Block X file past 60% of the 2 MB publish limit warns in every run (the same line as
  *  every game, claude/capacity/TO-GAMES-2MB-WEEKLY-FILE-LIMIT-2026-11-12.md). */
 export const SIZE_WARN_BYTES = Math.floor(0.6 * 2048 * 1024);
@@ -135,7 +144,7 @@ export type Opts = {
   head?: { height: number; time: number; lib: number };
   /** The VHP ruler switch (BLOCKX_RULER_FROM_WEEK) and its ledger, for the tests (the workflow uses the variable and
    *  BLOCKX_VHP_DATA). rulerEntryOf: tests' own scoring of one target (default: RR.entryFor on the ledger). */
-  rulerFrom?: number | null; rulerLedger?: any; withinFrom?: number | null;
+  rulerFrom?: number | null; rulerLedger?: any; withinFrom?: number | null; withinCountFrom?: number | null;
   rulerEntryOf?: (t: any, lead: number, now: number, old: RR.RulerTarget | null) => RR.RulerTarget;
 };
 
@@ -154,16 +163,16 @@ function loadWeek(dir: string | undefined, w: number, G: any): WeekFile {
   fresh.targets = old.targets.filter((t: any) => t && Number.isInteger(t.round) && t.height === G.target(t.round) && t.final === true);
   return fresh;
 }
-function defaultPicksContract(): string | null {
+export function defaultPicksContract(): string | null {
   try { const d = JSON.parse(fs.readFileSync(new URL("../../picks-data/deployment.json", import.meta.url), "utf8")); return isAddr(d.contract) ? d.contract : null; } catch { return null; }
 }
 
 // ── chain reads ──
-async function headOf(node: any) {
+export async function headOf(node: any) {
   const h: any = await withRetry("head", () => node.getHeadInfo());
   return { id: h.head_topology.id as string, height: Number(h.head_topology.height), time: Number(h.head_block_time), lib: Number(h.last_irreversible_block) };
 }
-function blockReader(node: any, headId: string, tries = 6) {
+export function blockReader(node: any, headId: string, tries = 6) {
   return async (h: number) => {
     const res: any = await withRetry(`block ${h}`, () => node.call("block_store.get_blocks_by_height", { head_block_id: headId, ancestor_start_height: String(h), num_blocks: 1, return_block: true, return_receipt: false }), tries);
     const it = res?.block_items?.[0];
@@ -216,7 +225,7 @@ export async function pagePicks(page: (after: string | undefined) => Promise<any
   }
   return out;
 }
-async function readPicks(node: any, contract: string, game: number, round: number, tries = 6, beforeRead: () => void = () => {}): Promise<RawPick[]> {
+export async function readPicks(node: any, contract: string, game: number, round: number, tries = 6, beforeRead: () => void = () => {}): Promise<RawPick[]> {
   const c = new Contract({ id: contract, abi: PICKS_ABI(), provider: node });
   return pagePicks(async (after) => {
     const r: any = await withRetry(`picks for round ${round}`, () => (c.functions as any).list_picks({ game, round: String(round), ...(after ? { start_after: after } : {}), limit: 100 }), tries);
@@ -576,6 +585,7 @@ export async function run(o: Opts) {
   // Within 5 / within 10 (Vault M-688 condition 3): the switch names a START BLOCK; only targets at or after it carry the
   // window's signers. Unset (or "off") = off. Anything else stops the run (never a guess).
   const WITHIN_FROM = o.withinFrom !== undefined ? o.withinFrom : withinFrom(E.BLOCKX_WITHIN_FROM ?? "");
+  const WITHIN_COUNT = o.withinCountFrom !== undefined ? o.withinCountFrom : withinCountFrom(E.BLOCKX_WITHIN_COUNT_FROM_WEEK ?? "");
   const rulerMode = (w: number) => RR.modeOf(w, RULER_FROM);
   let rulerL: any = o.rulerLedger;
   const problems: string[] = [];
@@ -1129,6 +1139,8 @@ export async function run(o: Opts) {
       // Within 5 / within 10 (games 18, 19; one board, D-298): scored on the ruler entry's card, X's void and credit.
       for (const [n, list] of [[5, t.w5], [10, t.w10]] as [5 | 10, WPick[] | undefined][]) {
         if (!list || !t.next) continue;
+        // D-1099 / V318-3: a shadow week's within-N picks are recorded and shown, but nothing that pays sees them.
+        if (WITHIN_COUNT === null || wf.week < WITHIN_COUNT) continue;
         const sc = withinScore(wf.week, t);
         if (!sc) continue;   // not scored by the ruler yet (an ON week waits), or not an ON week: nothing counts yet
         for (const [player, producer, pickTime, ranked] of list) {
@@ -1259,7 +1271,11 @@ export async function run(o: Opts) {
   fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify({ v: 1, updated: new Date(head.time).toISOString(), weeks: [...known].sort((a, b) => a - b), contract: contract || null, game: VG, prizesFromWeek: PRIZES_FROM,
     // Repo Lens #G-35 G35-2: the ruler switch this run used (null = unset), recorded every run, so the publish job always
     // knows the last published value (a switch change that would rescore a started week is refused against it).
-    rulerFrom: RULER_FROM }) + "\n");
+    rulerFrom: RULER_FROM,
+    // D-1099: with Within 5 / 10 on, the start block and the first counted week (null = shadow), so the page can say
+    // "shadow week: not counted yet" and the publish job refuses a count change that would rescore a started week.
+    // Absent with the switch off (today's file, byte for byte).
+    ...(WITHIN_FROM !== null ? { withinFrom: WITHIN_FROM, withinCount: WITHIN_COUNT } : {}) }) + "\n");
   // Board on KG parts (shape doc BLOCKX-BOARD-PARTS-SHAPE): OFF unless BLOCKX_PARTS=on, so board.json stays v1 (the shipped
   // readers only know v1) until the owner switches it, after Golf's reader and the Vault fallback reader are merged.
   if (E.BLOCKX_PARTS === "on") {

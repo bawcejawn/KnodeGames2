@@ -16,7 +16,12 @@
  *     (`seen.at`, the chain time of that run), and this run re-read it on both nodes. A final W file and its vault file
  *     are written once: later runs copy them forward unchanged, and a run whose snapshot differs from a published final
  *     stops (the vault bot also holds a file that changes).
- *  5. The owner can hold a week (QUESTIONS_HOLD="<week>[,<week>…]", a reason in QUESTIONS_HOLD_REASON) and later release
+ *  5. Live ranking (D-1103, display only): with `live` on (the command line), each run also scores THIS week so far on
+ *     both nodes and writes live.json = { v: 1, updated, live: { week, start, final: false, rows } }, the kit's liveBoard
+ *     shape (kit/README.md), so the shared Leaderboards page can show Daily Questions like every other game. Nothing is
+ *     paid from it (the vault reads only vault/) and board.json is untouched. Any trouble reading it (a node down, the
+ *     two nodes disagreeing for a moment) only skips live.json for that run: it never stops or changes the results.
+ *  6. The owner can hold a week (QUESTIONS_HOLD="<week>[,<week>…]", a reason in QUESTIONS_HOLD_REASON) and later release
  *     it (QUESTIONS_RELEASE="<week>…"): HOLD-W<w>.json / RELEASE-W<w>.json next to the vault file. They are only ever
  *     added (RECORDER_STANDARD §5.5).
  *
@@ -46,7 +51,10 @@ export const MAX_FILE = 1_900_000;               // bytes: under the publish job
 export const WARN_FILE = kitParts.WARN_BYTES;
 /** A week from PARTS_FROM_WEEK on is the parts folder questions/W<NNN>/ (games/questions/parts.inline.mjs). */
 export const isPartsWeek = (w: number) => w >= PARTS_FROM_WEEK;
-export const MAX_PLAYERS = 20_000;               // a runaway listing stops the run
+export const MAX_PLAYERS = 20_000;
+/** live.json keeps at most this many rows (Staked board first, then Free play, each by place): the page lists a few
+ *  hundred at most, and the file stays small (Hub's design note D-1104: 2,000 rows a board file). */
+export const LIVE_ROWS = 2_000;               // a runaway listing stops the run
 const isAddr = (a: unknown) => typeof a === "string" && /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a);
 const num = (x: any) => Number(x ?? 0);
 const big = (x: any) => BigInt(x ?? 0);
@@ -224,11 +232,58 @@ export type RunOpts = {
    *  fails the run instead of holding it past the step's time limit (Repo Lens QF-1). Default 30 s. */
   callTimeoutMs?: number;
   hold?: number[]; holdReason?: string; release?: number[];
+  /** Also write live.json, this week's display-only ranking so far (D-1103). The command line turns it on. */
+  live?: boolean;
   log?: (s: string) => void;
 };
 
 /** One hourly run. Returns what it did (for the workflow log and the tests). */
 export async function run(o: RunOpts): Promise<{ week: number | null; state: string }> {
+  const r = await recordClosed(o);
+  // Only after the results work finished without an error (a run that throws publishes nothing but HOLD / RELEASE).
+  if (o.live) await writeLive(r.ctx, o.out, o.log ?? ((s: string) => console.log(s)));
+  return { week: r.week, state: r.state };
+}
+
+type Ctx = { A: Node; B: Node; ka: ReturnType<typeof clockOf>; kb: ReturnType<typeof clockOf>; now: number };
+
+/** The live rows: math.js's rows for the week so far, in the board.json lastWeek row shape (old weeks), capped. */
+export function liveOf(s: Snapshot, now: number) {
+  const r = scoreWeek({ week: { start: s.start }, questions: s.questions, players: s.players, min: s.min });
+  if (r.missing.length) return null;   // answers to questions not read (a question posted between the reads): skip
+  return {
+    v: 1, updated: new Date(now).toISOString(),
+    live: {
+      week: s.week, start: s.start, final: false,
+      rows: r.rows.slice(0, LIVE_ROWS).map((x) => ({ a: x.a, board: x.board, place: x.place, pts: x.pts, points: x.pts, counted: x.counted, answers: x.answers, ranked: x.ranked })),
+    },
+  };
+}
+
+/** live.json for this week, best effort: any trouble is logged and skips the file; it never fails the run. */
+async function writeLive(c: Ctx, out: string, log: (s: string) => void) {
+  try {
+    const cw = Math.floor((c.now - c.ka.genesis) / c.ka.weekLen);
+    if (!c.ka.shared(cw) || !c.kb.shared(cw)) { log(`  live ranking: week ${cw} isn't a shared-rules week; no live.json`); return; }
+    const [a, b] = await Promise.all([readSnapshot(c.A, cw), readSnapshot(c.B, cw)]);
+    const why = agree(a, b);
+    if (why) { log(`  live ranking: week ${cw}: ${why}; no live.json this run (the next run reads again)`); return; }
+    const l = liveOf(a, c.now);
+    if (!l) { log(`  live ranking: week ${cw}: an answer to a question not read yet; no live.json this run`); return; }
+    const t = canon(l);
+    if (Buffer.byteLength(t) > MAX_FILE) { log(`::warning::Daily Questions live ranking for week ${cw} would be over ${MAX_FILE} bytes: not written`); return; }
+    const w = sizeWarning(cw, Buffer.byteLength(t), "live.json");
+    if (w) log(w);
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, "live.json"), t);
+    log(`  live ranking: week ${cw}, ${l.live.rows.length} players so far (live.json)`);
+  } catch (e) {
+    log(`::warning::Daily Questions live ranking skipped this run: ${String((e && (e as Error).message) || e).replace(/[\r\n]+/g, " ").replace(/::/g, ": ").slice(0, 300)}`);
+  }
+}
+
+/** The week that just ended: the results files (steps 1–4 and 6 above). */
+async function recordClosed(o: RunOpts): Promise<{ week: number | null; state: string; ctx: Ctx }> {
   const log = o.log ?? ((s: string) => console.log(s));
   if (!fs.existsSync(path.join(o.prev, ".fetched"))) throw new Error(`${o.prev}/.fetched is missing: the last run's files weren't fetched, refusing to write (it could rewrite a published week)`);
   // Every node read has a time limit and retries (Repo Lens QF-1): a node that never answers fails the run, never holds it.
@@ -240,6 +295,7 @@ export async function run(o: RunOpts): Promise<{ week: number | null; state: str
   // The chain's clock, never the runner's: the earlier of the two nodes' head times.
   const now = Math.min(ka.time, kb.time);
   const w = Math.floor((now - ka.genesis) / ka.weekLen) - 1;
+  const ctx: Ctx = { A, B, ka, kb, now };
   fs.mkdirSync(path.join(o.out, "vault"), { recursive: true });
   // The owner's holds and releases: written once, never removed (the publish job only adds them).
   for (const h of o.hold ?? []) {
@@ -254,7 +310,7 @@ export async function run(o: RunOpts): Promise<{ week: number | null; state: str
     if (ka.shared(w) !== kb.shared(w)) throw new Error("the two nodes disagree on the v6.1 rule week");
     if (o.fromWeek != null && w >= o.fromWeek) throw new Error(`week ${w} should be paid from a results file (QUESTIONS_FROM_WEEK = ${o.fromWeek}), but the vault reads no v6.1 rule week for it: is #114's ABI on main? Nothing recorded.`);
     log(`Daily Questions: week ${w} is not paid from a results file (old rules or no v6.1 yet): nothing to record.`);
-    return { week: null, state: "not-shared" };
+    return { week: null, state: "not-shared", ctx };
   }
   const prevFile: Prev | null = readPrev(o.prev, w);
   if (now >= ka.resultsDue(w)) {
@@ -262,7 +318,7 @@ export async function run(o: RunOpts): Promise<{ week: number | null; state: str
     // (3 h, not 1 h, so a delayed scheduled run can't skip it: Repo Lens QF-5).
     if (!prevFile?.final && now < ka.resultsDue(w) + 3 * STABLE_MS) throw new Error(`week ${w}'s results were due ${new Date(ka.resultsDue(w)).toISOString()} and no final file was written: its stakers' share rolls over.`);
     log(`Daily Questions: week ${w}'s results were due ${new Date(ka.resultsDue(w)).toISOString()}: nothing more to record.`);
-    return { week: w, state: "past-due" };
+    return { week: w, state: "past-due", ctx };
   }
   const prevVault = readJson(path.join(o.prev, "vault", `W${w}.json`));
   let [a, b] = await Promise.all([readSnapshot(A, w), readSnapshot(B, w)]);
@@ -284,10 +340,10 @@ export async function run(o: RunOpts): Promise<{ week: number | null; state: str
       if (!again.vault) throw new Error(`week ${w}: the final file can't be rebuilt`);
       write(o.out, isPartsWeek(w) ? null : (prevFile as WeekFile), again.board, again.vault, w, log, again.parts, o.prev);
       log(`Daily Questions week ${w}: final (copied forward); its vault file written again.`);
-      return { week: w, state: "final" };
+      return { week: w, state: "final", ctx };
     }
     log(`Daily Questions week ${w}: final and published; nothing to change.`);
-    return { week: w, state: "final" };
+    return { week: w, state: "final", ctx };
   }
   const built = buildWeek(a, prevFile, now);
   write(o.out, built.file, built.board, built.vault, w, log, built.parts, o.prev);
@@ -299,10 +355,10 @@ export async function run(o: RunOpts): Promise<{ week: number | null; state: str
     const sunday = a.start + 6 * 86400000;
     const open = a.questions.filter(([, outcome, lock]) => outcome === 0 && lock <= sunday).map(([id]) => id);
     log(`::error::week ${w} is still pending ${((ka.resultsDue(w) - now) / STABLE_MS).toFixed(1)} h before its results are due (${new Date(ka.resultsDue(w)).toISOString()}): ${open.length ? `unresolved questions ${open.join(", ")} (resolve or void them)` : "waiting for a second matching run"}. Its files were written and go out with this run.`);
-    return { week: w, state: "late" };
+    return { week: w, state: "late", ctx };
   }
   log(`Daily Questions week ${w}: ${built.file.final ? "FINAL" : built.complete ? "pending (waiting for a second matching run an hour later)" : "pending (questions still to resolve)"}; ${a.questions.length} questions, ${n} players, ${built.result.vault.rows.length} staked rows, first ${built.result.vault.first.length}, second ${built.result.vault.second.length}.`);
-  return { week: w, state: built.file.final ? "final" : "pending" };
+  return { week: w, state: built.file.final ? "final" : "pending", ctx };
 }
 
 /** The early warning: null while a file is under 60% of 2 MiB (kit/parts' base), else a GitHub warning line. */
@@ -385,7 +441,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   run({
     nodes, prev: E.QUESTIONS_PREV || "questions-prev", out: E.QUESTIONS_OUT || "questions-out",
     hold: weekList(E.QUESTIONS_HOLD), holdReason: E.QUESTIONS_HOLD_REASON, release: weekList(E.QUESTIONS_RELEASE),
-    fromWeek: weekList(E.QUESTIONS_FROM_WEEK)[0],
+    fromWeek: weekList(E.QUESTIONS_FROM_WEEK)[0], live: true,
   }).then(
     (res) => { console.log(`done: ${res.state}`); process.exit(res.state === "late" ? 3 : 0); },
     (e) => { console.error(`error: ${String((e && (e as Error).message) || e).replace(/[\r\n]+/g, " ").replace(/::/g, ": ").slice(0, 500)}`); process.exit(1); },

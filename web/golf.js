@@ -42,6 +42,14 @@
   }
   function mark(s) { return el("span", { class: `gf-mark s${s}`, title: G.NAMES[s], text: String(s) }); }
 
+  // IDEAS A1 "This hole needs you": a live hole with too few scorers says how many more it needs, and whether you're in.
+  function needLine(h, wf) {
+    const m = /fewer than (\d+) players scored/.exec(h.why || "");
+    if (wf.final || !m || !Number.isInteger(h.field)) return h.why || "";
+    const need = Number(m[1]), more = Math.max(1, need - h.field), who = me();
+    const mine = !!who && Array.isArray(h.rows) && h.rows.some((r) => Array.isArray(r) && r[0] === who && r[2] === 1);   // [a, score, scored, ranked]
+    return `${h.field} of ${need} players have scored: ${more === 1 ? "one more" : more + " more"} and this hole counts${mine ? " (you've scored)" : ""}`;
+  }
   function gameCell(id, name) {
     if (id === G.CLUBHOUSE) return el("td", { class: "gf-game" }, el("a", { href: "#clubhouse", text: name || "Clubhouse" }));
     const g = games.get(id);
@@ -101,7 +109,7 @@
         const game = gameCell(h.id, h.name);
         return el("tr", { class: "gf-off" }, el("td", { class: "gf-hole", text: String(n) }), game,
           el("td", { class: "hide-sm gf-place", text: "–" }), el("td", { class: "num", text: "–" }),
-          el("td", { class: "num" }, el("span", { class: "gf-tag", text: wf.final ? "Not counted" : "Not counted yet" }), el("span", { class: "gf-name", text: h.why || "" })));
+          el("td", { class: "num" }, el("span", { class: "gf-tag", text: wf.final ? "Not counted" : "Not counted yet" }), el("span", { class: "gf-name", text: needLine(h, wf) })));
       }
       const x = byHole.get(h.id);
       const s = x ? x[1] : G.LOST;
@@ -203,6 +211,27 @@
     $("club-sub").textContent = !who ? "Connect a wallet to see your Clubhouse. Each feature you use is earned once and kept for good."
       : `${n} feature${n === 1 ? "" : "s"} earned: ${G.NAMES[G.clubStrokes(n)]} on the Clubhouse hole. Each one is kept for good; doing it again adds nothing.`;
     $("club-list").replaceChildren(...all.map((f) => el("span", { class: mine[f] !== undefined ? "gf-club-on" : "gf-club-off", text: `${mine[f] !== undefined ? "✓" : "○"} ${nameOfF(f)}` })));
+    // IDEAS A2: the easiest free feature this wallet hasn't earned yet, with where to do it. Nothing that moves
+    // money (stake, swap, burn) or can't just be done (a reward to claim); nothing on a final week.
+    const nx = who && !wf.final ? clubNext(mine, course) : null, line = $("club-next");
+    line.hidden = !nx;
+    if (nx) line.replaceChildren("Next easy feature: ", el("a", { href: nx.href, text: nx.text }), nx.note ? ` (${nx.note})` : "");
+  }
+  // Easiest first, free things only (RL3 on #370: never nudge a player to move money for a better golf score; once
+  // these are earned, no line). play-<game>: this week's course games, free, about a minute each.
+  const CLUB_EASY = [
+    ["name", "names.html", "Get an @name", "about a minute"],
+    ["blockx-3-days", "blockx.html", "Make Block X picks on 3 days this week", "free"],
+    ["all-games", "games.html", "Play every game on the course this week", "free"],
+  ];
+  function clubNext(mine, course) {
+    for (const f of course) {
+      const g = games.get(f.slice(5));
+      if (mine[f] !== undefined || !g || typeof g.href !== "string" || !/^[a-z0-9-]+\.html(#[a-z0-9/-]*)?$/.test(g.href)) continue;
+      return { href: g.href, text: `Play ${g.name}`, note: "free, about a minute" };
+    }
+    for (const [f, href, text, note] of CLUB_EASY) if (mine[f] === undefined) return { href, text, note };
+    return null;
   }
   // Your record: per game, the weeks this wallet played it, its best counted place and where it stands this week; plus
   // its best Golf finish. From Golf's own week files (a few KB each), loaded after the first screen is drawn.

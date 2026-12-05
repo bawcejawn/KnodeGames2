@@ -98,7 +98,8 @@ test("the two spots the Hub checked say More or Fewer: the label above the headl
 
 test("the owner's admin cards for game 16 say More or Fewer; the variable names stay OVERUNDER_ (display only, D-762)", () => {
   const admin = fs.readFileSync(new URL("../../../ops/admin/switches.ts", import.meta.url), "utf8");
-  const cards = admin.split("\n").filter((l) => /name: "OVERUNDER_/.test(l));
-  assert.equal(cards.length, 4);
+  const cards = admin.split("\n").filter((l) => /name: "OVERUNDER_(ENABLED|HOLD_WEEKS|RELEASE|RESET_FROM_WEEK|PRIZES_FROM_WEEK)"/.test(l));
+  assert.equal(cards.length, 4, "game 16's four cards (game 20's OVERUNDER_CARDS_ cards are checked below too)");
+  cards.push(...admin.split("\n").filter((l) => /name: "OVERUNDER_CARDS_/.test(l)));
   for (const c of cards) assert.doesNotMatch(c.replace(/OVERUNDER_[A-Z_]+/g, ""), /Over Under|\b(Over|Under)\b/);
 });

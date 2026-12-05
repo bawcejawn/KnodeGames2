@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <!-- Only these sources may run scripts, load data or be framed. 'unsafe-eval' is needed by koilib (its protobuf
        encoder builds functions at run time); CDN scripts are pinned by their integrity hash. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinosblocks.com https://api.koinos.io https://koinvault.app https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/names-data/ https://us.i.posthog.com https://raw.githubusercontent.com/bawcejawn/KnodeGames2/stats-data/ https://data.knodegames.com/ https://live.knodegames.com/live.json; manifest-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinosblocks.com https://api.koinos.io https://koinvault.app https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/names-data/ https://us.i.posthog.com https://raw.githubusercontent.com/bawcejawn/KnodeGames2/stats-data/ https://data.knodegames.com/ https://live.knodegames.com/live.json; manifest-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Knode Games: the daily Koinos prediction game</title>
@@ -32,9 +32,8 @@
   <link rel="apple-touch-icon" href="media/icon-180.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#14161F">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts/inter.css">
   <script src="early-view.js"></script>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="vault-card.css">
@@ -57,7 +56,7 @@
   <link rel="preload" as="script" href="nav.js">
   <link rel="preload" as="script" href="stake-panel.js">
   <link rel="preload" as="script" href="weeks.js">
-  <link rel="preload" as="script" href="send-queue.js">
+  <link rel="preload" as="script" href="card-flow.js">
   <link rel="preload" as="script" href="app.js">
   <link rel="preload" as="script" href="board.js">
   <link rel="preload" as="script" href="leaders.js">
@@ -152,12 +151,12 @@
               <span class="muted" id="welcome-paths">Have a Koinos wallet? <button class="linklike" type="button" id="welcome-connect">Connect it</button></span>
             </div>
             <!-- Owner bot review (2 Dec): one "Play now" at the top of Home, straight to Tonight's card. -->
-            <p class="muted home-now" id="home-now">Tonight's card: one pick from each open game, about 2 minutes. Or <a href="#welcome-games">pick a game</a>.</p>
+            <p class="muted home-now" id="home-now">Tonight's card: tonight's quick calls on one screen, about 2 minutes. Or <a href="#welcome-games">pick a game</a>.</p>
           </div>
-          <img class="stage-blocky" src="media/blocky-happy.svg" alt="" width="260" height="260">
+          <img class="stage-blocky" src="media/blocky-happy.svg" fetchpriority="high" alt="" width="260" height="260">
         </div>
         <div class="welcome-also game-grid" id="welcome-games">
-          <a class="also-card gtile" href="daily-card.html" data-game="daily-card"><span class="gi acc-sun" aria-hidden="true">🌙</span><div><b>Tonight's card</b><p>Tonight's first pick from each open game, on one screen. Free to play.</p></div></a>
+          <a class="also-card gtile" href="daily-card.html" data-game="daily-card"><span class="gi acc-sun" aria-hidden="true">🌙</span><div><b>Tonight's card</b><p>Tonight's quick calls, on one screen. Free to play.</p></div></a>
           <h2 class="game-head">Pick a game</h2>
           <a class="also-card gtile" href="race.html" data-game="race"><span class="gi acc-blue" aria-hidden="true">🏇</span><div><b>Producer Race</b><p>Pick the winning producer in live races. Free to play.</p></div></a>
           <a class="also-card gtile" href="#play" data-game="questions"><span class="gi acc-violet" aria-hidden="true">🎯</span><div><b>Daily Questions</b><p>Quick questions, Monday to Saturday.</p></div></a>
@@ -177,6 +176,10 @@
           <a class="also-card gtile" href="run-node.html"><span aria-hidden="true">🖥️</span><div><b>Run a node</b><p>Run your own Koinos block-producer node, with step-by-step help.</p>
         </div></a>
         </div>
+        <!-- #68 (site review, 4 Dec): Quick Call, the steps and "What is Knode Games?" sit in one closed "How it works" box,
+             so Home stays under 5 phone screens. Their words are unchanged (Vault's pre-approved wording). -->
+        <details class="welcome-how home-how" id="home-how">
+        <summary>How it works</summary>
         <!-- Quick Call (UI Hub, M-889 item 3): one practice call, no wallet, real chain data. Hidden until quick-call.js runs. -->
         <section class="qc" id="quick-call" aria-labelledby="qc-h" hidden>
           <h2 id="qc-h">Quick Call <span class="qc-tag">practice</span></h2>
@@ -186,7 +189,7 @@
           <div class="qc-out" id="qc-out" role="status" aria-live="polite"></div>
         </section>
         <section class="how-strip" aria-labelledby="how-h">
-          <h2 id="how-h">How it works</h2>
+          <h2 id="how-h">Four steps</h2>
           <ol class="how-steps">
             <li><span>1</span><div><b>Pick</b> which computer builds the next block.</div></li>
             <li><span>2</span><div><b>See the result</b> in seconds.</div></li>
@@ -217,6 +220,7 @@
           <li><span>3</span><div><b>The best free players win VHP</b><p><span id="rt-free-pts">A win is 3 points and a 2nd or 3rd is 1.</span> Each week the 2 best free players win 2 VHP and 1 VHP.</p></div></li>
           <li class="last"><span>4</span><div><b>Want more? Stake to share the pool</b><p>With a Koinos wallet (KOIN Vault on a phone, Kondor on a computer), stake 1 VHP or more in a game to share that game's part of the week's rewards. Your stake is never spent: take it back any time. <a href="get.html">No wallet or VHP yet?</a></p></div></li>
         </ol>
+        </details>
         </details>
         <section class="vc" id="vault-card" aria-label="The Knode pool" hidden></section>
         <div class="stats-strip" id="stats-strip" hidden></div>
@@ -579,7 +583,7 @@
   <script src="nav.js"></script>
   <script src="stake-panel.js"></script>
   <script src="weeks.js"></script>
-  <script src="send-queue.js"></script>
+  <script src="card-flow.js"></script>
   <script src="app.js"></script>
   <script src="board.js"></script>
   <script src="leaders.js"></script>

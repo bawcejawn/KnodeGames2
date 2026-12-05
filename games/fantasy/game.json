@@ -12,6 +12,7 @@
   "firstWeek": 4,
   "freePrizeDefault": "off",
   "status": "live",
+  "liveBoard": true,
   "picks": {
     "contract": "picks",
     "gameId": 4

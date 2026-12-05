@@ -96,7 +96,22 @@
     confirmScreen(S.confirmText(st.kind, amt.units, ch.nickname, ch.showAmount), st.kind !== "donate");
   }
 
+  // IDEAS S-1 (RULES 16): who pays, before Send. The plain sentence shows at once; KWallet.planBatch then adds the wallet's own
+  // Mana. Only the vault call is planned (the VHP approve rides in the same transaction). The newest answer wins.
+  let whoAsk = 0;
+  async function paintWho(p) {
+    const n = $("ss-confirm-who"), ask = ++whoAsk, w = Wallet();
+    n.textContent = S.OWN_MANA_WORDS;
+    if (!p || !w || !w.address || typeof w.planBatch !== "function" || !st.k) return;
+    try {
+      const ops = await C.buildOps(st.k, p.action, { player: w.address, units: p.units, nickname: p.nickname, showAmount: p.showAmount });
+      const plan = await w.planBatch([ops[ops.length - 1]]);
+      if (ask === whoAsk && !$("ss-confirm").hidden) n.textContent = S.whoPaysText(plan);
+    } catch { /* keep the plain sentence */ }
+  }
+
   function confirmScreen(c, keep) {
+    paintWho(st.pending);
     $("ss-confirm-h").textContent = c.title;
     $("ss-confirm-list").replaceChildren(...c.lines.map((l) => el("li", null, l)));
     $("ss-confirm-go").textContent = c.button;

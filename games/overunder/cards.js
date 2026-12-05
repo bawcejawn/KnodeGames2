@@ -4,7 +4,8 @@
 // The recipe: claude/newgames/CARD-MODE-OU-CONFIG-2026-12-02.md (v2.2). Security rules S-1 .. S-5 are marked inline.
 //
 // - Picks game 20 (kind 3: 1 = More, 2 = Fewer), round_size 6 minutes, lead 5 minutes, ahead 3 hours, max_changes 0,
-//   max_picks_per_day 50. Card k (1..10) answered in UTC hour h is sent as round (h + 2) * 10 + (k - 1).
+//   max_picks_per_day 50. Card k (1..10) answered in UTC hour h is sent as round (h + 2) * 10 + k (Review R-379-1: all 10 cards of an hour lock
+//   inside one vault week; card 10 starts exactly 3 h after the hour, the contract's 'ahead').
 // - S-2 seed: sha256("wallet|h|k|blockId"), blockId = the first irreversible block of hour h (nobody can know a card before
 //   its hour starts; anyone can rebuild it after). sha256 is passed in (the Ruler's pure one: KRuler.sha256).
 // - S-1 window: fixed by the round's time, never by the answer: the first block at or after T(round), for L blocks.
@@ -34,12 +35,12 @@ const u64 = (d, off) => { let n = 0n; for (let i = 0; i < 8; i++) n = (n << 8n) 
 export function roundOf(h, k) {
   if (!Number.isSafeInteger(h) || h < 0) throw new Error("hour must be a whole number");
   if (!Number.isInteger(k) || k < 1 || k > CARDS_PER_HOUR) throw new Error("card number must be 1 to 10");
-  return (h + AHEAD_HOURS) * CARDS_PER_HOUR + (k - 1);
+  return (h + AHEAD_HOURS) * CARDS_PER_HOUR + k;
 }
 /** Card k and hour h back from a round (null if the round isn't a card round). */
 export function cardOfRound(r) {
-  if (!Number.isSafeInteger(r) || r < 0) return null;
-  const h = Math.floor(r / CARDS_PER_HOUR) - AHEAD_HOURS, k = (r % CARDS_PER_HOUR) + 1;
+  if (!Number.isSafeInteger(r) || r < 1) return null;
+  const h = Math.floor((r - 1) / CARDS_PER_HOUR) - AHEAD_HOURS, k = ((r - 1) % CARDS_PER_HOUR) + 1;
   return h < 0 ? null : { h, k };
 }
 /** The round's time T (ms): its window starts at the first block at or after T (S-1). */
@@ -92,28 +93,30 @@ export function card({ wallet, h, k, blockId, producers, asOfBlock, sha256 }) {
 }
 
 /** S-4 + S-1: which of one wallet's game-20 answers count. answers: [{ round, number, height, time }] (time = the block's ms).
- *  Returns one row per answer: { round, k, h, counts, why }. Void answers are not errors: they just don't score. */
+ *  Returns one row per answer: { i (its index in `answers`), round, k, h, counts, why }. Void answers are not errors: they just don't score. */
 export function judgeAnswers(answers) {
   const byHour = new Map(), out = [];
-  for (const a of answers || []) {
+  (answers || []).forEach((a, i) => {
     const c = cardOfRound(Number(a && a.round));
-    if (!c) { out.push({ round: a && a.round, counts: false, why: "not a card round" }); continue; }
+    if (!c) { out.push({ i, round: a && a.round, counts: false, why: "not a card round" }); return; }
     if (!byHour.has(c.h)) byHour.set(c.h, []);
-    byHour.get(c.h).push({ ...a, ...c });
-  }
+    byHour.get(c.h).push({ ...a, ...c, i });
+  });
   for (const list of byHour.values()) {
     list.sort((x, y) => x.k - y.k || x.height - y.height);
-    const seen = new Map();   // k -> height of the first answer for that card
+    const seen = new Set();   // cards that already had an answer (first answer counts)
+    const ok = new Map();     // k -> height of a card's first answer that counts (Security note: only these unlock k+1)
     for (const a of list) {
       let why = null;
       if (a.number !== MORE && a.number !== FEWER) why = "not More or Fewer";
       else if (seen.has(a.k)) why = "not the first answer for this card";
       else if (!Number.isSafeInteger(a.time) || a.time >= lockTime(a.round)) why = "recorded after the card locked";
       else {
-        for (let j = 1; j < a.k; j++) if (!seen.has(j) || seen.get(j) > a.height) { why = `card ${j} wasn't answered first`; break; }
+        for (let j = 1; j < a.k; j++) if (!ok.has(j) || ok.get(j) > a.height) { why = `card ${j} wasn't answered first`; break; }
       }
-      if (!seen.has(a.k)) seen.set(a.k, a.height);
-      out.push({ round: a.round, h: a.h, k: a.k, counts: why === null, why: why || "counts" });
+      seen.add(a.k);
+      if (why === null) ok.set(a.k, a.height);
+      out.push({ i: a.i, round: a.round, h: a.h, k: a.k, counts: why === null, why: why || "counts" });
     }
   }
   return out;

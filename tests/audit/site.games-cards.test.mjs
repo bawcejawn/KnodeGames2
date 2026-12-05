@@ -113,3 +113,33 @@ test("the menu tool refuses a bad icon the same way games.js does", async () => 
   assert.match(nav, /!\/\[<>&"'A-Za-z0-9\\s\]\/\.test\(g\.icon\)\) \|\| !ICON_ACCENTS\.has\(g\.accent\)\)/);
   assert.match(nav, /throw new Error\(`games\.json: \$\{g\.id\} has a bad icon or accent`\)/);
 });
+
+test("closed games fold at the end in their usual order; reopening moves them back; no state never folds (owner bot review, 2 Dec)", async () => {
+  const picked = { race: "open", blockx: { state: "closed", nextOpen: Date.now() + 3600000 }, fantasy: "closed" };
+  const w = await run({ picked });
+  const d = w.document, ids = (q) => [...d.querySelectorAll(q)].map((c) => c.dataset.game);
+  const fold = d.getElementById("g-closed");
+  assert.ok(fold, "the fold exists");
+  assert.equal(fold.tagName, "DETAILS");
+  assert.equal(fold.open, false, "closed by default");
+  assert.equal(fold.querySelector("summary").textContent, "Not open right now (2)");
+  const order = shown.map((g) => g.id);
+  const want = ["blockx", "fantasy"].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  assert.deepEqual(ids("#g-closed .g"), want);
+  assert.ok(!ids("#g-live .g").includes("blockx") && ids("#g-live .g").includes("race"));
+  assert.equal(ids("#g-live .g")[0], "daily-card", "Tonight's card still first");
+  assert.equal(d.getElementById("g-live").nextElementSibling, fold, "right after the list");
+  // Block X opens again: it goes back to its place and the fold count drops.
+  picked.blockx = "open"; delete picked.fantasy;
+  d.dispatchEvent(new w.Event("kg:picked"));
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(d.getElementById("g-closed"), null, "no closed games, no fold");
+  assert.deepEqual(ids("#g-live .g"), [...d.querySelectorAll(".g[data-game]")].sort((a, b) => a.dataset.order - b.dataset.order).map((c) => c.dataset.game));
+});
+
+test("a visitor with no pick state sees every card in the list and no fold", async () => {
+  const w = await run();
+  assert.equal(w.document.getElementById("g-closed"), null);
+  assert.equal(w.document.querySelectorAll("#g-live .g").length, shown.length);
+});
+

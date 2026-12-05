@@ -199,9 +199,18 @@ test("Golf scorecard: a live hole with too few scorers reads \"Not counted yet\"
   assert.match(draw, /const counted = scoring\.length >= 2 \? scoring\.length - 1 : 0;/, "par counts only holes on the cards");
   const not = draw.indexOf("if (!counts(h))"), lost = draw.indexOf('"Didn\'t play"');
   assert.ok(not > 0 && not < lost, "the not-counted branch runs before the Didn't-play line");
-  assert.match(draw, /el\("span", \{ class: "gf-tag", text: wf\.final \? "Not counted" : "Not counted yet" \}\), el\("span", \{ class: "gf-name", text: h\.why \|\| "" \}\)/, "RL3: a final week says \"Not counted\" (it never will count)");
+  assert.match(draw, /el\("span", \{ class: "gf-tag", text: wf\.final \? "Not counted" : "Not counted yet" \}\), el\("span", \{ class: "gf-name", text: needLine\(h, wf\) \}\)/, "RL3: a final week says \"Not counted\" (it never will count); A1: the reason line comes from needLine");
   assert.match(js, /function playedBy\(wf, card, who\)/);
   assert.equal((js.match(/const played = playedBy\(wf, card, who\);/g) || []).length, 2, "next step and to-do both count a hole the wallet played but that isn't counted yet");
+});
+
+test("Golf IDEAS A1 \"This hole needs you\": a live hole with too few scorers says how many more it needs", () => {
+  const js = read("web/golf.js");
+  const fn = js.slice(js.indexOf("function needLine(h, wf)"), js.indexOf("function gameCell("));
+  assert.match(fn, /if \(wf\.final \|\| !m \|\| !Number\.isInteger\(h\.field\)\) return h\.why \|\| "";/, "a final week or an unknown count keeps the recorder's own reason");
+  assert.match(fn, /`\$\{h\.field\} of \$\{need\} players have scored: \$\{more === 1 \? "one more" : more \+ " more"\} and this hole counts\$\{mine \? " \(you've scored\)" : ""\}`/);
+  assert.match(fn, /r\[0\] === who && r\[2\] === 1/, "\"you've scored\" only for a wallet that scored, not one that only played");
+  assert.match(js, /el\("span", \{ class: "gf-name", text: needLine\(h, wf\) \}\)/);
 });
 
 test("Golf \"Your record\" (owner 5:07 PM; bots asked for a record across all games): per game, weeks played, best place, this week", () => {
@@ -216,4 +225,21 @@ test("Golf \"Your record\" (owner 5:07 PM; bots asked for a record across all ga
   assert.doesNotMatch(fn, /innerHTML/);
   assert.match(js, /const older = list\.slice\(-12, -2\);/, "at most 12 weeks, the older ones after the first screen");
   assert.match(js, /drawCard\(\); drawNext\(\); drawTodo\(\); drawClub\(\); drawRecord\(\);/);
+});
+
+test("Golf IDEAS A2: the Clubhouse names the easiest feature not earned yet, with a link (free ones first)", () => {
+  const js = read("web/golf.js");
+  assert.match(html, /<p class="gf-sub" id="club-next" hidden><\/p>/);
+  assert.ok(html.indexOf('id="club-next"') > html.indexOf('id="club-sub"') && html.indexOf('id="club-next"') < html.indexOf('id="club-list"'), "under the Clubhouse line, above the list");
+  assert.match(js, /const nx = who && !wf\.final \? clubNext\(mine, course\) : null/, "a guest or a final week gets no suggestion");
+  const fn = js.slice(js.indexOf("const CLUB_EASY = ["), js.indexOf("// Your record:"));
+  const order = [...fn.matchAll(/\["([a-z0-9-]+)", "([a-z0-9-]+\.html)"/g)].map((m) => m[1]);
+  assert.deepEqual(order, ["name", "blockx-3-days", "all-games"], "free things only: never stake, swap, burn or claim (RL3 on #370)");
+  const clubNext = new Function("games", `${fn}; return clubNext;`)(new Map([["race", { name: "Producer Race", href: "race.html" }]]));
+  assert.equal(clubNext({}, ["play-race"]).text, "Play Producer Race", "an unplayed course game comes first");
+  assert.equal(clubNext({ "play-race": 1 }, ["play-race"]).text, "Get an @name");
+  assert.equal(clubNext({ "play-race": 1, name: 1, "blockx-3-days": 2, "all-games": 3 }, ["play-race"]), null, "every free feature earned: no line");
+  for (const m of fn.matchAll(/"([a-z0-9-]+\.html)"/g)) assert.ok(fs.existsSync(`${APP}/web/${m[1]}`) || fs.existsSync(`${APP}/${m[1]}`), `${m[1]} exists`);
+  assert.match(fn, /mine\[f\] !== undefined \|\| !g \|\| typeof g\.href !== "string"/, "a game with no live page is skipped");
+  assert.doesNotMatch(fn, /innerHTML/);
 });

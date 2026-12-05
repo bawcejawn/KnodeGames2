@@ -233,4 +233,9 @@ body.ln-arena a:not(.btn) { color: var(--violet); }
 .ln #board-box .champ .mono { display: block; word-break: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* IDEAS 2 (2 Dec): "Your node right now", one line under the run card during a race. */
 .ln-where { margin: 6px 0 0; font-weight: 700; font-size: 15px; }
+.ln-card .ln-hist { display: block; margin-top: 4px; font-size: 12px; line-height: 1.35; color: var(--ln-muted); white-space: normal; }
+.ln-hist-note { margin: 6px 0 0; }
+.ln-story { margin: 6px 0 0; padding: 0; list-style: none; }
+.ln-story li { margin: 6px 0; line-height: 1.4; }
+.ln-story li:last-child { font-weight: 700; }
 .ln-recap { margin: 0 0 6px; padding: 8px 10px; border-radius: 10px; background: var(--ln-panel-2); border: 1px solid var(--ln-line); font-size: 15px; }

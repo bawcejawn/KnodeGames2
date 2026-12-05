@@ -27,13 +27,18 @@ test("the Ruler's sha256 matches node:crypto (the seed every reader uses)", () =
   assert.equal(Buffer.from(sha256(s)).toString("hex"), crypto.createHash("sha256").update(s).digest("hex"));
 });
 
-test("round mapping: card k of hour h is round (h+2)*10 + k-1; plays 2 hours later; locks 5 minutes before", () => {
-  assert.equal(C.roundOf(500000, 1), 5000020); assert.equal(C.roundOf(500000, 10), 5000029);
-  assert.deepEqual(C.cardOfRound(5000029), { h: 500000, k: 10 });
+test("round mapping: card k of hour h is round (h+2)*10 + k; plays 2 hours later; locks 5 minutes before", () => {
+  assert.equal(C.roundOf(500000, 1), 5000021); assert.equal(C.roundOf(500000, 10), 5000030);
+  assert.deepEqual(C.cardOfRound(5000030), { h: 500000, k: 10 });
+  assert.deepEqual(C.cardOfRound(5000021), { h: 500000, k: 1 });
+  assert.equal(C.cardOfRound(0), null);
+  for (let r = 5000011; r <= 5000040; r++) assert.equal(C.roundOf(C.cardOfRound(r).h, C.cardOfRound(r).k), r);
   const r = C.roundOf(500000, 4);
-  assert.equal(C.roundTime(r), (500000 + 2) * 3600000 + 3 * 360000);
+  assert.equal(C.roundTime(r), (500000 + 2) * 3600000 + 4 * 360000);
   assert.equal(C.lockTime(r), C.roundTime(r) - 300000);
-  assert.ok(C.roundTime(C.roundOf(500000, 10)) - 500000 * 3600000 < 3 * 3600000, "inside the contract's 3-hour 'ahead'");
+  assert.equal(C.roundTime(C.roundOf(500000, 10)) - 500000 * 3600000, 3 * 3600000, "card 10 starts exactly at the contract's 3-hour 'ahead'");
+  // R-379-1: an hour's 10 cards lock inside one UTC hour (h+2), so never on both sides of a week boundary
+  for (let k = 1; k <= 10; k++) assert.equal(Math.floor(C.lockTime(C.roundOf(500000, k)) / 3600000), 500002);
   assert.throws(() => C.roundOf(500000, 11)); assert.throws(() => C.roundOf(500000, 0));
 });
 
@@ -106,6 +111,16 @@ test("S-1 + S-4: late answers, skipped cards, second answers and non-card rounds
   assert.match(rows.find((x) => x.k === 6).why, /not More or Fewer/);
   assert.ok(rows.some((x) => x.why === "not a card round"));
   void get;
+});
+
+test("Security note: a void (late) card doesn't unlock the next card", () => {
+  const h = 500001, r = (k) => C.roundOf(h, k);
+  const rows = C.judgeAnswers([
+    { round: r(1), number: 1, height: 200, time: C.lockTime(r(1)) },        // late -> void
+    { round: r(2), number: 2, height: 201, time: C.lockTime(r(2)) - 60000 }, // card 1 never counted -> void
+  ]);
+  assert.equal(rows.filter((x) => x.counts).length, 0);
+  assert.match(rows.find((x) => x.k === 2).why, /card 1 wasn't answered first/);
 });
 
 test("at most 10 cards an hour: card numbers above 10 can't exist (round mapping)", () => {

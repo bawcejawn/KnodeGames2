@@ -74,6 +74,16 @@ test("Fantasy page: D-1048 review-day words, in both places", () => {
   assert.doesNotMatch(h, /checked and paid from Monday/);
 });
 
+// Live ranking (kit B2 liveBoard): the page reads live.json for "your rank so far" and the rival race, this week only.
+test("Fantasy page reads live.json for this week's rank so far (one ranking; boards split when the week is final)", () => {
+  const js = fs.readFileSync(`${APP}/web/fantasy.js`, "utf8");
+  assert.match(js, /get\("live\.json"\)/);
+  assert.match(js, /const liveNow = \(wNow\) => \(files\.live && files\.live\.live && files\.live\.live\.week === wNow \? files\.live\.live : null\);/);
+  assert.match(js, /\$\("you-rank"\)\.textContent = row \? `#\$\{row\.place\} of \$\{liveNow\(wNow\)\.rows\.length\} so far` : "–";/);
+  assert.match(js, /const ptsOf = \(a\) => \{ const r = rowNow\(wNow, a\); return r \? r\.pts : 0; \};/);
+  assert.match(js, /return \{ week: b && !b\.final \? week : null, lastWeek: b && b\.final \? week : null, allTime \};/, "the league's week tab still comes from board.json only");
+});
+
 // IDEAS #3 "Fill my five": one tap fills a valid team (math.js suggestTeam), only when any five may be saved.
 test("Fill my five: hidden button, shown only on a free-change day, fills the draft (never saves)", () => {
   const h = fs.readFileSync(`${APP}/web/fantasy.html`, "utf8"), js = fs.readFileSync(`${APP}/web/fantasy.js`, "utf8");

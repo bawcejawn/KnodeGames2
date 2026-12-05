@@ -26,7 +26,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import type { Signer } from "koilib";
 import { showKoin, type Chain, type Call } from "./chain.ts";
-import { readSwitches, prizeOn, withSeen, type Switches } from "./free-prizes.ts";
+import { readSwitches, prizeOn, withSeen, goneChanges, unknownTiming, type Switches } from "./free-prizes.ts";
 
 export const Q_GAME = 1;
 export const MAX_ROWS = 50;                   // results per post_results call (the contract's limit)
@@ -85,6 +85,12 @@ export type VaultMemo = {
   /** SEC-05 / AB-077: free-prize switch change ("<game>:<from>:<on>:<set>") → chain time the bot first saw it. A change
    *  first seen after its week started (plus 2 h) never counts, whatever its `set` says (bot/free-prizes.ts withSeen). */
   prizeSeen?: Record<string, number>;
+  /** SEC-14: chain time of the bot's first stateful read of the switches. A change first seen then may have been
+   *  published earlier, so a prize week that depends on it is held for the owner (unknownTiming). */
+  prizeSince?: number;
+  /** Audit AB-069: "<game>:<week>" → when the bot first saw a HOLD-W<week>.json (chain time, ms). A hold the bot has
+   *  seen stays a hold even if the file later disappears: only a sealed RELEASE-W<week>.json lifts it. */
+  holds?: Record<string, number>;
 };
 const sent = (x: SendResult) => (typeof x === "boolean" ? { ok: x, error: x ? "" : "see the transaction error above" } : { ok: !!x.ok, error: x.error ?? "" });
 const log = (ctx: VaultCtx, ...a: any[]) => { if (!ctx.quiet) console.log(...a); };
@@ -440,12 +446,22 @@ export async function vaultResultsPass(ctx: VaultCtx, send: Send, only?: { game:
   const sw = () => (switches ??= (() => {
     try {
       const s = (ctx.readPrizeSwitches ?? (() => readSwitches().s))();
-      return { s: memo ? withSeen(s, (memo.prizeSeen ??= {}), k.time) : s };
+      if (!memo) return { s };
+      const seen = (memo.prizeSeen ??= {});
+      // SEC-14: when the clock started. A state that already holds first-seen times started at the oldest of them.
+      if (memo.prizeSince === undefined) memo.prizeSince = Math.min(k.time, ...Object.values(seen));
+      return { s: withSeen(s, seen, k.time) };
     } catch (e: any) { return { error: String(e?.message ?? e) }; }
   })());
   // SEC-05: read the switches on EVERY stateful run (not only when a prize is due), so a change is seen when it is
   // published, not first when its week has already ended. An unreadable file only matters where a prize is due (below).
-  if (memo) sw();
+  if (memo) {
+    const x = sw();
+    // SEC-14: a change the bot saw is gone from the file (a push deleted it): tell the owner once (one key per change,
+    // not per week: Audit-fix L1 on #341; pruneMemo keeps keys without a week number).
+    if (!("error" in x)) for (const key of goneChanges(x.s, memo.prizeSeen ?? {}))
+      alert(`prize:gone:${key}`, `Free-prize switches: a change the bot saw on ${utc(memo.prizeSeen![key])} (${key}) is no longer in prize-settings/free-prizes.json. If you didn't remove it, someone pushed to that branch: check its history. The bot keeps the first-seen time, so re-adding it can't restart its clock.`);
+  }
   for (const g of view.games) {
     // Audit AB-065: two nodes that disagree hold this game's week (nothing posted or sealed); the others go on.
     try {
@@ -510,7 +526,13 @@ export async function vaultResultsPass(ctx: VaultCtx, send: Send, only?: { game:
     // 1. HOLD file (I-064). Missing: go on. Present (valid or not): hold. Unreadable: hold (fail closed).
     // Repo Lens VB-1: a published HOLD stays on the data branch, so a released week is marked by RELEASE-W<week>.json
     // next to it (Last Node publishes it when LASTNODE_RELEASE_WEEKS names the week). Unreadable RELEASE → still held.
-    const h = readFile(joinSpec(source, `HOLD-W${w}.json`));
+    // Audit AB-069: a HOLD the bot has seen before stays a hold if the file goes missing (a push that deletes it must
+    // not lift it); the week then waits for a sealed RELEASE-W<week>.json like any other hold.
+    const h0 = readFile(joinSpec(source, `HOLD-W${w}.json`));
+    if (memo && h0.state !== "missing") { memo.holds ??= {}; memo.holds[key] ??= k.time; }
+    const holdGone = h0.state === "missing" && memo?.holds?.[key] !== undefined;
+    if (holdGone) alert(`${key}:hold-file-gone`, `${name} week ${w}: HOLD-W${w}.json was there before and is now missing. Nobody should delete a HOLD file: check who pushed to the data branch. The week stays held until its recorder publishes a sealed RELEASE-W${w}.json.`);
+    const h: FileRead = holdGone ? { state: "ok", data: { reason: "the HOLD file was deleted after the bot saw it" } } : h0;
     if (h.state === "ok") {
       const relSpec = joinSpec(source, `RELEASE-W${w}.json`);
       const rel = readFile(relSpec);
@@ -649,6 +671,13 @@ export async function vaultResultsPass(ctx: VaultCtx, send: Send, only?: { game:
         // without winners: the prize returns to the pool and the stakers' week is kept.
         const late = due - k.time < 6 * HOUR_MS;
         ctx.problems.push(`${name} week ${w}: the free-prize switches (prize-settings) can't be read (${x.error}). Staked points posted; ${late ? "under 6 h to the deadline, so sealed WITHOUT free winners (the prize goes back to the pool)" : `free winners and the seal held until it reads (due ${utc(due)})`}.`);
+        r.first = []; r.second = [];
+        holdSeal = !late;
+      } else if ([...Array(Math.max(1, num(g.season_weeks) || 1)).keys()].some((d) => unknownTiming(x.s, id, w - d, memo?.prizeSince, k.genesis, k.weekLen))) {
+        // SEC-14: the bot's state is newer than a change this week depends on, so it can't tell whether the change
+        // was published in time. Fail closed for the prize only, as for unreadable switches (FP-2), and ask the owner.
+        const late = due - k.time < 6 * HOUR_MS;
+        ctx.problems.push(`${name} week ${w}: a free-prize switch change was first seen when the bot's state started (${utc(memo!.prizeSince!)}), so the bot can't tell if it was made in time. Staked points posted; ${late ? "under 6 h to the deadline, so sealed WITHOUT free winners (the prize goes back to the pool)" : `free winners and the seal held (due ${utc(due)})`}. If the switch was right, post the winners by hand: npm run bot -- game-post ${id} ${w} (dry run first).`);
         r.first = []; r.second = [];
         holdSeal = !late;
       } else if (!prizeOn(x.s, id, w, num(g.season_weeks), k.genesis, k.weekLen)) {
@@ -799,7 +828,7 @@ export function isRevert(error: string | undefined): boolean {
 /** Drops what the bot remembers about weeks more than 10 weeks old. */
 function pruneMemo(m: VaultMemo, week: number) {
   const old = (k: string) => Number(k.split(":")[1]) < week - 10;
-  for (const box of [m.seen, m.refused]) if (box) for (const k of Object.keys(box)) if (old(k)) delete box[k];
+  for (const box of [m.seen, m.refused, m.holds]) if (box) for (const k of Object.keys(box)) if (old(k)) delete box[k];
   if (m.alerted) m.alerted = m.alerted.filter((k) => !old(k)).slice(-500);
 }
 

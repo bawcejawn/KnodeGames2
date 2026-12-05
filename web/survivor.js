@@ -194,6 +194,16 @@ export function joinWindow(season) {
   return { day1, opens: day1 - S.AHEAD_MS, locks: S.lockTime(day1) };
 }
 
+/** IDEAS A1 part 2: the "Copy my run" line a player can paste to a friend, e.g.
+ *  "Knode Games Survivor · Season 1, day 3: still in ♥♥ · knodegames.com/survivor.html". null when `mine` isn't in
+ *  the season or no day is decided yet. Plain text only: no wallet address, nothing about stakes. */
+export function runLine(season, decided, mine) {
+  if (!mine || !Number.isInteger(season) || !Number.isInteger(decided) || decided < 1) return null;
+  const lives = Math.max(0, Math.min(S.LIVES, mine.lives | 0));
+  const where = mine.outN === null ? `still in ${"♥".repeat(lives)}${"♡".repeat(S.LIVES - lives)}` : `out on day ${mine.outN}`;
+  return `Knode Games Survivor · Season ${season}, day ${decided}: ${where} · knodegames.com/survivor.html`;
+}
+
 /** One board's places (math.js rank: lasted longest, then lives, then total; equal on all three share a place). */
 export const placesOf = (players, board) => S.rank(players.filter((x) => x.board === board));
 
@@ -237,6 +247,14 @@ function start() {
   // The chain's clock decides the lock: the page keeps the largest forward difference it has seen (Repo Lens SV-A21, S3-12).
   let skew = 0;
   const now = () => Date.now() + skew;
+  /** IDEAS A5 / owner bot review bug 2 (one countdown for every game): time to a lock in the site's shared wording and
+   *  rounding (countdown.js KCountdown.text, as Fantasy): "· in 28 min", "· in 3 h 40 min". A lock more than a day away
+   *  shows only its ET day and time (already in the row). Falls back to this page's own wording if countdown.js is missing. */
+  const lockLeft = (lockMs) => {
+    const K = window.KCountdown;
+    if (K && typeof K.text === "function") { const t = K.text(lockMs, now()); return !t ? " · locked" : /^in /.test(t) ? ` · ${t}` : ""; }
+    return ` · in ${dur(lockMs - now())}`;
+  };
 
   let view = null;                 // seasonView of the current (or last) season
   let viewSeason = null;           // its number
@@ -366,6 +384,8 @@ function start() {
         const h = await provider.getHeadInfo();
         const t = Number(h && h.head_block_time);
         if (t > 0 && t - Date.now() > 30000) skew = Math.max(skew, t - Date.now());
+        // The shared countdown uses the same clock as this page (the chain's, when it runs ahead of the device).
+        if (window.KCountdown && typeof window.KCountdown.setChainOffset === "function") window.KCountdown.setChainOffset(Date.now() + skew, Date.now());
       } catch { /* the viewer's clock */ }
     }
     renderDays(true); renderStandings(); renderMine();
@@ -447,7 +467,7 @@ function start() {
       const when = el("div", { class: "bx-when" },
         el("b", { text: dayName(d) }),
         el("span", { class: "bx-eta", text: `Season ${sd.season} · day ${sd.n} of ${S.SEASON_DAYS}` }),
-        el("span", { class: "bx-eta", "data-lock": String(S.lockTime(d)), text: `locks ${etWhen(S.lockTime(d))} · in ${dur(S.lockTime(d) - t)}` }));
+        el("span", { class: "bx-eta", "data-lock": String(S.lockTime(d)), text: `locks ${etWhen(S.lockTime(d))}${lockLeft(S.lockTime(d))}` }));
       let cell;
       if (!picksContract || gameChanged) cell = el("div", { class: "bx-now", text: "Picks open soon" });
       else if (who && !mineOk) cell = el("div", { class: "bx-now", text: "Couldn't read your picks from the chain yet; retrying every minute." });
@@ -530,6 +550,15 @@ function start() {
     if (ln) night.textContent = ln.skip ? `Day ${ln.n} (${dayName(ln.day)}) didn't count: no ruler card, nobody lost a life.`
       : `Day ${ln.n} (${dayName(ln.day)}): ${ln.lost ? `${ln.lost} player${ln.lost === 1 ? "" : "s"} lost a life${ln.out ? `, ${ln.out} went out` : ""}` : "nobody lost a life"}.${ln.mine === "safe" ? " You're safe ✓" : ln.mine === "life" ? " You lost a life." : ln.mine === "out" ? " You're out." : ""}`;
     night.className = `sv-night${ln && (ln.mine === "life" || ln.mine === "out") ? " warn" : ln && ln.mine === "safe" ? " ok" : ""}`;
+    // IDEAS A1 part 2: "Copy my run" (a line to paste to a friend), once a day of the season has been decided for you.
+    const run = s && view ? runLine(s.season, view.decided, mine) : null, copy = $("copy-run");
+    copy.hidden = !run;
+    copy.textContent = "Copy my run";
+    copy.onclick = run ? async () => {
+      try { await navigator.clipboard.writeText(run); copy.textContent = "Copied ✓"; }
+      catch { $("copy-run-text").textContent = run; $("copy-run-text").hidden = false; copy.textContent = "Copy the line below"; }
+    } : null;
+    if (!run) $("copy-run-text").hidden = true;
     const bp = who && picksContract && !gameChanged ? basketPlan(drafts, myPicks, days).items : [];
     if (bp.length) show(`Send my picks (${Math.min(bp.length, BASKET_MAX)})`, () => sendBasket());
     $("now-you").textContent = you;
@@ -556,7 +585,7 @@ function start() {
     else if (!who && W) { btn.textContent = "Get a wallet ready"; btn.onclick = () => W.connect(); btn.hidden = false; }
   }
   function updateTimes() {
-    document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${etWhen(t)} · in ${dur(t - now())}`; });
+    document.querySelectorAll("#days [data-lock], #days-ahead [data-lock]").forEach((n) => { const t = Number(n.dataset.lock); n.textContent = `locks ${etWhen(t)}${lockLeft(t)}`; });
   }
 
   // ── the pick pop-up: wallet → sent → confirmed on the chain ──
@@ -590,6 +619,7 @@ function start() {
   const cannotChange = (lines) => new Promise((done) => { pickModal("info", "Change your pick for that day?", lines, [okBtn("OK")]); asking = done; });
 
   const READ_FAILED = "couldn't check your current pick";
+  const LOW_MANA = "low own mana: ";   // F1: planBatch said the wallet's own Mana is too low; the rest of the message is its plain line
   /** The pick on chain for that day, read right before the card (R4-2). Any failed read throws: never "no pick". */
   async function readPick(round, who) {
     let x;
@@ -690,7 +720,13 @@ function start() {
       if (p.refused.length) throw new Error(p.refused[0].why === "no changes left" ? "changed again" : "locked");
       if (p.same.length) throw new Error("already your pick");
       if (!(await SP.confirm(p, askChange, nameOf, { guest: W.kind === "guest", cannot: cannotChange }))) return;
-      pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [...what, p.fresh.length > 1 ? `One signature for ${p.fresh.length} new picks.` : "", manaLine(W.kind, p.changes.length > 0)].filter(Boolean));
+      // F1 / RL4 L-1 (D-1095): who pays and about how much, from the wallet's own plan (W.planBatch, #294), before signing.
+      // A wallet with 25+ Mana hears its own Mana pays; too little own Mana stops here with nothing signed (picks stay).
+      let payPlan = null;
+      if (p.fresh.length && W && typeof W.planBatch === "function") { try { payPlan = await W.planBatch(p.fresh.map((x) => x.op)); } catch { payPlan = null; } }
+      if (payPlan && payPlan.enough === false) throw new Error(`${LOW_MANA}${payPlan.line}`);
+      const payWords = payPlan && payPlan.line ? `${payPlan.line}${p.changes.length ? " Changes go separately, each with your own Mana." : ""}` : manaLine(W.kind, p.changes.length > 0);
+      pickModal("busy", W.kind === "guest" ? "Sending your picks…" : `Confirm in ${wallet}`, [...what, p.fresh.length > 1 ? `One signature for ${p.fresh.length} new picks.` : "", payWords].filter(Boolean));
       const r = await SP.send(W, p, { label, stillOpen });
       if (!r.sent && !r.changed) throw new Error("locked");
       pickModal("busy", "Sent. Checking the chain…", what);
@@ -723,6 +759,7 @@ function start() {
         : /changed again/i.test(m) ? `That pick has been changed ${MAX_CHANGES} times already.`
         : /already your pick/i.test(m) ? "Those are already your picks."
         : m === SP.GUEST_CHANGE ? SP.GUEST_CHANGE
+        : m.startsWith(LOW_MANA) ? m.slice(LOW_MANA.length)
         : m === READ_FAILED ? "The page couldn't check your current picks on the chain, so nothing was sent. Try again in a moment."
         : /insufficient rc|\brc\b/i.test(m) ? "Not sent: the wallet paying for this send didn't have enough Mana at that moment. Nothing was saved; your picks are still in your basket. Try fewer picks, or wait a while for Mana to refill."
         : /reject|denied|cancel/i.test(m) ? "Cancelled in your wallet. Nothing was sent."

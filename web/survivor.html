@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <!-- Only these sources may run scripts, load data or be framed. 'unsafe-eval' is needed by koilib (its protobuf
        encoder builds functions at run time); CDN scripts are pinned by their integrity hash. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinos.io https://api.koinosblocks.com https://raw.githubusercontent.com/bawcejawn/KnodeGames2/blocks-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/names-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/prize-settings/free-prizes.json https://koinvault.app https://us.i.posthog.com https://data.knodegames.com/ https://live.knodegames.com/live.json; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/koilib@9.4.1/dist/koinos.min.js https://cdn.jsdelivr.net/npm/kondor-js@1.3.0/dist/kondor.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com/bawcejawn/KnodeGames2/game-data/ https://koinos.armana.io https://api.koinos.io https://api.koinosblocks.com https://raw.githubusercontent.com/bawcejawn/KnodeGames2/blocks-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/race-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/games-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/names-data/ https://raw.githubusercontent.com/bawcejawn/KnodeGames2/prize-settings/free-prizes.json https://koinvault.app https://us.i.posthog.com https://data.knodegames.com/ https://live.knodegames.com/live.json; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Survivor · Pick a Koinos producer a day and outlast everyone</title>
@@ -29,9 +29,8 @@
   <link rel="apple-touch-icon" href="media/icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#14213D">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts/inter.css">
   <link rel="stylesheet" href="styles.css">
   <style>
     .pr { max-width: 1000px; margin: 0 auto; padding: 28px 16px 60px; }
@@ -145,6 +144,9 @@
     .sv-stats b { font-family: var(--display, inherit); font-size: clamp(18px, 5.4vw, 26px); line-height: 1.15; color: var(--ink); overflow-wrap: anywhere; }
     #stat-lives { color: var(--rose, #e5484d); letter-spacing: .05em; }
     .sv-stats span { font-size: 13px; color: var(--muted); }
+    .sv-copy { margin: 0 0 8px; }
+    .sv-copy:has(> [hidden]) { display: none; }
+    .sv-copy-text { user-select: all; overflow-wrap: anywhere; }
     .sv-night { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--r-sm, 10px); background: var(--sun-soft, rgba(255,200,0,.15)); font-weight: 600; }
     .sv-night.ok { background: var(--mint-soft, rgba(0,200,120,.12)); }
     .sv-night.warn { background: var(--rose-soft, rgba(229,72,77,.12)); color: var(--rose, #e5484d); }
@@ -248,6 +250,8 @@
           <div><b id="stat-lock">–</b><span id="stat-lock-l">next lock</span></div>
         </div>
         <p class="sv-night" id="night-line" hidden></p>
+        <p class="sv-copy"><button class="btn btn-ghost" type="button" id="copy-run" hidden>Copy my run</button></p>
+        <p class="note sv-copy-text" id="copy-run-text" hidden></p>
         <p class="sv-now-season" id="now-season"></p>
         <p class="sv-now-you" id="now-you"></p>
         <button class="btn btn-primary sv-now-btn" type="button" id="now-btn" hidden></button>
@@ -382,6 +386,7 @@
   <script src="chain-blocks.js"></script>
   <script src="stake-panel.js"></script>
   <script src="lib-check.js"></script>
+  <script src="countdown.js"></script>
   <script type="module" src="survivor.js"></script>
   <script src="who-pays.js"></script>
   <script src="vendor/posthog-1.438.13.js"></script>

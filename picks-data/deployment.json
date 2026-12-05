@@ -6,5 +6,7 @@
   "uploadTx": "0x122053715ccbd181042367b7635b1f38ffb587bbbbb63e7cd351f380702149c5af9c",
   "uploadedAt": "2026-11-22T23:30:00Z",
   "cards": true,
-  "nextOwner": "1LMV8EcRFLFGRMFSC7rKw3eQ3PSzLRRFmd"
+  "owner": "1LMV8EcRFLFGRMFSC7rKw3eQ3PSzLRRFmd",
+  "ownerSince": "2026-12-03T17:14:50.988Z",
+  "ownerTx": "0x12208595116c954ec91289c19a9872a8be930abe2a04a569b9bfa6b8463e68b4e852"
 }

@@ -366,7 +366,7 @@
       GAME: g, GAME_ID: g.id, PICKS_GAME, CUT, LEAD, OFFSET, AHEAD, PERIOD, PHASE, LOCK_BEFORE, MAX_FIELD,
       HOUR, DAY, WEEK, GENESIS, MIN_KH, FORM_HOURS, FORM_MIN, FORM_MAX, FORM_MIN_HOURS, formOf, BONUS, SEED, TRIALS, H_SCALE, START_HOUR: PERIOD === DAY ? PHASE / HOUR : null,
       roundOf, roundTime, lockTime, isOpen, eventOf, nextEvent, pickable, nextEntry, cardTotal, raceCut, weekOf, weekStart, rng, handicapOf, calibrate, makeField, hInt,
-      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, recapLine, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
+      cutsFrom, rulerCutsFrom, FINAL_LUCK_FROM_WEEK, playerResult, board, places, shareText, whereNow, recapLine, raceStory, nodeRecord, recordLine, HISTORY_NOTE, freePrizes, FREE_MIN_EVENTS, FREE_AMOUNTS, forGame, MAINNET_GAME, FAST_GAME, REAL_TEST_GAME,
     };
   }
 
@@ -411,6 +411,44 @@
     if (wr && Number.isFinite(wr.pts) && Number.isInteger(wr.place) && wr.place >= 1) line += ` This week: ${ord(wr.place)} on the Free play board with ${pts(wr.pts)}.`;
     return line;
   }
+
+  /** IDEAS A2: a finished race, hour by hour, from its own cuts (no new data).
+   *  cuts: [{ at, a, why }]; winner: address or null; name(a) → nickname; when(at) → "11:00 AM" (the cut's clock time).
+   *  One line per hour that had cuts, then the winner. Returns [] for no cuts. */
+  function raceStory(cuts, winner, name, when) {
+    const why = { luck: "worst luck", "no entry": "no entry", void: "VHP left the band" };
+    const byHour = new Map();
+    for (const c of Array.isArray(cuts) ? cuts : []) {
+      if (!c || !Number.isInteger(c.at) || c.at < 1 || typeof c.a !== "string") continue;
+      if (!byHour.has(c.at)) byHour.set(c.at, []);
+      byHour.get(c.at).push(`${name(c.a)} (${why[c.why] || c.why || "out"})`);
+    }
+    if (!byHour.size) return [];
+    const lines = [...byHour.keys()].sort((x, y) => x - y).map((at) => {
+      const out = byHour.get(at), t = when ? when(at) : "";
+      return `Hour ${at}${t ? ` (${t})` : ""}: ${out.length === 1 ? out[0] : `${out.slice(0, -1).join(", ")} and ${out[out.length - 1]}`} out.`;
+    });
+    lines.push(winner ? `${name(winner)} was the last node standing.` : "No winner: no node finished the race.");
+    return lines;
+  }
+
+  /** IDEAS A3 (words: RL3 + Vault, 3 Dec): one node's record in finished races, the same three counts for every node.
+   *  races: [{ n (field size), cuts: [{ a }] in cut order, winner }]. "Lasted to the last 3" = never cut, or cut with
+   *  3 or fewer nodes standing. Returns { in, last3, won }. */
+  function nodeRecord(races, a) {
+    let inn = 0, last3 = 0, won = 0;
+    for (const r of Array.isArray(races) ? races : []) {
+      if (!r || !Array.isArray(r.nodes) || !r.nodes.includes(a)) continue;
+      inn++;
+      const k = Array.isArray(r.cuts) ? r.cuts.findIndex((c) => c && c.a === a) : -1;
+      if (r.winner === a) { won++; last3++; } else if (k < 0 || r.nodes.length - k <= 3) last3++;
+    }
+    return { in: inn, last3, won };
+  }
+  function recordLine(rec) {
+    return !rec || !rec.in ? "New in the field" : `Last 7 races: in ${rec.in} · lasted to the last 3: ${rec.last3} · won: ${rec.won}`;
+  }
+  const HISTORY_NOTE = "History only. Luck is new every hour: the past doesn't predict the next race.";
 
   // ── leaderboard (the same for every timing) ──
   /** rows: [{ player, points, rode, jumped }]. Ranked by points, then rides, then fewer jumps, then address. */

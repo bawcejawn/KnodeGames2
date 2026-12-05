@@ -506,6 +506,33 @@ test("VB-1: a HOLD file holds unless RELEASE-W<week>.json is published next to i
   assert.match(v3.problems.join(" | "), /RELEASE-W1\.json can't be read/);
 });
 
+test("AB-069: a HOLD the hourly bot has seen stays a hold when the file is deleted; only a RELEASE lifts it", { skip: !fs.existsSync(NEW) && `${NEW} missing` }, async () => {
+  const { sim, at } = await weekOneClosed();
+  const memo: VaultMemo = {};
+  const held: any = { ...allFiles(), "mem:fantasy/vault/HOLD-W1.json": { week: 1, reason: "watching node 1Abc" } };
+  const v1 = fctx(sim, held, memo), s1: string[] = [];
+  await vaultResultsPass(v1, sendAs(sim, operator, s1));
+  assert.ok(!s1.some((x) => x.startsWith("Fantasy")), "held while the file is there");
+  assert.ok(memo.holds?.["2:1"] !== undefined, "the bot remembers the hold");
+  // someone deletes the HOLD file: the week stays held and the owner is told
+  const v2 = fctx(sim, allFiles(), memo), s2: string[] = [];
+  await vaultResultsPass(v2, sendAs(sim, operator, s2));
+  assert.ok(!s2.some((x) => x.startsWith("Fantasy")), "a deleted HOLD file does not lift the hold");
+  assert.match(v2.problems.join(" | "), /HOLD-W1\.json was there before and is now missing/);
+  // a RELEASE next to the (missing) HOLD lifts it as usual
+  const released = { ...allFiles(), "mem:fantasy/vault/RELEASE-W1.json": { week: 1, released: true } };
+  await vaultResultsPass(fctx(sim, released, memo), async () => true);   // first read of the results file (memo waits)
+  at(sim.time + STABLE_MS + 60_000);
+  const v3 = fctx(sim, released, memo), s3: string[] = [];
+  await vaultResultsPass(v3, sendAs(sim, operator, s3));
+  assert.deepEqual(s3.filter((x) => x.startsWith("Fantasy")), fantasySends, "a RELEASE lifts the remembered hold");
+  // without a memo (game-post by hand) nothing is remembered: the owner decides there
+  const f4 = await weekOneClosed();
+  const v4 = fctx(f4.sim, allFiles()), s4: string[] = [];
+  await vaultResultsPass(v4, sendAs(f4.sim, operator, s4));
+  assert.deepEqual(s4.filter((x) => x.startsWith("Fantasy")), fantasySends, "a week that never had a HOLD posts as usual");
+});
+
 test("VB-10: a results file first seen under 2 h before the deadline raises an alert to post it by hand", { skip: !fs.existsSync(NEW) && `${NEW} missing` }, async () => {
   const { sim, at } = await weekOneClosed();
   at(GENESIS + 2 * WEEK + 3 * DAY - 90 * 60_000);
@@ -1017,4 +1044,31 @@ test("SEC-05: a run with no prize due still records when it first saw a new swit
     readResults: () => null, readPrizeSwitches: () => ({ v: 1, games: { "13": [change] } }), memo };
   await vaultResultsPass(ctx, async () => true);
   assert.equal(memo.prizeSeen?.["13:9:false:2026-12-08T10:00:00.000Z"], now, "seen at this run's chain time, with no prize due");
+});
+
+// ── SEC-14 (Audit-fix L2 on #341): a change the bot saw, then deleted from the file, alerts ONCE, naming it ──
+test("SEC-14: a seen switch change removed from the file alerts once (not once a week) and keeps its first-seen time", async () => {
+  const GEN = Date.UTC(2026, 9, 19), WK = 7 * 24 * 3_600_000;
+  const key = "13:9:false:2026-12-08T10:00:00.000Z", seenAt = GEN + 7 * WK + 30 * 3_600_000;
+  const run = async (now: number, memo: any) => {
+    const chain: any = {
+      read: async (m: string) => {
+        if (m === "list_games") return { games: [{ id: 13, name: "Last Node Standing", staked: true, free_prize: true, season_weeks: 1, from_week: 3, active: true }], proposals: [] };
+        if (m === "get_state") return { time: String(now), config: { genesis_time: String(GEN), week_length: String(WK), min_stake: "100000000" }, totals: { weeks_closed: String(Math.floor((now - GEN) / WK)) } };
+        if (m === "get_game") return { week: { closed: false, prize: "0" } };
+        throw new Error(m);
+      },
+    };
+    const ctx: VaultCtx = { chain, operator: {} as any, dryRun: true, problems: [], quiet: true, deployment: { vaultGames: {} },
+      readResults: () => null, readPrizeSwitches: () => ({ v: 1, games: { "13": [] } }), memo };
+    await vaultResultsPass(ctx, async () => true);
+    return ctx.problems.filter((p) => /no longer in prize-settings/.test(p));
+  };
+  const memo: any = { prizeSeen: { [key]: seenAt } };
+  const first = await run(seenAt + 3_600_000, memo);
+  assert.equal(first.length, 1, "one alert");
+  assert.ok(first[0].includes(key), "the alert names the change");
+  assert.deepEqual(await run(seenAt + 2 * 3_600_000, memo), [], "not again the same week");
+  assert.deepEqual(await run(seenAt + WK + 3_600_000, memo), [], "not again the next week");
+  assert.equal(memo.prizeSeen[key], seenAt, "the first-seen time is kept");
 });

@@ -78,7 +78,7 @@ test("Last Node doc: week-7 rule, free-prize switch, hold gap and runbook", () =
 });
 
 test("follow-up to #269 (UI Hub, RL6): kit folds, short waiting line, no 'ruler' above the folds", () => {
-  assert.equal((html.match(/<details class="[^"]*\bkg-more\b[^"]*"/g) || []).length, 3, "the three folds use the kit's More row");
+  assert.equal((html.match(/<details class="[^"]*\bkg-more\b[^"]*"/g) || []).length, 4, "the four folds (with Last race, hour by hour) use the kit's More row");
   assert.doesNotMatch(css, /content: "Show"|content: "Hide"/, "the kit's › replaces Show / Hide");
   assert.match(html, /id="picks-soon">Picks open soon\. Watch the race meanwhile\.</);
   assert.doesNotMatch(js, /VHP ruler's field card/);
@@ -139,4 +139,51 @@ test("IDEAS 3 (2 Dec): last race recap from the published board only", async () 
   for (const w of ["bet", "odds", "wager", "pot", "prize", "VHP"]) assert.doesNotMatch(L.recapLine.toString(), new RegExp(`\\b${w}\\b`));
   assert.match(js, /bt\.day !== ev\.day/, "shown only once the page has moved on to another day's race");
   assert.match(js, /L\.recapLine\(board, who, dayLabel\(bt\.day\)\)/);
+});
+
+test("IDEAS A2 (3 Dec): last race, hour by hour, from its own cuts", async () => {
+  const { pathToFileURL } = await import("node:url");
+  await import(pathToFileURL(new URL("../../web/lastnode-math.js", import.meta.url).pathname).href);
+  const L = globalThis.KLastNode, name = (a) => ({ a: "@pool", b: "Armana", c: "Knode", w: "JGA#3" })[a] || a;
+  const when = (at) => `${9 + at}:00 AM`;
+  const cuts = [{ at: 1, a: "a", why: "no entry" }, { at: 1, a: "b", why: "luck" }, { at: 2, a: "c", why: "void" }];
+  assert.deepEqual(L.raceStory(cuts, "w", name, when), [
+    "Hour 1 (10:00 AM): @pool (no entry) and Armana (worst luck) out.",
+    "Hour 2 (11:00 AM): Knode (VHP left the band) out.",
+    "JGA#3 was the last node standing.",
+  ]);
+  assert.deepEqual(L.raceStory([], "w", name, when), [], "no cuts: nothing");
+  assert.equal(L.raceStory(cuts, null, name, null).at(-1), "No winner: no node finished the race.");
+  assert.match(L.raceStory(cuts, "w", name, null)[0], /^Hour 1: /, "no clock: just the hour");
+  for (const w of ["bet", "odds", "wager", "pot", "prize"]) assert.doesNotMatch(L.raceStory.toString(), new RegExp(`\\b${w}\\b`));
+  assert.match(html, /id="story-box" hidden/, "folded and hidden until a finished race is loaded");
+  assert.match(js, /L\.raceStory\(r\.cuts, r\.winner, nameOf, \(at\) => etClock\(/, "story times in ET (RL6)");
+  assert.match(js, /const etClock = \(t\) => `\$\{new Date\(t\)\.toLocaleTimeString\("en-US", \{ hour: "numeric", minute: "2-digit", timeZone: ET \}\)\} ET`/);
+});
+
+test("IDEAS A3 (3 Dec): helpful picker: the same three counts for every node (RL3 + Vault words)", async () => {
+  const { pathToFileURL } = await import("node:url");
+  await import(pathToFileURL(new URL("../../web/lastnode-math.js", import.meta.url).pathname).href);
+  const L = globalThis.KLastNode;
+  const nodes = ["a", "b", "c", "d", "e"];
+  const races = [
+    { nodes, cuts: [{ a: "e" }, { a: "d" }, { a: "c" }, { a: "b" }], winner: "a" }, // c cut with 3 standing
+    { nodes, cuts: [{ a: "a" }, { a: "e" }, { a: "d" }, { a: "c" }], winner: "b" },
+    { nodes: ["a", "b", "c"], cuts: [{ a: "c" }, { a: "a" }], winner: "b" },
+  ];
+  assert.deepEqual(L.nodeRecord(races, "a"), { in: 3, last3: 2, won: 1 });
+  assert.deepEqual(L.nodeRecord(races, "b"), { in: 3, last3: 3, won: 2 });
+  assert.deepEqual(L.nodeRecord(races, "c"), { in: 3, last3: 3, won: 0 }, "a 3-node race: everyone was in the last 3");
+  assert.deepEqual(L.nodeRecord(races, "e"), { in: 2, last3: 0, won: 0 });
+  assert.equal(L.recordLine(L.nodeRecord(races, "a")), "Last 7 races: in 3 · lasted to the last 3: 2 · won: 1");
+  assert.equal(L.recordLine(L.nodeRecord(races, "e")), "Last 7 races: in 2 · lasted to the last 3: 0 · won: 0", "zeros shown, same template");
+  assert.equal(L.recordLine(L.nodeRecord(races, "z")), "New in the field");
+  assert.equal(L.HISTORY_NOTE, "History only. Luck is new every hour: the past doesn't predict the next race.");
+  for (const w of ["odds", "chance", "likely", "best", "safe", "favourite", "bet", "prize", "VHP", "out early"])
+    assert.doesNotMatch(L.recordLine.toString() + L.nodeRecord.toString() + L.HISTORY_NOTE, new RegExp(`\\b${w}\\b`, "i"));
+  assert.match(js, /history \? el\("small", \{ class: "ln-hist", text: L\.recordLine\(L\.nodeRecord\(history, a\)\) \}\) : null/);
+  assert.match(js, /history = races\.length >= 3 \? races : null/, "only with 3 or more finished races");
+  assert.match(js, /if \(!historyAsked\) loadHistory\(nx\.start\)/, "read only when the pick list is shown");
+  assert.doesNotMatch(js, /sort\([^)]*nodeRecord/, "the list is never sorted by the history");
+  assert.match(js, /badge\(a, "sm"\), el\("b", \{ text: nameOf\(a\) \}\)/, "pick cards: nicknames alone");
 });

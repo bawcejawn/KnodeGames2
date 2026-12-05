@@ -60,6 +60,9 @@
       earns: b.earns === true,
       // `hide`: period tabs the game doesn't have (e.g. the Bracket has no "Today").
       hide: Array.isArray(b.hide) ? b.hide.filter((m) => m === "today" || m === "last" || m === "all") : [],
+      // `decode: "days-lives"` (Survivor): the recorder's pts is one standing number, (days × 3 + lives) × 16384 + total
+      // (games/survivor/math.js standingOf). The board shows it as two plain columns, days and lives, never the raw number.
+      decode: b.decode === "days-lives" ? "days-lives" : "",
     };
   }
 
@@ -95,8 +98,19 @@
       return m;
     };
   }
-  /** Board data with the points column divided by `scale` (the board then shows it with 2 decimals). */
+  /** Survivor's standing (pts) as { days, lives }: the same split as math.js decodeStanding (16384 = 2^14). */
+  const SURVIVOR_SCALE = 16384;
+  function daysLives(pts) {
+    const hi = Math.floor((Number(pts) || 0) / SURVIVOR_SCALE);
+    return { days: Math.floor(hi / 3), lives: hi % 3 };
+  }
+  /** Board data with the points column divided by `scale` (the board then shows it with 2 decimals), or, for a
+      `decode: "days-lives"` game, each row's standing split into days and lives. */
   function scaled(d, cfg) {
+    if (cfg.decode === "days-lives" && d) {
+      const fix = (part) => (part && Array.isArray(part.rows) ? { ...part, rows: part.rows.map((r) => (r && typeof r === "object" ? { ...r, ...daysLives(r.pts) } : r)) } : part);
+      return { ...d, today: fix(d.today), week: fix(d.week), lastWeek: fix(d.lastWeek), allTime: fix(d.allTime) };
+    }
     if (cfg.scale === 1 || !d) return d;
     const fix = (part) => (part && Array.isArray(part.rows) ? { ...part, rows: part.rows.map((r) => (r && typeof r === "object" ? { ...r, [cfg.main]: (Number(r[cfg.main]) || 0) / cfg.scale } : r)) } : part);
     return { ...d, today: fix(d.today), week: fix(d.week), lastWeek: fix(d.lastWeek), allTime: fix(d.allTime) };
@@ -123,7 +137,7 @@
     if (!first) return;
     const q = g.id === "questions";
     nav.setAttribute("aria-label", g.name);
-    first.textContent = q ? "Questions" : "Play";
+    first.textContent = "Play";   // the same top for every game, Questions included (D-1103 item 1)
     first.setAttribute("href", q || !/^[a-z0-9-]+\.html(#[a-z0-9-]+)?$/.test(g.href || "") ? "#play" : g.href);
   }
 

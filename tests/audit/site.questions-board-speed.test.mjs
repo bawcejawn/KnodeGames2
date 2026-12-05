@@ -80,7 +80,7 @@ async function openPage() {
   };
   for (const m of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*><\/script>/g)) {
     if (/^https?:/.test(m[1]) || /posthog|analytics/.test(m[1])) continue;
-    try { w.eval(fs.readFileSync(path.join(SITE, m[1]), "utf8")); } catch { /* a page part this stub doesn't need */ }
+    try { w.eval(fs.readFileSync(path.join(SITE, m[1].split("?")[0]), "utf8")); } catch { /* a page part this stub doesn't need */ }
   }
   w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
   return { w, reads, release };
