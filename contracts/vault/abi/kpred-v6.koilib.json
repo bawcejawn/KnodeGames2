@@ -1672,6 +1672,10 @@
                 "options": {
                   "jstype": "JS_STRING"
                 }
+              },
+              "pages_left": {
+                "type": "uint32",
+                "id": 3
               }
             }
           },
@@ -2893,6 +2897,80 @@
           },
           "claim_fee_vhp_result": {
             "fields": {}
+          },
+          "close_plan_entry": {
+            "fields": {
+              "id": {
+                "type": "uint32",
+                "id": 1
+              },
+              "earns": {
+                "type": "bool",
+                "id": 2
+              },
+              "bucket": {
+                "type": "uint64",
+                "id": 3,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
+              },
+              "got": {
+                "type": "uint64",
+                "id": 4,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
+              },
+              "rolled": {
+                "type": "uint64",
+                "id": 5,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
+              },
+              "held": {
+                "type": "uint64",
+                "id": 6,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
+              }
+            }
+          },
+          "close_plan_object": {
+            "fields": {
+              "week": {
+                "type": "uint64",
+                "id": 1,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
+              },
+              "next": {
+                "type": "uint32",
+                "id": 2
+              },
+              "gain": {
+                "type": "uint64",
+                "id": 3,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
+              },
+              "pot": {
+                "type": "uint64",
+                "id": 4,
+                "options": {
+                  "jstype": "JS_STRING"
+                }
+              },
+              "games": {
+                "rule": "repeated",
+                "type": "close_plan_entry",
+                "id": 5
+              }
+            }
           }
         }
       },
