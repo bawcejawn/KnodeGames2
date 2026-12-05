@@ -127,7 +127,7 @@ jobs:
           st = s["staked"]
           assert set(st) == {"total", "week", "games"} and i(st["week"]) and num(st["total"]) and type(st["games"]) is list and len(st["games"]) <= 20, "staked"
           for g in st["games"]:
-              assert set(g) == {"id", "name", "vhp", "counted"} and i(g["id"]) and type(g["name"]) is str and len(g["name"]) <= 40 and num(g["vhp"]), "staked game"
+              assert set(g) == {"id", "name", "vhp", "counted", "rolled"} and num(g["rolled"]) and i(g["id"]) and type(g["name"]) is str and len(g["name"]) <= 40 and num(g["vhp"]), "staked game"
               # #85: the stake counted for THIS vault week (staked.week, the vault's lazy-roll rule), beside the stake now
               c = g["counted"]
               assert type(c) is dict and list(c) == ["week", "vhp"] and c["week"] == st["week"] and num(c["vhp"]), "staked game counted"
