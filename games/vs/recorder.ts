@@ -1,7 +1,7 @@
 // Knode Games VS (game 17): the game's own part of the recorder, a GameModule on the Shared Game Kit (D-146).
 // One round a day (UTC). The pool node plays every roster producer; a pick is one number whose meaning is set by the day's
 // roster version (math.js: v1 = 1 bit a matchup, unticked = the pool node; v2 = 2 bits, "no pick" possible, D-1125). New
-// rosters are v2. Every rule lives in math.js; this file only asks the kit for the data.
+// rosters are v2 from week V2_FROM_WEEK (8); earlier weeks stay v1 forever (R-95-1). Every rule lives in math.js; this file only asks the kit for the data.
 //
 // RESULT: the day's ruler card (CARD below, window from block heights): every roster producer's fpct and the pool node's.
 // INPUTS: the week's seven rosters, one write-once inputs file made before picks open (inputsLeadHours 48). Each day's roster
@@ -80,7 +80,7 @@ export const game: GameModule<RawPick, DayResult, VsInputs> = {
     // M-748: the gate is MIN_LIST (8), not makeRoster's backstop MIN_ROWS (2): a short week-long list is never locked.
     if (new Set(producers).size < V.MIN_LIST) throw new NotYet(`VS: only ${new Set(producers).size} producer(s) qualify for week ${week.week}'s list, at least ${V.MIN_LIST} are needed; retried next run`);
     const rosters: Record<string, any> = {};
-    for (let d = week.start; d < week.end; d += DAY) rosters[String(d)] = V.makeRoster({ week: week.week, day: d, pool: POOL, producers, madeAt: week.start - 2 * DAY });
+    for (let d = week.start; d < week.end; d += DAY) rosters[String(d)] = V.makeRoster({ week: week.week, day: d, pool: POOL, producers, madeAt: week.start - 2 * DAY, v: V.rosterVersionOf(week.week) });   // R-95-1: version by week
     return { week: week.week, rosters };
   },
 

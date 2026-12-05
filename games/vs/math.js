@@ -40,8 +40,14 @@ export const MIN_ROWS = 2;
  *  every run retries. makeRoster keeps MIN_ROWS (2) as its own backstop. A normal day has about 16. */
 export const MIN_LIST = 8;
 export const MAX_NUMBER = 18446744073709551615n;
-/** The version new rosters get (D-1125: 2 = two bits a matchup, "no pick" possible). checkRoster still reads version 1. */
+/** The newest roster version (D-1125: 2 = two bits a matchup, "no pick" possible). checkRoster reads both. */
 export const ROSTER_VERSION = 2;
+/** Review R-95-1: the version is fixed by the WEEK, never by when a roster happens to be (re)built: the kit recounts a
+ *  published week's inputs every run (FC-9), so week 6 or 7 rebuilt as v2 would differ from its published v1 file and be
+ *  held. Weeks before V2_FROM_WEEK stay v1 forever. If the change merges after week 8's inputs file is made (Fri 11 Dec
+ *  00:00 UTC), this moves to 9 in the same PR. */
+export const V2_FROM_WEEK = 8;
+export const rosterVersionOf = (week) => (week >= V2_FROM_WEEK ? 2 : 1);
 export const VERSIONS = Object.freeze([1, 2]);
 /** Most matchups a day: 64 in v1 (1 bit each), 32 in v2 (2 bits each). */
 export const maxRowsOf = (v) => (v === 1 ? 64 : 32);
@@ -49,7 +55,7 @@ export const maxRowsOf = (v) => (v === 1 ? 64 : 32);
 export const isAddr = (a) => typeof a === "string" && /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a);
 
 /** The roster of one day: sorted distinct producers, never the pool node. */
-export function makeRoster({ week, day, pool, producers, madeAt, v = ROSTER_VERSION }) {
+export function makeRoster({ week, day, pool, producers, madeAt, v = rosterVersionOf(week) }) {
   if (!VERSIONS.includes(v)) throw new Error(`roster: unknown version ${v}`);
   if (!isAddr(pool)) throw new Error("roster: bad pool node address");
   const rows = [...new Set(producers)].filter((a) => a !== pool).sort();

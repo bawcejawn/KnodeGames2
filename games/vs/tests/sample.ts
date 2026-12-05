@@ -47,10 +47,10 @@ export function sampleWorld(t: number, decided: boolean): World {
   const d0 = Math.floor(at(WEEK) / DAY);
   const pick = (who: string, d: number, n: string) => ({ player: who, pick: { producers: [], number: n, time: String((d0 + d) * DAY - HOUR) } });
   wd.picks = {};
-  const sPicks = ["5", "5", "5", "5", "5", "5", "5"];   // v2 roster (D-1125): rows 0 and 1 for the producer (01 01), the rest no pick
+  const sPicks = ["3", "3", "3", "3", "3", "3", "3"];
   sPicks.forEach((a, d) => { (wd.picks![`17:${d0 + d}`] ??= []).push(pick(S, d, a)); });
-  (wd.picks[`17:${d0}`] ??= []).push(pick(F, 0, "174762"));   // v2: Knode Games on all 9 rows (10 x 9)
-  (wd.picks[`17:${d0 + 1}`] ??= []).push(pick(F, 1, "174762"));
+  (wd.picks[`17:${d0}`] ??= []).push(pick(F, 0, "0"));
+  (wd.picks[`17:${d0 + 1}`] ??= []).push(pick(F, 1, "0"));
   wd.gamePlayers = { [S]: { week_stake: "500000000", peak_stake: "500000000" }, [F]: { week_stake: "0", peak_stake: "0" } };
   const top = decided ? t : Math.min(t, SAT_END - 60000);
   wd.lib = Math.min(LAST, blockOf(top));
