@@ -204,9 +204,18 @@ function start() {
   /** Days with something to send: a version-2 day needs at least one call (all "no pick" sends nothing). */
   const sendable = () => [...draft].filter(([d, m]) => { const r = files.rosters.get(d); return r && (r.v === 1 || m.size > 0); });
   function sendBtn() { const b = $("send"); if (!b) return; b.disabled = me() ? sendable().length === 0 : false; if (me()) b.textContent = `Send my picks (${Math.min(sendable().length, 10)} of 10)`; const w = $("vs-pays"); if (w) w.textContent = whoPays(Math.min(sendable().length, 10)); }
+  /** D-1126 banner: until week 8 starts (Mon 14 Dec 00:00 UTC) say that Skip changes then. It hides itself early if week 8's
+   *  published roster turns out to be version 1 (the change landed after its list was made), so it never promises wrongly. */
+  const SKIP_FROM = Date.UTC(2026, 11, 14);
+  function skipBanner(now) {
+    if (now >= SKIP_FROM) return null;
+    for (const [d, r] of files.rosters) if (d >= SKIP_FROM && r.v === 1) return null;
+    return el("p", { class: "note vs-banner", role: "status", text: "From Mon 14 Dec, Skip means no pick: no point, no loss." });
+  }
   function render() {
     const days = openDays(Date.now());
-    $("days").replaceChildren(...(days.length ? days.map(dayCard) : [el("p", { class: "note", text: "No day is open for picks right now." })]),
+    const banner = skipBanner(Date.now());
+    $("days").replaceChildren(...(banner ? [banner] : []), ...(days.length ? days.map(dayCard) : [el("p", { class: "note", text: "No day is open for picks right now." })]),
       el("p", { class: "vs-send" }, el("button", { type: "button", class: "btn btn-primary", id: "send", onclick: send }, me() ? `Send my picks (${Math.min(sendable().length, 10)} of 10)` : "Connect a wallet"), el("small", { class: "vs-pays", id: "vs-pays", text: whoPays(Math.min(sendable().length, 10)) })));   // D-1095: always in view (pinned on a phone), max 10 per send
     sendBtn(); if (!me()) $("send").disabled = false;
     chips(days);

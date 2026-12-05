@@ -71,3 +71,13 @@ test("the Knode Games career record still counts every matchup, picks or no pick
   const t = V.addDay(V.emptyTables(), R2, res);
   assert.deepEqual(t.alltime, { w: 1, l: 1, t: 1 }, "row 0 a loss, row 1 a win, row 2 a tie, row 3 no measure");
 });
+
+test("D-1126: the page says Skip changes on Mon 14 Dec until week 8 starts, and hides it if week 8's roster is still v1", async () => {
+  const fs = await import("node:fs");
+  const js = fs.readFileSync(new URL("../../../web/vs.js", import.meta.url), "utf8");
+  assert.match(js, /"From Mon 14 Dec, Skip means no pick: no point, no loss\."/);
+  assert.match(js, /const SKIP_FROM = Date\.UTC\(2026, 11, 14\);/);
+  assert.match(js, /if \(d >= SKIP_FROM && r\.v === 1\) return null;/);
+  assert.equal(Date.UTC(2026, 11, 14), Date.UTC(2026, 11, 14) - (Date.UTC(2026, 11, 14) % V.DAY), "a whole UTC day");
+  assert.equal(new Date(Date.UTC(2026, 11, 14)).getUTCDay(), 1, "a Monday (week 8 starts)");
+});
