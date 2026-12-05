@@ -1,1 +1,1 @@
-{"v":1,"at":1796463498878,"target":10800000,"open":{"live week #: round r#: rpc_check: block #: rpc_check block #: {\"error\":\"An internal server error has occ":{"first":1796463498878,"text":"live week 6: round r02135: rpc_check: block 41571228: rpc_check block 41571228: {\"error\":\"An internal server error has occurred\",\"data\":\"rpc failed, context deadline exceeded\"}; it keeps its published result this run"}}}
+{"v":1,"at":1796465289780,"target":10800000,"open":{}}
