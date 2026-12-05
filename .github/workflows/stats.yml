@@ -127,7 +127,10 @@ jobs:
           st = s["staked"]
           assert set(st) == {"total", "games"} and num(st["total"]) and type(st["games"]) is list and len(st["games"]) <= 20, "staked"
           for g in st["games"]:
-              assert set(g) == {"id", "name", "vhp"} and i(g["id"]) and type(g["name"]) is str and len(g["name"]) <= 40 and num(g["vhp"]), "staked game"
+              assert set(g) == {"id", "name", "vhp", "counted"} and i(g["id"]) and type(g["name"]) is str and len(g["name"]) <= 40 and num(g["vhp"]), "staked game"
+              # #85: the stake counted for the vault's week `week` (game.week_stake), beside the stake now
+              c = g["counted"]
+              assert type(c) is dict and list(c) == ["week", "vhp"] and i(c["week"]) and num(c["vhp"]), "staked game counted"
               # the same rule as bot/stats.ts BAD_NAME and stats.js (Repo Lens C9-5); written as \u codes, no raw invisible characters
               assert g["name"] and not re.search(r"[<>\x00-\x1f\x7f-\x9f\u00a0\u00ad\u034f\u115f\u1160\u180e\u3000\ufff9-\ufffb\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\u3164]", g["name"]), "game name"
           assert set(s["seed"]) == {"vhp"} and (s["seed"]["vhp"] is None or num(s["seed"]["vhp"])), "seed"

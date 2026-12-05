@@ -14,7 +14,7 @@ function inputs(over: Partial<Inputs> = {}): Inputs {
   return {
     now, week: { start: START, end: START + W },
     totalStake: 48250n * UNIT + 12345678n, seedVhp: 170000n * UNIT, rewardsSoFar: 1234n * UNIT + 56000000n,
-    games: [{ id: 1, name: "Daily Questions", staked: true, stake: 40000n * UNIT }, { id: 2, name: "Producer Race", staked: false, stake: 0n }, { id: 3, name: "Block Golf", staked: true, stake: 8250n * UNIT }],
+    games: [{ id: 1, name: "Daily Questions", staked: true, stake: 40000n * UNIT, week: 6, weekStake: 39000n * UNIT }, { id: 2, name: "Producer Race", staked: false, stake: 0n, week: 6, weekStake: 0n }, { id: 3, name: "Block Golf", staked: true, stake: 8250n * UNIT, week: 6, weekStake: 8250n * UNIT }],
     qWeek: [{ address: A, answers: [{ question_id: 40, option: 1 }, { question_id: 41, option: 0 }] }, { address: B, answers: [] }, { address: C, answers: [{ question_id: 41, option: 1 }] }],
     qLastWeek: [{ address: A, answers: [{ question_id: 30, option: 1 }, { question_id: 31, option: 0 }] }, { address: D, answers: [{ question_id: 30, option: 1 }, { question_id: 31, option: 2 }] }, { address: E, answers: [{ question_id: 32, option: 0 }] }],
     qAll: [A, B, C, D, E],
@@ -33,7 +33,7 @@ test("players, plays, stake, today and last week's top 3 from the published sour
   assert.deepEqual(s.players, { week: 4, lastWeek: 4, allTime: 5, today: 2 }, "this week: A, C (answers; B has none), D (race), E (Block X)");
   assert.deepEqual(s.plays, { answers: 3, racePicks: 6, blockxPicks: 3, total: 12 });
   assert.equal(s.staked.total, 48250.12);
-  assert.deepEqual(s.staked.games, [{ id: 1, name: "Daily Questions", vhp: 40000 }, { id: 3, name: "Block Golf", vhp: 8250 }], "free games are left out");
+  assert.deepEqual(s.staked.games, [{ id: 1, name: "Daily Questions", vhp: 40000, counted: { week: 6, vhp: 39000 } }, { id: 3, name: "Block Golf", vhp: 8250, counted: { week: 6, vhp: 8250 } }], "free games are left out; #85: the stake counted this week beside the stake now");
   assert.deepEqual(s.today, { open: 2, closes: inputs().now + 3600000, answers: 2 }, "only questions still open count");
   assert.deepEqual(s.prizes.free, [2, 1]);
   assert.equal(s.blocks.vault24h, null, "no block snapshot: unknown, not zero");
@@ -93,6 +93,10 @@ test("checkStats refuses a bad file: text where a number belongs, a non-address,
   assert.ok(bad((s) => { s.top.race = [{ a: "<b>evil</b>", pts: 1, place: 1 }]; }));
   assert.ok(bad((s) => { s.staked.games = Array(21).fill(s.staked.games[0]); }));
   assert.ok(bad((s) => { s.staked.total = -1; }));
+  assert.ok(bad((s) => { delete s.staked.games[0].counted; }), "#85: counted is required");
+  assert.ok(bad((s) => { s.staked.games[0].counted = { vhp: 1, week: 6 }; }), "#85: counted keys in order");
+  assert.ok(bad((s) => { s.staked.games[0].counted.week = -1; }));
+  assert.ok(bad((s) => { s.staked.games[0].counted.vhp = -1; }));
   assert.ok(bad((s) => { s.v = 2; }));
 });
 
@@ -123,7 +127,7 @@ test("gather: the week from genesis_time and week_length at chain time, every pl
   };
   const reader = {
     state: async () => ({ time: String(T), config: { genesis_time: String(G), week_length: String(WL) }, totals: { total_stake: "4825012345678" } }),
-    games: async () => ({ games: [{ id: 1, name: "Daily Questions", staked: true, stake: "4000000000000" }] }),
+    games: async () => ({ games: [{ id: 1, name: "Daily Questions", staked: true, stake: "4000000000000", week: "6", week_stake: "3900000000000" }] }),
     question: async (id: number) => ({ question: { outcome: id === 30 ? 1 : 0 } }),
     players: (week: string) => pagePlayers(list, week),
   };
@@ -136,6 +140,7 @@ test("gather: the week from genesis_time and week_length at chain time, every pl
   assert.equal(x.totalStake, 4825012345678n);
   const s = buildStats(x);
   assert.equal(checkStats(s), null); assert.equal(s.staked.total, 48250.12); assert.equal(s.top.questions.length, 1);
+  assert.deepEqual(s.staked.games[0].counted, { week: 6, vhp: 39000 }, "#85: week and week_stake come from list_games");
 });
 
 // ── Repo Lens #C-9 ──
@@ -180,8 +185,8 @@ test("C9-4: past the page cap the count is flagged as a lower bound", async () =
 test("C9-5 / C9-7: one name rule everywhere; a malformed board row is dropped, not the whole file", () => {
   for (const ch of ["<", ">", "\u0000", "؜", "​", "‮", " ", " ", "⁠", "⁤", "⁦", "﻿", "ㅤ"]) assert.ok(BAD_NAME.test("Game" + ch), JSON.stringify(ch));
   assert.ok(!BAD_NAME.test("Daily Questions"));
-  const s = buildStats(inputs({ games: [{ id: 4, name: "Golf⁠", staked: true, stake: 5n * UNIT }] }));
-  assert.deepEqual(s.staked.games, [{ id: 4, name: "Game 4", vhp: 5 }]); assert.equal(checkStats(s), null);
+  const s = buildStats(inputs({ games: [{ id: 4, name: "Golf⁠", staked: true, stake: 5n * UNIT, week: 6, weekStake: 5n * UNIT }] }));
+  assert.deepEqual(s.staked.games, [{ id: 4, name: "Game 4", vhp: 5, counted: { week: 6, vhp: 5 } }]); assert.equal(checkStats(s), null);
   const bad = buildStats(inputs({ raceBoard: board([{ a: A, pts: 3.5, picks: 2 }, { a: D, pts: 1, picks: 1e9 }, { a: B, pts: 2, picks: 3 }], []) }));
   assert.equal(checkStats(bad), null); assert.equal(bad.plays.racePicks, 3);
   const pub = fs.readFileSync(".github/workflows/stats.yml", "utf8"), page = fs.readFileSync("web/stats.js", "utf8");
