@@ -81,3 +81,19 @@ test("D-1126: the page says Skip changes on Mon 14 Dec until week 8 starts, and 
   assert.equal(Date.UTC(2026, 11, 14), Date.UTC(2026, 11, 14) - (Date.UTC(2026, 11, 14) % V.DAY), "a whole UTC day");
   assert.equal(new Date(Date.UTC(2026, 11, 14)).getUTCDay(), 1, "a Monday (week 8 starts)");
 });
+
+test("Review checklist 2: on a v1 roster the new scorePick equals main 0f24eb19's rule for 2,000 numbers (incl. invalid ones)", () => {
+  const r = mk(17, 1);   // week 7's list has 17 producers
+  const old = (number) => {                          // main 0f24eb19's scorePick, verbatim logic
+    const ticked = V.decodePick(r, number); if (ticked === null) return 0;
+    let pts = 0; for (const m of V.matchups(r, rr)) { if (m.who === "tie" || m.who === "skip") continue; if ((m.who === "producer") === ticked.has(m.addr)) pts++; }
+    return pts;
+  };
+  const rr = { node: 50, rows: Object.fromEntries(r.rows.map((a, i) => [a, i % 5 === 4 ? null : 40 + ((i * 7) % 21)])) };
+  let s = 12345n;
+  for (let k = 0; k < 2000; k++) {
+    s = (s * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n);
+    const n = k % 10 === 0 ? s : s >> 47n;            // mostly in range (17 bits), sometimes far out of range
+    assert.equal(V.scorePick(r, n, rr), old(n), `number ${n}`);
+  }
+});
