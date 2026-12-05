@@ -2,7 +2,7 @@
 
 `main` is for code. The bot writes question files every hour. Those files go to a branch named `game-data`, not to `main`.
 
-Other games already work this way: `games-data`, `race-data`, `names-data`, `stats-data`, `blocks-data`, `vhp-data`.
+Other games already work this way: `games-data`, `race-data`, `names-data`, `stats-data`, `blocks-data`, `vhp-data`, `live-data` (now.json for the live bars, hourly, bot/live-now.ts).
 
 ## What stays on main
 

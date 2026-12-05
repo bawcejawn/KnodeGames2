@@ -1,0 +1,116 @@
+# Knode Games live bars (#79, D-1115): every hour at minute 25 (after the VHP Ruler's run at :12) this builds now.json,
+# "who's ahead right now": per producer, the blocks signed in each of the last 24 Ruler hours and the VHP share, from the
+# Ruler's PUBLIC files only (vhp-data p/producers.json and h/<n>.json). Pages add up their own window and show it as an
+# estimate ("updated <time>"); final results still come from the Ruler card. See bot/live-now.ts.
+#
+# Two jobs, like stats.yml:
+#   check    a read-only token (contents: read), no secrets, no node reads: runs bot/live-now.ts and hands on now.json.
+#   publish  runs no repository code: checks now.json's shape and pushes it as the only file of a one-commit live-data
+#            branch (each run replaces the last). Refused if live-data moved since the check started.
+# It never touches main, holds no key, signs nothing and does not run on pull requests.
+#
+# Turn it on: Settings → Secrets and variables → Actions → Variables: LIVE_NOW_ENABLED = true
+name: Knode Games live bars
+
+on:
+  schedule:
+    - cron: "25 * * * *"       # every hour
+  workflow_dispatch: {}
+
+concurrency:
+  group: knode-live-now
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ vars.LIVE_NOW_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Where live-data is now
+        id: base
+        run: |
+          set -euo pipefail
+          url="https://github.com/${GITHUB_REPOSITORY}.git"
+          base=""
+          if git ls-remote --exit-code --heads "$url" live-data >/dev/null 2>&1; then base=$(git ls-remote --heads "$url" live-data | cut -f1); fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - name: Build now.json
+        run: npm run live-now -- "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: live-now-out
+          path: ${{ runner.temp }}/out/
+          retention-days: 1
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write         # push the live-data branch (never main)
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: live-now-out
+          path: ${{ runner.temp }}/incoming
+      - name: Push now.json (and nothing else)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IN: ${{ runner.temp }}/incoming
+          BASE: ${{ needs.check.outputs.base }}
+        run: |
+          set -euo pipefail
+          bad=$(find "$IN" -mindepth 1 ! -path "$IN/now.json" -print)
+          if [ -n "$bad" ]; then echo "::error::Only now.json may be published: $bad"; exit 1; fi
+          size=$(stat -c %s "$IN/now.json")
+          if [ "$size" -gt 200000 ]; then echo "::error::now.json is $size bytes (cap 200 kB)"; exit 1; fi
+          # now.json's own shape (the same rules as bot/live-now.ts checkNow), not only valid JSON.
+          /usr/bin/python3 - "$IN/now.json" <<'PY'
+          import json, re, sys
+          j = json.load(open(sys.argv[1], encoding="utf-8"))
+          addr = re.compile(r"1[1-9A-HJ-NP-Za-km-z]{25,34}")
+          def i(n): return type(n) is int and n >= 0
+          assert list(j) == ["v", "updated", "asOfBlock", "hourBlocks", "hours", "producers"] and j["v"] == 1, "keys"
+          assert type(j["updated"]) is str and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", j["updated"]), "updated"
+          assert i(j["asOfBlock"]) and j["asOfBlock"] > 0 and j["hourBlocks"] == 1200, "asOfBlock"
+          hs = j["hours"]
+          assert type(hs) is list and 1 <= len(hs) <= 24, "hours"
+          for k, h in enumerate(hs):
+              assert list(h) == ["n", "from", "to"] and i(h["n"]) and h["from"] == h["n"] * 1200 and h["to"] == h["from"] + 1199 and h["to"] <= j["asOfBlock"], "hour"
+              assert k == 0 or h["n"] > hs[k - 1]["n"], "hour order"
+          ps = j["producers"]
+          assert type(ps) is list and len(ps) <= 200, "producers"
+          seen = set()
+          for p in ps:
+              assert list(p) == ["a", "share", "blocks"] and type(p["a"]) is str and addr.fullmatch(p["a"]) and p["a"] not in seen, "producer"
+              seen.add(p["a"])
+              assert i(p["share"]) and p["share"] <= 10**6, "share"
+              assert type(p["blocks"]) is list and len(p["blocks"]) == len(hs) and all(i(b) and b <= 1200 for b in p["blocks"]), "blocks"
+          for k in range(len(hs)):
+              assert sum(p["blocks"][k] for p in ps) <= 1200, "hour total"
+          PY
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git init -q work && cd work
+          blob=$(git hash-object -w "$IN/now.json")
+          tree=$(printf '100644 blob %s\tnow.json\n' "$blob" | git mktree)
+          export GIT_AUTHOR_NAME=knode-live GIT_AUTHOR_EMAIL=knode-live@users.noreply.github.com GIT_COMMITTER_NAME=knode-live GIT_COMMITTER_EMAIL=knode-live@users.noreply.github.com
+          commit=$(git commit-tree "$tree" -m "live: who's ahead right now")
+          # One commit, no history: replace the branch, but only if it is still what the check saw (or still absent).
+          git push -q --force-with-lease="refs/heads/live-data:${BASE}" "$remote" "$commit:refs/heads/live-data"
+          echo "now.json published."
