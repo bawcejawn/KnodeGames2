@@ -3,7 +3,7 @@
   "orphans": [],
   "lastCompound": 41651615,
   "warnings": [],
-  "lastProduced": 41660827,
+  "lastProduced": 41662481,
   "producedByDay": {
     "1438": 48,
     "1439": 58,
@@ -13,16 +13,16 @@
     "1443": 59,
     "1444": 42,
     "1445": 45,
-    "1446": 30
+    "1446": 33
   },
-  "producerScannedTo": 41661394,
+  "producerScannedTo": 41662571,
   "settings": "{\"min_stake\":\"100000000\",\"min_stake_next\":\"0\",\"min_stake_next_week\":\"0\",\"max_sponsor_rc\":\"0\",\"min_sponsor_rc\":\"0\",\"paused\":false}",
-  "sealedAt": 41661389,
+  "sealedAt": 41662553,
   "desk": {
     "settings": "{\"fee_bps\":1000,\"min_swap\":\"100000000\",\"max_swap\":\"0\",\"paused\":false,\"timelock\":\"172800000\"}",
-    "koin": "62012783918",
+    "koin": "63290648136",
     "koinOut": "976228607899",
-    "at": 1796490545390
+    "at": 1796494300650
   },
   "deskProducerKey": "AzCYCDLDa49PPVHKk60xQbOErS6XY1TcEA8bkSo8Sk6E",
   "notified": [
@@ -36,16 +36,16 @@
       "last": 41661451
     },
     "c08975669ecae8a2a9cdbc76753ffdbc93b6e7e196c7efa5cb45e6218d5d8121": {
-      "n": 5,
-      "last": 41661451
+      "n": 6,
+      "last": 41662613
     },
     "8ad40889e97e125ba7ead6d48301440a27154ca7e3c7df4676c713591e2e7fe9": {
       "n": 5,
       "last": 41661451
     },
     "818f31ae920508ed819f3946cedc2f644f5d4ac07907b74103eb58933eb7e57f": {
-      "n": 5,
-      "last": 41661451
+      "n": 6,
+      "last": 41662613
     }
   },
   "manaByDay": {
@@ -85,7 +85,7 @@
     "2026-12-02": "832597325",
     "2026-12-03": "872913018",
     "2026-12-04": "753999389",
-    "2026-12-05": "672400399"
+    "2026-12-05": "752713401"
   },
   "games": "[[1,true,true,true,0,0,0],[2,true,true,true,1,3,0],[4,true,true,true,1,6,0],[6,false,true,true,1,5,5],[7,true,true,true,1,3,0],[8,true,true,true,1,7,0],[9,true,true,true,1,5,0],[13,true,true,true,1,6,0],[16,true,true,true,1,7,0]]",
   "vault": {
@@ -123,8 +123,6 @@
     "prizeSince": 1796436519370
   },
   "ownResolves": [
-    1795791434294,
-    1795795915618,
     1795796029729,
     1795802941469,
     1795802956114,
@@ -182,12 +180,14 @@
     1796452737987,
     1796467141399,
     1796467166310,
-    1796483410723
+    1796483410723,
+    1796494251412,
+    1796494275394
   ],
   "codeFlags": {
     "Race picks": "call=false tx=false upload=false",
     "Picks": "call=true tx=true upload=true",
     "Mana sponsor": "call=false tx=true upload=false"
   },
-  "seal": "04f0ad36951870f1a56126c8be59cbadb05c3f593cd79ff54cab5f421259f9b6"
+  "seal": "28aa1603bbaadecc4e5fc1b156ae9443117538a53f1e0f42508cd1a95d98b5d2"
 }
