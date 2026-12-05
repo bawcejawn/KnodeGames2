@@ -25,7 +25,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const args = process.argv.slice(2);
 const CI = args.includes("--ci"), JSON_OUT = args.includes("--json");
 const MB = 1024 * 1024;
-const BRANCHES = ["games-data", "race-data", "blocks-data", "names-data", "stats-data", "vhp-data"];
+const BRANCHES = ["games-data", "race-data", "blocks-data", "names-data", "stats-data", "vhp-data", "live-data"];
 const AMBER = 60, RED = 85;
 export const SCHED_LIMIT = 600;   // our own ceiling for scheduled runs a day (target ~300-370; amber from 360)
 // The schedule count is shown every day but doesn't fail the daily run (email) until the planned cut to ~300 a day
