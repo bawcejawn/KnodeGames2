@@ -118,7 +118,7 @@ export const TRUSTED: ReadonlySet<string> = new Set([
 
 /**
  * The switches with each change's first-seen time attached, from the bot's own state `seen` (key → chain time, ms).
- * A change not in `seen` yet is recorded as seen `now`. Keys no longer in the file are dropped from `seen`. A TRUSTED
+ * A change not in `seen` yet is recorded as seen `now`. Keys no longer in the file are kept for 26 weeks. A TRUSTED
  * change gets no `seen` (it counts by `set`). Returns a new object; the file is never changed.
  */
 export function withSeen(s: Switches | null, seen: Record<string, number>, now: number): Switches | null {
@@ -135,8 +135,36 @@ export function withSeen(s: Switches | null, seen: Record<string, number>, now: 
       return { ...base, seen: seen[key] };
     });
   }
-  for (const k of Object.keys(seen)) if (!live.has(k)) delete seen[k];
+  // SEC-14 (RL1 low on #264): a change that left the file keeps its first-seen time, so deleting and re-adding it can't
+  // restart its clock; the bot alerts once (goneChanges). Entries gone from the file for over 26 weeks are dropped.
+  for (const k of Object.keys(seen)) if (!live.has(k) && now - seen[k] > KEEP_GONE_MS) delete seen[k];
   return { v: 1, games };
+}
+
+/** How long a removed change's first-seen time is kept (SEC-14). */
+export const KEEP_GONE_MS = 26 * WEEK_MS;
+
+/** SEC-14: changes the bot once saw that are no longer in the file (deleted by a push). Never TRUSTED ones. */
+export function goneChanges(s: Switches | null, seen: Record<string, number>): string[] {
+  const live = new Set<string>();
+  for (const [id, list] of Object.entries(s?.games ?? {})) for (const c of list) live.add(changeKey(id, c));
+  return Object.keys(seen).filter((k) => !live.has(k) && !TRUSTED.has(k)).sort();
+}
+
+/**
+ * SEC-14 (Security, Audit-fix L-1): with a fresh bot state, every change already in the file is "first seen" at the
+ * state's first run (`since`), so the bot can't tell whether a change that now doesn't count was in fact published in
+ * time. True when game `game`'s weeks up to `w` depend on such a change: the bot then holds that week's free winners
+ * (fail closed) and asks the owner, instead of guessing either way.
+ */
+export function unknownTiming(s: Switches | null, game: number, w: number, since: number | undefined, genesis = GENESIS_MS, weekLen = WEEK_MS): boolean {
+  if (since === undefined) return false;
+  for (const c of s?.games?.[String(game)] ?? []) {
+    if (c.seen === undefined || c.from > w || c.seen > since) continue;     // trusted, later week, or seen after the start
+    const start = weekStart(c.from, genesis, weekLen);
+    if (Date.parse(c.set) < start && c.seen >= start + SEEN_GRACE_MS) return true;   // would count by set, not by seen
+  }
+  return false;
 }
 
 /**
