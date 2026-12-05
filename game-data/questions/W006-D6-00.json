@@ -1,0 +1,414 @@
+{
+  "date": "W006-D6-00",
+  "week": 6,
+  "day": 6,
+  "tier": "Hard",
+  "released": "2026-12-05T00:02:07.892Z",
+  "questions": [
+    {
+      "id": "W006-D6-00-1",
+      "date": "W006-D6-00",
+      "week": 6,
+      "day": 6,
+      "tier": "Hard",
+      "template": "H1",
+      "releaseHeight": 41641414,
+      "lockHeight": 41656922,
+      "lockTime": 1796472000000,
+      "title": "Core producer sextiles",
+      "text": "How many blocks will producer 1GGxRhLN7Ek54xycG5XaZBE4bCgwV2xtvk sign between block 41,656,923 and block 41,661,922 (about 4 hours)?",
+      "subjects": [
+        "1GGxRhLN7Ek54xycG5XaZBE4bCgwV2xtvk"
+      ],
+      "unit": "count",
+      "windowStart": 41656923,
+      "windowEnd": 41661922,
+      "thresholds": [
+        427,
+        440,
+        452,
+        462,
+        478
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "427 or fewer",
+          "min": null,
+          "max": 427
+        },
+        {
+          "index": 1,
+          "label": "428 to 440",
+          "min": 428,
+          "max": 440
+        },
+        {
+          "index": 2,
+          "label": "441 to 452",
+          "min": 441,
+          "max": 452
+        },
+        {
+          "index": 3,
+          "label": "453 to 462",
+          "min": 453,
+          "max": 462
+        },
+        {
+          "index": 4,
+          "label": "463 to 478",
+          "min": 463,
+          "max": 478
+        },
+        {
+          "index": 5,
+          "label": "479 or more",
+          "min": 479,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.16225165562913907,
+        0.16804635761589404,
+        0.1771523178807947,
+        0.15562913907284767,
+        0.16887417218543047,
+        0.16804635761589404
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {
+          "1GGxRhLN7Ek54xycG5XaZBE4bCgwV2xtvk": 0.08949652777777778
+        },
+        "forecast": {
+          "1GGxRhLN7Ek54xycG5XaZBE4bCgwV2xtvk": 0.0901388888888889
+        },
+        "window": 5000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "1GGxRhLN7Ek54xycG5XaZBE4bCgwV2xtvk": "107440337849460"
+        },
+        "vhpHeight": 41641510,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "00cb26504db20b74821d6b781a818a6a518e7e390bb252b9c484e5c8d7959782",
+      "chainId": 246
+    },
+    {
+      "id": "W006-D6-00-2",
+      "date": "W006-D6-00",
+      "week": 6,
+      "day": 6,
+      "tier": "Hard",
+      "template": "H3",
+      "releaseHeight": 41641414,
+      "lockHeight": 41656922,
+      "lockTime": 1796472000000,
+      "title": "Core producer eighths",
+      "text": "How many blocks will producer 1G2QjRtNwEfqGwX7SMD8LNjWgJdWA7XtSU sign between block 41,656,923 and block 41,666,922 (about 8 hours)?",
+      "subjects": [
+        "1G2QjRtNwEfqGwX7SMD8LNjWgJdWA7XtSU"
+      ],
+      "unit": "count",
+      "windowStart": 41656923,
+      "windowEnd": 41666922,
+      "thresholds": [
+        711,
+        731,
+        744,
+        759,
+        774,
+        790,
+        816
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "711 or fewer",
+          "min": null,
+          "max": 711
+        },
+        {
+          "index": 1,
+          "label": "712 to 731",
+          "min": 712,
+          "max": 731
+        },
+        {
+          "index": 2,
+          "label": "732 to 744",
+          "min": 732,
+          "max": 744
+        },
+        {
+          "index": 3,
+          "label": "745 to 759",
+          "min": 745,
+          "max": 759
+        },
+        {
+          "index": 4,
+          "label": "760 to 774",
+          "min": 760,
+          "max": 774
+        },
+        {
+          "index": 5,
+          "label": "775 to 790",
+          "min": 775,
+          "max": 790
+        },
+        {
+          "index": 6,
+          "label": "791 to 816",
+          "min": 791,
+          "max": 816
+        },
+        {
+          "index": 7,
+          "label": "817 or more",
+          "min": 817,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.12755102040816327,
+        0.12074829931972789,
+        0.12329931972789115,
+        0.12329931972789115,
+        0.13435374149659865,
+        0.11989795918367346,
+        0.125,
+        0.12585034013605442
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {
+          "1G2QjRtNwEfqGwX7SMD8LNjWgJdWA7XtSU": 0.07428819444444444
+        },
+        "forecast": {
+          "1G2QjRtNwEfqGwX7SMD8LNjWgJdWA7XtSU": 0.07597222222222222
+        },
+        "window": 10000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "1G2QjRtNwEfqGwX7SMD8LNjWgJdWA7XtSU": "89848208405304"
+        },
+        "vhpHeight": 41641510,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "c08975669ecae8a2a9cdbc76753ffdbc93b6e7e196c7efa5cb45e6218d5d8121",
+      "chainId": 247
+    },
+    {
+      "id": "W006-D6-00-3",
+      "date": "W006-D6-00",
+      "week": 6,
+      "day": 6,
+      "tier": "Hard",
+      "template": "H1",
+      "releaseHeight": 41641414,
+      "lockHeight": 41656922,
+      "lockTime": 1796472000000,
+      "title": "Core producer sextiles",
+      "text": "How many blocks will producer 15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ sign between block 41,656,923 and block 41,661,922 (about 4 hours)?",
+      "subjects": [
+        "15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ"
+      ],
+      "unit": "count",
+      "windowStart": 41656923,
+      "windowEnd": 41661922,
+      "thresholds": [
+        649,
+        664,
+        678,
+        691,
+        710
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "649 or fewer",
+          "min": null,
+          "max": 649
+        },
+        {
+          "index": 1,
+          "label": "650 to 664",
+          "min": 650,
+          "max": 664
+        },
+        {
+          "index": 2,
+          "label": "665 to 678",
+          "min": 665,
+          "max": 678
+        },
+        {
+          "index": 3,
+          "label": "679 to 691",
+          "min": 679,
+          "max": 691
+        },
+        {
+          "index": 4,
+          "label": "692 to 710",
+          "min": 692,
+          "max": 710
+        },
+        {
+          "index": 5,
+          "label": "711 or more",
+          "min": 711,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.16390728476821192,
+        0.1605960264900662,
+        0.16887417218543047,
+        0.1771523178807947,
+        0.16142384105960264,
+        0.16804635761589404
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {
+          "15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ": 0.1385763888888889
+        },
+        "forecast": {
+          "15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ": 0.1351388888888889
+        },
+        "window": 5000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "15NZhQoewzsbVUcSVsZ8BEBEKgaBNPLLgZ": "163674405031767"
+        },
+        "vhpHeight": 41641510,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "8ad40889e97e125ba7ead6d48301440a27154ca7e3c7df4676c713591e2e7fe9",
+      "chainId": 248
+    },
+    {
+      "id": "W006-D6-00-4",
+      "date": "W006-D6-00",
+      "week": 6,
+      "day": 6,
+      "tier": "Hard",
+      "template": "H3",
+      "releaseHeight": 41641414,
+      "lockHeight": 41656922,
+      "lockTime": 1796472000000,
+      "title": "Core producer eighths",
+      "text": "How many blocks will producer 18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m sign between block 41,656,923 and block 41,666,922 (about 8 hours)?",
+      "subjects": [
+        "18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m"
+      ],
+      "unit": "count",
+      "windowStart": 41656923,
+      "windowEnd": 41666922,
+      "thresholds": [
+        513,
+        530,
+        542,
+        555,
+        567,
+        581,
+        604
+      ],
+      "options": [
+        {
+          "index": 0,
+          "label": "513 or fewer",
+          "min": null,
+          "max": 513
+        },
+        {
+          "index": 1,
+          "label": "514 to 530",
+          "min": 514,
+          "max": 530
+        },
+        {
+          "index": 2,
+          "label": "531 to 542",
+          "min": 531,
+          "max": 542
+        },
+        {
+          "index": 3,
+          "label": "543 to 555",
+          "min": 543,
+          "max": 555
+        },
+        {
+          "index": 4,
+          "label": "556 to 567",
+          "min": 556,
+          "max": 567
+        },
+        {
+          "index": 5,
+          "label": "568 to 581",
+          "min": 568,
+          "max": 581
+        },
+        {
+          "index": 6,
+          "label": "582 to 604",
+          "min": 582,
+          "max": 604
+        },
+        {
+          "index": 7,
+          "label": "605 or more",
+          "min": 605,
+          "max": null
+        }
+      ],
+      "predicted": [
+        0.12755102040816327,
+        0.11989795918367346,
+        0.13010204081632654,
+        0.1284013605442177,
+        0.11989795918367346,
+        0.12329931972789115,
+        0.12670068027210885,
+        0.12414965986394558
+      ],
+      "model": {
+        "version": "v5",
+        "rates": {
+          "18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m": 0.05520833333333333
+        },
+        "forecast": {
+          "18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m": 0.05555555555555555
+        },
+        "window": 10000,
+        "voidAlpha": 0.001,
+        "minVoidBlocks": 600,
+        "vhp": {
+          "18UYKhWVCbTpFs8oYC54xoiCQQthhEkX7m": "71008671510814"
+        },
+        "vhpHeight": 41641510,
+        "voidVhpSwing": 0.1,
+        "decidedChance": 1e-9
+      },
+      "hashRule": 2,
+      "paramsHash": "818f31ae920508ed819f3946cedc2f644f5d4ac07907b74103eb58933eb7e57f",
+      "chainId": 249
+    }
+  ],
+  "daySeal": "a40139dd7a443f994e48822430df538b5d1c2312ee804c48b27fc46d2063aac1"
+}
