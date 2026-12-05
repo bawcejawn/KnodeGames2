@@ -11,9 +11,10 @@ test("VS Arena: the hero holds the h1, the lede and the chips line, below the pa
   assert.match(main, /<header class="vs-hero">\s*<h1>Knode Games VS<\/h1>[\s\S]*id="vs-chips"[\s\S]*<\/header>/);
 });
 
-test("VS Arena: Skip moves on without calling the matchup, and the day stays sendable (Knode Games keeps that call)", () => {
-  assert.match(js, /"Skip"\)/);
-  assert.match(js, /draft\.set\(d, new Set\(draft\.get\(d\) \|\| \[\]\)\); steps\.set\(d, step \+ 1\)/);
+test("VS Arena: Skip moves on without calling the matchup (D-1122/D-1125: on a version-2 day it is no pick, not a Knode Games win)", () => {
+  assert.match(js, /"Skip \(no pick: no point, no loss\)"/);
+  assert.match(js, /const skip = \(a\) => \{ if \(!v1\) \{ const m = new Map\(draft\.get\(d\) \|\| \[\]\); m\.delete\(a\);/);
+  assert.match(js, /steps\.set\(d, step \+ 1\); render\(\); \};/);
 });
 
 test("VS Arena: the chip shows the lock time in ET; the shared who-pays line stays readable on the dark hero; no new words about money", () => {

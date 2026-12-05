@@ -6,7 +6,7 @@ const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const A = (i) => "1" + B58[Math.floor(i / 58)] + B58[i % 58] + "x".repeat(27);
 const POOL = "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr";
 const DAY0 = Date.UTC(2026, 10, 26);
-const mk = (n, extra = {}) => V.makeRoster({ week: 5, day: DAY0, pool: POOL, producers: Array.from({ length: n }, (_, i) => A(i)), madeAt: DAY0 - 3 * 86400000, ...extra });
+const mk = (n, extra = {}) => V.makeRoster({ week: 5, day: DAY0, pool: POOL, producers: Array.from({ length: n }, (_, i) => A(i)), madeAt: DAY0 - 3 * 86400000, v: 1, ...extra });
 
 test("roster: sorted, distinct, the pool node never in it, checksummed", () => {
   const r = V.makeRoster({ week: 5, day: DAY0, pool: POOL, producers: [A(3), A(1), A(1), POOL, A(2)], madeAt: 1 });
@@ -56,7 +56,7 @@ test("matchup: higher fpct wins, equal is a tie, a missing side is skipped", () 
   assert.equal(V.matchupOf(10, null), "skip");
 });
 
-const R4 = V.makeRoster({ week: 5, day: DAY0, pool: POOL, producers: [A(0), A(1), A(2), A(3)], madeAt: 1 });
+const R4 = V.makeRoster({ week: 5, day: DAY0, pool: POOL, producers: [A(0), A(1), A(2), A(3)], madeAt: 1, v: 1 });
 const res = { node: 50, rows: { [R4.rows[0]]: 60, [R4.rows[1]]: 40, [R4.rows[2]]: 50, [R4.rows[3]]: null } };
 
 test("score: 1 point per matchup called right; a tie and a skipped matchup score nothing", () => {
@@ -77,7 +77,7 @@ test("standings: W-L-T of the pool node, monthly resets, all-time and per produc
   assert.deepEqual(t.monthly["2026-11"], { w: 1, l: 1, t: 1 });
   assert.deepEqual(t.byProducer[R4.rows[0]], { w: 0, l: 1, t: 0 });
   assert.equal(t.byProducer[R4.rows[3]], undefined);                               // a skipped matchup is not counted
-  const dec = V.makeRoster({ week: 9, day: Date.UTC(2026, 11, 1), pool: POOL, producers: R4.rows, madeAt: 1 });
+  const dec = V.makeRoster({ week: 9, day: Date.UTC(2026, 11, 1), pool: POOL, producers: R4.rows, madeAt: 1, v: 1 });
   t = V.addDay(t, dec, res);
   assert.deepEqual(t.monthly["2026-12"], { w: 1, l: 1, t: 1 });
   assert.deepEqual(t.monthly["2026-11"], { w: 1, l: 1, t: 1 });                    // November is not touched

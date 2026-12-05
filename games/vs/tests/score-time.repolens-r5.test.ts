@@ -11,7 +11,7 @@ const MON = Date.UTC(2026, 10, 30);                          // week 6 starts Mo
 
 test("VS: every scored pick's score time is inside the week, even for Monday and Tuesday rounds picked before the week", () => {
   const rosters: Record<string, any> = {};
-  for (let d = MON; d < MON + 7 * V.DAY; d += V.DAY) rosters[String(d)] = V.makeRoster({ week: 6, day: d, pool: POOL, producers: [A, B], madeAt: MON - 2 * V.DAY });
+  for (let d = MON; d < MON + 7 * V.DAY; d += V.DAY) rosters[String(d)] = V.makeRoster({ week: 6, day: d, pool: POOL, producers: [A, B], madeAt: MON - 2 * V.DAY, v: 1 });
   const inputs: any = { week: 6, rosters };
   const result: any = { round: "x", node: "5", rows: { [A]: "9", [B]: "1" } };   // A beats the node, B loses: number 1 (tick A) scores 2
   for (const k of [0, 1, 2, 6]) {

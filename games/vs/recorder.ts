@@ -1,6 +1,7 @@
 // Knode Games VS (game 17): the game's own part of the recorder, a GameModule on the Shared Game Kit (D-146).
-// One round a day (UTC). The pool node plays every roster producer; a pick is one number (bit i = producer i beats the pool
-// node, 0 = "Knode Games vs All"). Every rule lives in math.js; this file only asks the kit for the data.
+// One round a day (UTC). The pool node plays every roster producer; a pick is one number whose meaning is set by the day's
+// roster version (math.js: v1 = 1 bit a matchup, unticked = the pool node; v2 = 2 bits, "no pick" possible, D-1125). New
+// rosters are v2. Every rule lives in math.js; this file only asks the kit for the data.
 //
 // RESULT: the day's ruler card (CARD below, window from block heights): every roster producer's fpct and the pool node's.
 // INPUTS: the week's seven rosters, one write-once inputs file made before picks open (inputsLeadHours 48). Each day's roster
