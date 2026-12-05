@@ -1,7 +1,7 @@
 // bot/stats.ts: the hourly public summary behind the live stats panel (owner, 5 Nov). Pure parts only: no chain.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildStats, checkStats, top3, questionPoints, blocksBy, poolFigures, VAULT, type Inputs } from "../../bot/stats.ts";
+import { buildStats, checkStats, top3, questionPoints, blocksBy, poolFigures, countedFor, VAULT, type Inputs } from "../../bot/stats.ts";
 
 const W = 7 * 86400000, START = 1793577600000;                          // Mon 2 Nov 2026 00:00 UTC
 const A = "1Nti1ZmdisnJ8J9FJsmTSt1nMKPyzWZxdz", B = "1LRshrZHPmft4SuaniExEsyzFecCPctMBV", C = "1Fdg4H1bGyooDhUZgHNw8WUNxvyP1sGdvF";
@@ -12,9 +12,9 @@ const board = (week: any[], last: any[], all: any[] = []) => ({ v: 1, updated: F
 function inputs(over: Partial<Inputs> = {}): Inputs {
   const now = NOW;
   return {
-    now, week: { start: START, end: START + W },
+    now, week: { start: START, end: START + W, n: 6 },
     totalStake: 48250n * UNIT + 12345678n, seedVhp: 170000n * UNIT, rewardsSoFar: 1234n * UNIT + 56000000n,
-    games: [{ id: 1, name: "Daily Questions", staked: true, stake: 40000n * UNIT, week: 6, weekStake: 39000n * UNIT }, { id: 2, name: "Producer Race", staked: false, stake: 0n, week: 6, weekStake: 0n }, { id: 3, name: "Block Golf", staked: true, stake: 8250n * UNIT, week: 6, weekStake: 8250n * UNIT }],
+    games: [{ id: 1, name: "Daily Questions", staked: true, stake: 40000n * UNIT, week: 6, weekStake: 39000n * UNIT, nextStake: 0n, nextWeek: 0 }, { id: 2, name: "Producer Race", staked: false, stake: 0n, week: 6, weekStake: 0n, nextStake: 0n, nextWeek: 0 }, { id: 3, name: "Block Golf", staked: true, stake: 8250n * UNIT, week: 6, weekStake: 8250n * UNIT, nextStake: 0n, nextWeek: 0 }],
     qWeek: [{ address: A, answers: [{ question_id: 40, option: 1 }, { question_id: 41, option: 0 }] }, { address: B, answers: [] }, { address: C, answers: [{ question_id: 41, option: 1 }] }],
     qLastWeek: [{ address: A, answers: [{ question_id: 30, option: 1 }, { question_id: 31, option: 0 }] }, { address: D, answers: [{ question_id: 30, option: 1 }, { question_id: 31, option: 2 }] }, { address: E, answers: [{ question_id: 32, option: 0 }] }],
     qAll: [A, B, C, D, E],
@@ -95,7 +95,8 @@ test("checkStats refuses a bad file: text where a number belongs, a non-address,
   assert.ok(bad((s) => { s.staked.total = -1; }));
   assert.ok(bad((s) => { delete s.staked.games[0].counted; }), "#85: counted is required");
   assert.ok(bad((s) => { s.staked.games[0].counted = { vhp: 1, week: 6 }; }), "#85: counted keys in order");
-  assert.ok(bad((s) => { s.staked.games[0].counted.week = -1; }));
+  assert.ok(bad((s) => { s.staked.games[0].counted.week = 5; }), "#85: counted is always this vault week");
+  assert.ok(bad((s) => { delete s.staked.week; }));
   assert.ok(bad((s) => { s.staked.games[0].counted.vhp = -1; }));
   assert.ok(bad((s) => { s.v = 2; }));
 });
@@ -127,12 +128,12 @@ test("gather: the week from genesis_time and week_length at chain time, every pl
   };
   const reader = {
     state: async () => ({ time: String(T), config: { genesis_time: String(G), week_length: String(WL) }, totals: { total_stake: "4825012345678" } }),
-    games: async () => ({ games: [{ id: 1, name: "Daily Questions", staked: true, stake: "4000000000000", week: "6", week_stake: "3900000000000" }] }),
+    games: async () => ({ games: [{ id: 1, name: "Daily Questions", staked: true, stake: "4000000000000", week: "1", week_stake: "3900000000000", next_stake: "100000000000", next_week: "2" }] }),
     question: async (id: number) => ({ question: { outcome: id === 30 ? 1 : 0 } }),
     players: (week: string) => pagePlayers(list, week),
   };
   const x = await gather(T, reader, "/nonexistent", []);
-  assert.deepEqual(x.week, { start: G + 2 * WL, end: G + 3 * WL });
+  assert.deepEqual(x.week, { start: G + 2 * WL, end: G + 3 * WL, n: 2 });
   assert.equal(x.qAll.length, 120, "every page read");
   assert.deepEqual([...new Set(seen.map((a) => a.week))], ["2", "1"], "this week and last week only");
   assert.equal(x.qWeek.filter((r) => r.answers.length).length, 3);
@@ -140,7 +141,8 @@ test("gather: the week from genesis_time and week_length at chain time, every pl
   assert.equal(x.totalStake, 4825012345678n);
   const s = buildStats(x);
   assert.equal(checkStats(s), null); assert.equal(s.staked.total, 48250.12); assert.equal(s.top.questions.length, 1);
-  assert.deepEqual(s.staked.games[0].counted, { week: 6, vhp: 39000 }, "#85: week and week_stake come from list_games");
+  assert.deepEqual(s.staked.games[0].counted, { week: 2, vhp: 40000 }, "#85: a game last touched in week 1 rolls its waiting stake into week 2");
+  assert.equal(s.staked.week, 2);
 });
 
 // ── Repo Lens #C-9 ──
@@ -185,7 +187,7 @@ test("C9-4: past the page cap the count is flagged as a lower bound", async () =
 test("C9-5 / C9-7: one name rule everywhere; a malformed board row is dropped, not the whole file", () => {
   for (const ch of ["<", ">", "\u0000", "؜", "​", "‮", " ", " ", "⁠", "⁤", "⁦", "﻿", "ㅤ"]) assert.ok(BAD_NAME.test("Game" + ch), JSON.stringify(ch));
   assert.ok(!BAD_NAME.test("Daily Questions"));
-  const s = buildStats(inputs({ games: [{ id: 4, name: "Golf⁠", staked: true, stake: 5n * UNIT, week: 6, weekStake: 5n * UNIT }] }));
+  const s = buildStats(inputs({ games: [{ id: 4, name: "Golf⁠", staked: true, stake: 5n * UNIT, week: 6, weekStake: 5n * UNIT, nextStake: 0n, nextWeek: 0 }] }));
   assert.deepEqual(s.staked.games, [{ id: 4, name: "Game 4", vhp: 5, counted: { week: 6, vhp: 5 } }]); assert.equal(checkStats(s), null);
   const bad = buildStats(inputs({ raceBoard: board([{ a: A, pts: 3.5, picks: 2 }, { a: D, pts: 1, picks: 1e9 }, { a: B, pts: 2, picks: 3 }], []) }));
   assert.equal(checkStats(bad), null); assert.equal(bad.plays.racePicks, 3);
@@ -271,4 +273,18 @@ test("M-894: players per game (byGame) from each game's own board; a stale week 
   assert.deepEqual(s.byGame.vs, { week: 0, lastWeek: 0 }, "no board: 0");
   assert.equal(checkStats({ ...s, byGame: { ...s.byGame, extra: { week: 1, lastWeek: 1 } } }), "byGame");
   assert.equal(checkStats({ ...s, byGame: { ...s.byGame, vs: { week: -1, lastWeek: 0 } } }), "byGame vs");
+});
+
+test("#85 R-391-1: the stake counted this week follows the vault's lazy roll (Kpred.ts gameRoll)", () => {
+  const U = 100000000n;
+  // (a) quiet game: last touched in week 5 with 100 counted and 20 waiting from week 6; now week 6 → 120
+  assert.equal(countedFor({ week: 5, weekStake: 100n * U, nextStake: 20n * U, nextWeek: 6 }, 6), 120n * U);
+  // (b) the same, but the 20 waits for week 7 → still 100 in week 6
+  assert.equal(countedFor({ week: 5, weekStake: 100n * U, nextStake: 20n * U, nextWeek: 7 }, 6), 100n * U);
+  // (c) touched this week: week_stake as is (anything waiting is for a later week)
+  assert.equal(countedFor({ week: 6, weekStake: 100n * U, nextStake: 20n * U, nextWeek: 7 }, 6), 100n * U);
+  // end to end: the published row uses this week's number for a quiet game
+  const s = buildStats(inputs({ games: [{ id: 7, name: "Producer Race", staked: true, stake: 120n * U, week: 5, weekStake: 100n * U, nextStake: 20n * U, nextWeek: 6 }] }));
+  assert.deepEqual(s.staked.games[0].counted, { week: 6, vhp: 120 });
+  assert.equal(checkStats(s), null);
 });

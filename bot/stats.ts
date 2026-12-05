@@ -43,11 +43,11 @@ export type Answer = { question_id: number; option: number };
 export type QRow = { address: string; answers: Answer[] };
 export type Inputs = {
   now: number;
-  week: { start: number; end: number };                    // the current week (Monday 00:00 UTC to the next)
+  week: { start: number; end: number; n?: number };        // the current week (Monday 00:00 UTC to the next); n = the vault's week number
   totalStake: bigint;                                      // vault totals.total_stake (8 decimals)
   seedVhp: bigint | null;                                  // vault totals.seed_vhp (the seed VHP that never plays); null when unreadable
   rewardsSoFar: bigint | null;                             // block rewards earned since the last close, after the 5% fee, not yet split; null when the balances are unreadable
-  games: { id: number; name: string; staked: boolean; stake: bigint; week: number; weekStake: bigint }[];   // stake now; week_stake = counted for `week` (#85)
+  games: { id: number; name: string; staked: boolean; stake: bigint; week: number; weekStake: bigint; nextStake: bigint; nextWeek: number }[];   // stake now + the vault's count fields (#85)
   qWeek: QRow[];                                           // Daily Questions players this week, with their answers
   qLastWeek: QRow[];
   qAll: string[];                                          // every Daily Questions player ever (week 0)
@@ -151,7 +151,7 @@ export function buildStats(x: Inputs) {
     week: { start: week.start, end: week.end },
     players: { week: thisWeek.size, lastWeek: lastWeek.size, allTime: all.size, today: todayPlayers.size },
     plays: { answers, racePicks, blockxPicks, total: answers + racePicks + blockxPicks },
-    staked: { total: round2(vhp(x.totalStake)), games: x.games.filter((g) => g.staked).map((g) => ({ id: g.id, name: BAD_NAME.test(String(g.name)) ? `Game ${g.id}` : String(g.name).slice(0, 40), vhp: round2(vhp(g.stake)), counted: { week: g.week, vhp: round2(vhp(g.weekStake)) } })) },
+    staked: { total: round2(vhp(x.totalStake)), week: week.n ?? 0, games: x.games.filter((g) => g.staked).map((g) => ({ id: g.id, name: BAD_NAME.test(String(g.name)) ? `Game ${g.id}` : String(g.name).slice(0, 40), vhp: round2(vhp(g.stake)), counted: { week: week.n ?? 0, vhp: round2(vhp(countedFor(g, week.n ?? 0))) } })) },
     // The pool card (Hub): the seed VHP, and this week's block rewards so far after the flat 5% fee. null = unknown, never 0.
     seed: { vhp: x.seedVhp === null ? null : round2(vhp(x.seedVhp)) },
     rewards: { soFar: x.rewardsSoFar === null ? null : round2(vhp(x.rewardsSoFar)) },
@@ -177,8 +177,8 @@ export function checkStats(s: any): string | null {
   if (!s || s.v !== 1 || typeof s.updated !== "string" || s.updated.length > 40) return "top level";
   if (!int(s.players?.week) || !int(s.players?.lastWeek) || !int(s.players?.allTime) || !int(s.players?.today)) return "players";
   if (!["answers", "racePicks", "blockxPicks", "total"].every((k) => int(s.plays?.[k]))) return "plays";
-  if (!num(s.staked?.total) || !Array.isArray(s.staked.games) || s.staked.games.length > 20) return "staked";
-  for (const g of s.staked.games) if (!int(g.id) || typeof g.name !== "string" || !g.name || g.name.length > 40 || BAD_NAME.test(g.name) || !num(g.vhp) || !g.counted || Object.keys(g.counted).join() !== "week,vhp" || !int(g.counted.week) || !num(g.counted.vhp)) return "staked game";
+  if (!num(s.staked?.total) || !int(s.staked.week) || !Array.isArray(s.staked.games) || s.staked.games.length > 20) return "staked";
+  for (const g of s.staked.games) if (!int(g.id) || typeof g.name !== "string" || !g.name || g.name.length > 40 || BAD_NAME.test(g.name) || !num(g.vhp) || !g.counted || Object.keys(g.counted).join() !== "week,vhp" || g.counted.week !== s.staked.week || !num(g.counted.vhp)) return "staked game";
   if (!(s.week && Number.isInteger(s.week.start) && Number.isInteger(s.week.end) && s.week.end > s.week.start)) return "week";
   if (!(s.blocks && (s.blocks.vault24h === null || int(s.blocks.vault24h)))) return "blocks";
   if (!(s.seed && Object.keys(s.seed).join() === "vhp" && (s.seed.vhp === null || num(s.seed.vhp)))) return "seed";
@@ -265,6 +265,13 @@ export type Reader = Pick<ReturnType<typeof vaultReader>, "state" | "games" | "q
 /** The seed VHP and this week's block rewards so far, from get_state, the same sums as `bot status` (bot/bot.ts):
  *  holdings (VHP + KOIN) minus everything owed is what was earned since the last close; the weeks carried over from a week
  *  with no winner aren't this week's; the flat 5% fee comes off the rest. null when a figure can't be read: never 0. */
+/** #85 (Review R-391-1): the stake counted for the vault week w, by the vault's own lazy roll (Kpred.ts gameRoll/weightFor):
+ *  a game nobody touched this week still holds an older `week`, and deposits waiting for week `next_week` count from then. */
+export function countedFor(g: { week: number; weekStake: bigint; nextStake: bigint; nextWeek: number }, w: number): bigint {
+  if (g.week >= w) return g.weekStake;
+  return g.weekStake + (g.nextStake > 0n && g.nextWeek <= w ? g.nextStake : 0n);
+}
+
 export function poolFigures(st: any): { seedVhp: bigint | null; rewardsSoFar: bigint | null } {
   const t = st?.totals, big = (v: any) => BigInt(v || 0);
   const seedVhp = t && t.seed_vhp !== undefined ? big(t.seed_vhp) : null;
@@ -282,8 +289,9 @@ export async function gather(now: number, v: Reader, dataDir: string, openQs = o
   const c = st.config || {}, g = Number(c.genesis_time || 0), wl = Number(c.week_length || 0) || WEEK, t = Number(st.time || 0) || now;
   if (!(g > 0)) throw new Error("the vault's genesis_time couldn't be read");
   const w = t <= g ? 0 : Math.floor((t - g) / wl);
-  const week = { start: g + w * wl, end: g + (w + 1) * wl };
-  const games = ((await v.games()).games || []).map((g: any) => ({ id: Number(g.id), name: String(g.name || ""), staked: !!g.staked, stake: BigInt(g.stake || 0), week: Number(g.week || 0), weekStake: BigInt(g.week_stake || 0) }));
+  const week = { start: g + w * wl, end: g + (w + 1) * wl, n: w };
+  const games = ((await v.games()).games || []).map((g: any) => ({ id: Number(g.id), name: String(g.name || ""), staked: !!g.staked, stake: BigInt(g.stake || 0),
+    week: Number(g.week || 0), weekStake: BigInt(g.week_stake || 0), nextStake: BigInt(g.next_stake || 0), nextWeek: Number(g.next_week || 0) }));
   // list_players pages through every player the vault knows (stakers and answerers, any week); `week` only picks
   // which week's entry (answers) comes with each row (contracts/vault/assembly/Kpred.ts). So the all-time list is the same pages.
   const qWeek = await v.players(String(w));
