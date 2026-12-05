@@ -341,6 +341,7 @@ message close_week_arguments {
 message close_week_result {
   uint64 gain = 1 [jstype = JS_STRING];
   uint64 pot = 2 [jstype = JS_STRING];
+  uint32 pages_left = 3;                              // v6.2: more close_week sends needed for this week (0 = closed)
 }
 
 // @description After settlement ends: find the winners (top 30% of eligible players with points, ties included). Weeks finalize in order, a page of places per call. Also happens automatically.
@@ -813,3 +814,21 @@ message claim_fee_vhp_arguments {
 }
 
 message claim_fee_vhp_result {}
+
+// v6.2 (D-1091): a paged close. One entry per game, as the plan's first send found it; `next` is the next game to write.
+message close_plan_entry {
+  uint32 id = 1;
+  bool earns = 2;
+  uint64 bucket = 3 [jstype = JS_STRING];
+  uint64 got = 4 [jstype = JS_STRING];                // its free prize funded this week
+  uint64 rolled = 5 [jstype = JS_STRING];             // its rollover when the plan was made (used now)
+  uint64 held = 6 [jstype = JS_STRING];               // its season prize held when the plan was made
+}
+
+message close_plan_object {
+  uint64 week = 1 [jstype = JS_STRING];
+  uint32 next = 2;
+  uint64 gain = 3 [jstype = JS_STRING];
+  uint64 pot = 4 [jstype = JS_STRING];
+  repeated close_plan_entry games = 5;
+}

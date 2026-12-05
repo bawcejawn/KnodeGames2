@@ -26,8 +26,12 @@ test("the pinned emergency vault build matches deployment.json and docs/KEYS.md 
   const em = hashes.emergency?.vault;
   assert.ok(em, "contracts/hashes.json has no emergency.vault entry");
   assert.match(em.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(JSON.parse(read("game-data/deployment.json")).safeWasmSha256, em.sha256);
-  assert.ok(keys.includes(em.sha256), "docs/KEYS.md lacks the emergency build hash");
+  // v6.2: while an upgrade is planned, `sha256` is the new source's emergency build and `liveSha256` the one for the
+  // code on chain now; deployment.json and docs/KEYS.md keep the live one until the upload.
+  const live = em.liveSha256 ?? em.sha256;
+  assert.match(live, /^[0-9a-f]{64}$/);
+  assert.equal(JSON.parse(read("game-data/deployment.json")).safeWasmSha256, live);
+  assert.ok(keys.includes(live), "docs/KEYS.md lacks the emergency build hash");
   assert.match(JSON.parse(read("contracts/vault/package.json")).scripts[em.script], /build-safe/);
 });
 

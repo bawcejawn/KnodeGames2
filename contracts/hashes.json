@@ -3,7 +3,8 @@
   "vault": {
     "address": "1Mpmf2ERhjYpX7CCiM11WERuM4j17uT1sr",
     "live": "11043e1fde1d8d7dbac75e9e5e788d058a7116b0dab6149fc09ecdc7b1c4258b",
-    "source": "11043e1fde1d8d7dbac75e9e5e788d058a7116b0dab6149fc09ecdc7b1c4258b"
+    "source": "d5aefa1f93e75c367e34768ae64c1614c9c0c96448893de34567ff0a5566ab6e",
+    "note": "v6.2 (D-1091: 32 games, paged close) planned: source differs from live until the upload (Sat 12 Dec at the earliest). Rollback after the upload: only the v6.2 withdrawals-only build (emergency.vault.sha256), never v6.1 (RL5 C-1)."
   },
   "desk": {
     "address": "1FKTpXBhhHEbu5vVchM8UsVbAvPArJsRmR",
@@ -29,8 +30,9 @@
     "vault": {
       "script": "build:safe",
       "file": "build/safe/contract.wasm",
-      "sha256": "04c27c1acde570b97a430dea403d41aab47e083ae30115353ee5f89932dad0bb",
-      "note": "The withdrawals-only vault build (SAFE_MODE = true), pinned as safeWasmSha256 in game-data/deployment.json and in docs/KEYS.md."
+      "sha256": "a9b74c3108c1e36b9d7a8fa379d887fcdf52ae7d66ea0a6d915521911105bfd7",
+      "note": "The withdrawals-only vault build (SAFE_MODE = true) of this source (v6.2). liveSha256 = v6.1's, still the one to use until v6.2 is on chain (pinned as safeWasmSha256 in game-data/deployment.json and in docs/KEYS.md). After the v6.2 upload the rollback is ONLY this v6.2 build, never v6.1 (RL5 C-1).",
+      "liveSha256": "04c27c1acde570b97a430dea403d41aab47e083ae30115353ee5f89932dad0bb"
     }
   }
 }

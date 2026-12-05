@@ -72,6 +72,8 @@ const MIN_ANSWER_DIVISOR: u64 = 168;
 let finalizePage: u32 = 500;
 /** Test hook: a smaller page, to exercise paged finalization with a few players. */
 export function testSetFinalizePage(n: u32): void { if (BUILD_FOR_TESTING) finalizePage = n; }
+/** Test hook (v6.2): close up to this many games in one send, to compare a paged close with the one-send close. */
+export function testSetOneStepGames(n: i32): void { if (BUILD_FOR_TESTING) oneStepGames = n; }
 // v6 rule week (+1) that init sets. Mainnet's contract was initialised long ago (the upgrade sets it on its first
 // write instead); tests of the older rules keep them by default, and the v6 tests switch v6 on from week 0.
 let initV6Rule: u64 = BUILD_FOR_TESTING ? 1_000_000 : 1;
@@ -109,8 +111,14 @@ const S_GPLAYERS: u32 = 11;
 const S_GENTRIES: u32 = 12;
 const S_GWEEKS: u32 = 13;
 const S_GBUCKETS: u32 = 14;
+const S_CLOSE_PLAN: u32 = 15;                  // v6.2: a paged close's plan, by week (deleted when its last page is written)
 const Q_GAME: u32 = 1;                         // the question game
-const MAX_GAMES: u32 = 12;                     // games besides the question game, so every close stays bounded
+const MAX_GAMES: u32 = 32;                     // games besides the question game (v6.2, D-1091: 12 → 32, paged close)
+// v6.2 (D-1091): with up to this many games (the question game included) a close is one send, exactly as in v6.1. With
+// more, the first close_week fixes the whole week's split (the plan) and writes the first CLOSE_PAGE games; each
+// further close_week (or the operator's overdue step) writes the next CLOSE_PAGE, and the last one closes the week.
+let oneStepGames: i32 = 13;
+const CLOSE_PAGE: i32 = 8;
 const MAX_GAME_POINTS: u32 = 255;              // other games' weekly points: 1 to 255
 const MAX_ROWS: i32 = 50;                      // results per post_results call
 const MAX_PRIZE_WINNERS: u32 = 10;             // wallets per free-prize place
@@ -208,6 +216,7 @@ export class Kpred {
   gentries: Storage.Map<Uint8Array, kpred.gentry_object> = new Storage.Map(System.getContractId(), S_GENTRIES, kpred.gentry_object.decode, kpred.gentry_object.encode, null);
   gweeks: Storage.Map<Uint8Array, kpred.gweek_object> = new Storage.Map(System.getContractId(), S_GWEEKS, kpred.gweek_object.decode, kpred.gweek_object.encode, () => new kpred.gweek_object());
   gbuckets: Storage.Map<Uint8Array, kpred.bucket_object> = new Storage.Map(System.getContractId(), S_GBUCKETS, kpred.bucket_object.decode, kpred.bucket_object.encode, () => new kpred.bucket_object());
+  closePlans: Storage.Map<Uint8Array, kpred.close_plan_object> = new Storage.Map(System.getContractId(), S_CLOSE_PLAN, kpred.close_plan_object.decode, kpred.close_plan_object.encode, null);
 
   // ═══════════════════════ helpers ═══════════════════════
 
@@ -1577,6 +1586,8 @@ export class Kpred {
    *  free prizes first (players' rewards never do); the rest goes to the games by their players' stake that week, each
    *  stake counted at its lowest; every game's bucket also gets back its own earlier rollover. */
   closeV6(c: kpred.config_object, week: u64, h: u64): kpred.close_week_result {
+    const plan = this.closePlans.get(u64Key(week));
+    if (plan != null) return this.closePage(c, week, h, plan);
     const t = this.totals.get()!;
     this.accrue(t);
     const holdings = Tokens.vhpBalance(this.contractId) + Tokens.koinBalance(this.contractId);
@@ -1623,9 +1634,13 @@ export class Kpred {
     let prizeReleased: u64 = 0;                       // a stopped game's season prize so far: back to the pool, fee-free
     const weight = new Array<u64>(n);
     let weightTotal: u64 = 0;
+    const rolledAt = new Array<u64>(n);               // v6.2 paged close: each game's rollover and season prize as the
+    const heldAt = new Array<u64>(n);                 // plan found them (later pages move exactly these amounts)
     for (let i = 0; i < n; i++) {
       const g = list[i];
       weight[i] = 0;
+      rolledAt[i] = g.rolled;
+      heldAt[i] = g.prize_held;
       if (!this.gameEarns(g, week)) {
         split += g.rolled; rolledUsed += g.rolled; g.rolled = 0;
         prizeReleased += g.prize_held; g.prize_held = 0;
@@ -1639,6 +1654,8 @@ export class Kpred {
       given += bucket[i];
     }
     bucket[0] += split - given;                       // rounding (or no stake anywhere): the question game
+    if (n > oneStepGames) return this.closePlanStart(c, t, week, h, list, bucket, got, rolledAt, heldAt,
+      gain, fee, pot, prizes, split, seedPart, prizeReleased);
     // 3. Write every game's week.
     const wkKey = u64Key(week);
     const wk = this.weeks.get(wkKey)!;
@@ -1693,6 +1710,115 @@ export class Kpred {
     r.gain = gain;
     r.pot = pot;
     return r;
+  }
+
+  /** v6.2 paged close, first send: the whole week's split is fixed here, from one reading of every game (the same
+   *  math as the one-send close above). The vault's totals move now, in full, so the books balance after every page
+   *  (assertSolvent); only the games' own records wait for their page. The week counts as closed (finalize, results'
+   *  finalize, the next close) only when the last page is written. */
+  closePlanStart(c: kpred.config_object, t: kpred.totals_object, week: u64, h: u64, list: Array<kpred.game_object>, bucket: Array<u64>,
+    got: Array<u64>, rolledAt: Array<u64>, heldAt: Array<u64>, gain: u64, fee: u64, pot: u64, prizes: u64, split: u64,
+    seedPart: u64, prizeReleased: u64): kpred.close_week_result {
+    const n = list.length;
+    const plan = new kpred.close_plan_object();
+    plan.week = week;
+    plan.next = 0;
+    plan.gain = gain;
+    plan.pot = pot;
+    let rolledUsed: u64 = 0;
+    for (let i = 0; i < n; i++) {
+      const e = new kpred.close_plan_entry();
+      e.id = list[i].id;
+      e.earns = this.gameEarns(list[i], week);
+      e.bucket = bucket[i];
+      e.got = got[i];
+      e.rolled = rolledAt[i];
+      e.held = heldAt[i];
+      rolledUsed += rolledAt[i];                      // every game's rollover is used: by its bucket, or released
+      plan.games.push(e);
+    }
+    t.acc_player_lo = 0; t.acc_player_hi = 0; t.acc_house_lo = 0; t.acc_house_hi = 0;
+    t.acc_seed_lo = 0; t.acc_seed_hi = 0;
+    t.rolled_over = prizeReleased;
+    t.games_rolled = this.less(t.games_rolled, rolledUsed, "rolled-over buckets");
+    t.fee_vhp += fee;
+    t.pots_outstanding = this.less(t.pots_outstanding + pot + rolledUsed, prizeReleased, "unpaid rewards");
+    t.total_gain += gain;
+    this.totals.put(t);                               // weeks_closed moves with the last page
+    const wkKey = u64Key(week);
+    const wk = this.weeks.get(wkKey)!;
+    wk.gain = gain;
+    wk.fee = 0;
+    wk.fee_vhp = fee;
+    wk.prizes = prizes;
+    wk.split = split;
+    wk.seed_part = seedPart;
+    wk.retained = 0;
+    wk.house_ppm = 0;
+    wk.reward_rule = true;
+    wk.prize_v6 = true;
+    this.weeks.put(wkKey, wk);
+    return this.closePage(c, week, h, plan);
+  }
+
+  /** v6.2 paged close: write the next CLOSE_PAGE games of the plan; the last page closes the week. Each game's record
+   *  is read fresh and moves by exactly the planned amounts, so anything that happened between pages (a deposit, a
+   *  withdrawal, an older week's rollover) is kept. */
+  closePage(c: kpred.config_object, week: u64, h: u64, plan: kpred.close_plan_object): kpred.close_week_result {
+    const wkKey = u64Key(week);
+    const n = plan.games.length;
+    const from = <i32>plan.next;
+    const to = from + CLOSE_PAGE < n ? from + CLOSE_PAGE : n;
+    for (let i = from; i < to; i++) {
+      const e = plan.games[i];
+      const g = this.games.get(u32Key(e.id))!;
+      g.rolled = this.less(g.rolled, e.rolled, "a game's rollover");
+      if (!e.earns) {
+        g.prize_held = this.less(g.prize_held, e.held, "a game's season prize");
+      } else if (g.id == Q_GAME && !this.v61Rule(c, week)) {
+        const wk = this.weeks.get(wkKey)!;
+        const qpot = e.bucket + e.rolled + e.got;
+        wk.pot = qpot;
+        wk.pot_free = e.got;
+        wk.pot_a = bps(qpot - e.got, V5_BASKET_A_BPS);
+        wk.pot_b = qpot - wk.pot_a - e.got;
+        this.weeks.put(wkKey, wk);
+      } else {
+        const gk = this.gweekKey(g.id, week);
+        const gw = this.gweeks.get(gk)!;
+        gw.closed = true;
+        gw.bucket = e.bucket + e.rolled;
+        if (this.seasonEnds(g, week)) { gw.prize = e.got + e.held; g.prize_held = this.less(g.prize_held, e.held, "a game's season prize"); }
+        else { gw.prize = 0; g.prize_held += e.got; }
+        this.gweeks.put(gk, gw);
+      }
+      this.games.put(u32Key(g.id), g);
+    }
+    const r = new kpred.close_week_result();
+    r.gain = plan.gain;
+    r.pot = plan.pot;
+    if (to < n) {
+      plan.next = <u32>to;
+      this.closePlans.put(wkKey, plan);
+      r.pages_left = <u32>((n - to + CLOSE_PAGE - 1) / CLOSE_PAGE);
+      return r;
+    }
+    this.closePlans.remove(wkKey);
+    const t = this.totals.get()!;
+    t.weeks_closed += 1;
+    this.totals.put(t);
+    const wk = this.weeks.get(wkKey)!;
+    wk.closed = true;
+    wk.settle_start = h;
+    wk.settle_end = h + c.settle_length;
+    this.weeks.put(wkKey, wk);
+    r.pages_left = 0;
+    return r;
+  }
+
+  /** Whether week `w`'s paged close is still running (its games' results can't be finalized until it is done). */
+  closing(w: u64): bool {
+    return this.closePlans.get(u64Key(w)) != null;
   }
 
   // ───────────── stakes in other games ─────────────
@@ -2125,7 +2251,7 @@ export class Kpred {
     const g = this.resultsGame(c, args.game, args.week);
     const gk = this.gweekKey(args.game, args.week);
     const gw = this.gweeks.get(gk)!;
-    System.require(gw.closed, "the vault has not closed that week yet");
+    System.require(gw.closed && !this.closing(args.week), "the vault has not closed that week yet");
     System.require(!gw.finalized, "already finalized");
     const now = this.now();
     let roll = gw.voided;
@@ -2310,7 +2436,7 @@ export class Kpred {
     System.require(args.staked || args.free_prize, "a game needs a stake bucket, a free prize, or both");
     System.require(args.season_weeks <= MAX_SEASON_WEEKS, "a prize season is 1 to 4 weeks");
     const g = this.games.get(u32Key(args.game));
-    if (g == null) System.require(c.game_count < MAX_GAMES, "at most 12 games besides the question game");
+    if (g == null) System.require(c.game_count < MAX_GAMES, "at most 32 games besides the question game");
     else {
       System.require(!g.active, "that game is running: deactivate it first");
       // Audit V6-10: players' stake stays in a game until they take it out; it can't stop being a staked game first.
@@ -2344,7 +2470,7 @@ export class Kpred {
     let g = this.games.get(pk);
     const from = this.weekOf(c, now) + 1;
     if (g == null) {
-      System.require(c.game_count < MAX_GAMES, "at most 12 games besides the question game");
+      System.require(c.game_count < MAX_GAMES, "at most 32 games besides the question game");
       c.game_count += 1;
       this.config.put(c);
       g = new kpred.game_object();
