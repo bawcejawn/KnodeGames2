@@ -140,6 +140,7 @@ function start() {
             el("p", { class: "note vs-hidden", text: "Each matchup's line stays hidden until picks lock. You see names and this week's blocks only." })),
           el("p", { class: "vs-card-tools" },
             step > 0 ? el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { steps.set(d, step - 1); render(); } }, "Back") : "",
+            el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { draft.set(d, new Set(draft.get(d) || [])); steps.set(d, step + 1); render(); } }, "Skip"),
             el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { draft.set(d, new Set(draft.get(d) || [])); steps.set(d, n); render(); } }, "Knode Games beats all the rest")));
       } else {
         box.append(bar, el("div", { class: "vs-match vs-done" },
@@ -178,7 +179,16 @@ function start() {
     $("days").replaceChildren(...(days.length ? days.map(dayCard) : [el("p", { class: "note", text: "No day is open for picks right now." })]),
       el("p", { class: "vs-send" }, el("button", { type: "button", class: "btn btn-primary", id: "send", onclick: send }, me() ? `Send my picks (${Math.min(draft.size, 10)} of 10)` : "Connect a wallet"), el("small", { class: "vs-pays", id: "vs-pays", text: whoPays(Math.min(draft.size, 10)) })));   // D-1095: always in view (pinned on a phone), max 10 per send
     sendBtn(); if (!me()) $("send").disabled = false;
+    chips(days);
     renderResults();
+  }
+  /** The hero's chip: when the first open day locks (ET). (The free-to-play line is the shared who-pays pill.) Page-only. */
+  function chips(days) {
+    const c = $("vs-chips"); if (!c) return;
+    if (!days.length) { c.hidden = true; return; }
+    const t = new Date(V.locksAt(days[0])).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+    c.replaceChildren(el("span", { class: "vs-chip", text: `Locks ${t} ET` }));
+    c.hidden = false;
   }
   function renderResults() {
     const out = [];

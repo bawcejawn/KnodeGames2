@@ -110,3 +110,4 @@ tests/audit/testchain-scenarios.test.ts
 tests/audit/site.home-fold-68.test.mjs
 tests/audit/testchain-game20.test.ts
 tests/audit/site.share-link-72.test.mjs
+tests/audit/site.vs-arena.test.mjs
