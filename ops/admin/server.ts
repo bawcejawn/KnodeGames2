@@ -21,9 +21,10 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { spawn, exec, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { ACTIONS, AREAS, KINDS, commandFor } from "./actions.ts";
-import { GAMES, VARIABLES, VARIABLES_URL, STANDARD_STEPS, LAUNCH, LAUNCH_AS_OF, OTHER_GAMES } from "./switches.ts";
-import { recorderRows, siteData, readCalendar } from "./health.ts";
+import { ACTIONS, commandFor } from "./actions.ts";
+import { buildCatalog } from "./catalog.ts";
+import { recorderRows, siteData, readCalendar, entryRules } from "./health.ts";
+import { DROPPED, keyNames } from "./doors.ts";
 
 // The repo folder (this file is ops/admin/server.ts): commands run from here, so bot/… and .env are found (audit AB-073).
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -35,23 +36,12 @@ const previews = new Map<string, number>();   // action + values → time of its
 let busy = false;
 
 const page = fs.readFileSync(path.join(ROOT, "ops", "admin", "index.html"), "utf8");
-// What the page shows: every area of the platform, the kinds of control, and each action with its plain-words fields
-// and the command it runs (with {placeholders} for the values). The patterns stay on the server, which checks them.
 // Which version of the page this is (shown at the top), so it's easy to tell an old copy from a new one.
 const VERSION = (() => {
   const git = (...a: string[]) => { try { return execFileSync("git", a, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
   return { branch: git("rev-parse", "--abbrev-ref", "HEAD") || "unknown", commit: git("rev-parse", "--short", "HEAD") || "unknown", date: git("log", "-1", "--format=%cd", "--date=format:%d %b %Y %H:%M") };
 })();
-const catalog = JSON.stringify({
-  version: VERSION, areas: AREAS, kinds: KINDS,
-  // Every game and every GitHub switch, for the "Games at a glance" and "All switches" screens (plain data, no keys).
-  games: GAMES, otherGames: OTHER_GAMES, launchAsOf: LAUNCH_AS_OF, variables: VARIABLES, variablesUrl: VARIABLES_URL, standardSteps: STANDARD_STEPS, launch: LAUNCH,
-  actions: ACTIONS.map(({ id, area, kind, label, what, when, signer, effect, timing, step, tool, params, sends, args, done }) => ({
-    id, area, kind, label, what, when, signer, effect, timing, step, sends, done,
-    testnet: args.includes("--testnet"), command: `npm run ${tool} -- ${args.join(" ")}`,
-    params: (params ?? []).map(({ name, label, hint, choices, value }) => ({ name, label, hint, choices, value })),
-  })),
-});
+const catalog = JSON.stringify(buildCatalog(VERSION));
 
 function run(tool: string, argv: string[]): Promise<{ code: number; output: string }> {
   return new Promise((resolve) => {
@@ -90,8 +80,18 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && url.pathname === "/api/actions") return send(res, 200, catalog);
   // Read-only rows (M-593): the calendar file on this PC, and public files read without a token. They never run a command.
   if (req.method === "GET" && url.pathname === "/api/calendar") return send(res, 200, JSON.stringify(readCalendar(ROOT)));
+  // Wallets and keys (v2): which key SLOTS are filled in .env, as names and yes/no. A value never leaves this function.
+  if (req.method === "GET" && url.pathname === "/api/keys") {
+    let text = "";
+    try { text = fs.readFileSync(path.join(ROOT, ".env"), "utf8"); } catch { /* no .env: every slot shows as missing */ }
+    return send(res, 200, JSON.stringify({ env: fs.existsSync(path.join(ROOT, ".env")), slots: keyNames(text) }));
+  }
   if (req.method === "GET" && url.pathname === "/api/health") {
     recorderRows().then((rows) => send(res, 200, JSON.stringify({ now: new Date().toISOString(), rows })), () => send(res, 500, '{"error":"could not read the recorders"}'));
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/api/entry") {
+    entryRules().then((d) => send(res, 200, JSON.stringify(d)), () => send(res, 500, '{"error":"could not read the entry rules"}'));
     return;
   }
   if (req.method === "GET" && url.pathname === "/api/site") {
@@ -104,7 +104,7 @@ const server = http.createServer((req, res) => {
   req.on("end", async () => {
     let msg: any;
     try { msg = JSON.parse(body); } catch { return send(res, 400, '{"error":"bad request"}'); }
-    const a = ACTIONS.find((x) => x.id === msg?.action);
+    const a = ACTIONS.find((x) => x.id === msg?.action && !DROPPED[x.id]);
     if (!a) return send(res, 400, '{"error":"unknown action"}');
     const cmd = commandFor(a, msg.values ?? {});
     if ("error" in cmd) return send(res, 400, JSON.stringify({ error: cmd.error }));
