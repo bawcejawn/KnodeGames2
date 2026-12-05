@@ -831,7 +831,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 1,
+      "chainDataHash": "0x32521d63b00f00f9c24e40ec2f265d19bf541f6febb15131641f90f6c73ee344"
     },
     {
       "id": "W006-D4-4",
