@@ -87,6 +87,8 @@ tests/audit/pick-basket.test.mjs
 tests/audit/ci-fast-list-d1031.test.mjs
 tests/audit/site.batch-own-mana.hub-f1.test.mjs
 tests/audit/site.results-last-length.test.mjs
+tests/audit/admin.followup-m629.test.ts
+tests/audit/admin.v2-doors.test.ts
 tests/audit/resolver.decided-boost.AB-059.test.ts
 tests/audit/code-watch.AB-057.test.ts
 tests/audit/identical-picks.AB-061.test.ts
@@ -107,3 +109,4 @@ tests/audit/picks-watch.H2.test.ts
 tests/audit/testchain-scenarios.test.ts
 tests/audit/site.home-fold-68.test.mjs
 tests/audit/testchain-game20.test.ts
+tests/audit/site.share-link-72.test.mjs

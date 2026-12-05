@@ -18,8 +18,8 @@ export const LATE_MIN = 90;
 
 /** Each recorder and the public file it rewrites when it publishes (its "updated" field is the time it was written). */
 export const RECORDERS = [
-  { id: "lastnode", name: "Last Node Standing", file: "games-data/lastnode/index.json", runs: "3 times an hour (:02, :22, :42), started by the Worker once #103 is live; until then by hand (D-799)" },
-  { id: "combo", name: "Combo Card", file: "games-data/combo/index.json", runs: "hourly at :52, once COMBO_ENABLED is on (by Sun 29 Nov)" },
+  { id: "lastnode", name: "Last Node Standing", file: "games-data/lastnode/index.json", runs: "3 times an hour, started by the Worker at :07, :22 and :37 once #103 is live; until then by hand (D-799)" },
+  { id: "combo", name: "Combo Card", file: "games-data/combo/index.json", runs: "hourly at :22 once COMBO_ENABLED is on (set Wed 25 Nov)" },
   { id: "race", name: "Producer Race", file: "race-data/index.json", runs: "hourly at :37" },
   { id: "blockx", name: "Who Signs Block X", file: "games-data/blockx/board.json", runs: "hourly at :47" },
 ] as const;
@@ -103,4 +103,35 @@ export function readCalendar(root: string): { error: string; calendar: any } {
     const error = checkCalendar(c);
     return { error, calendar: error ? null : c };
   } catch (e: any) { return { error: `ops/admin/calendar.json could not be read: ${e?.message ?? e}`, calendar: null }; }
+}
+
+/**
+ * Admin v2, "Game entry rules" and "Cancelled rounds" (owner OK, ADMIN-V2-KEEP-MERGE-DROP): read-only.
+ * More or Fewer's minimum expected blocks comes from its public index (games-data/overunder/index.json, written by
+ * its recorder) once New Games publishes these fields: { minExpected, minExpectedSource: "default" | "variable" |
+ * "fallback", cancelledThisWeek: { count, total, starts[] }, madeAt }. Until then the page shows the default, 2.
+ */
+export const OVERUNDER_INDEX = "games-data/overunder/index.json";
+export const OVERUNDER_DEFAULT_MIN = 2;
+export const RULER_MIN_GAMES = ["Producer Race", "Bracket", "Last Node Standing", "Fantasy", "Combo Card (each leg)", "Knode Games VS"] as const;
+
+export function entryRule(status: number | "error", body: any) {
+  const base = { file: OVERUNDER_INDEX, defaultMin: OVERUNDER_DEFAULT_MIN };
+  if (status === 404) return { ...base, state: "none" as const, minExpected: OVERUNDER_DEFAULT_MIN, source: "default", cancelled: null, madeAt: null };
+  if (status !== 200 || !body || typeof body !== "object") return { ...base, state: "error" as const, minExpected: null, source: null, cancelled: null, madeAt: null };
+  const n = Number(body.minExpected);
+  const published = Number.isInteger(n) && n >= 1;
+  const src = ["default", "variable", "fallback"].includes(body.minExpectedSource) ? body.minExpectedSource : null;
+  const c = body.cancelledThisWeek;
+  const cancelled = c && Number.isInteger(c.count) && Number.isInteger(c.total) ? { count: c.count, total: c.total, starts: Array.isArray(c.starts) ? c.starts.map(String).slice(0, 50) : [] } : null;
+  return {
+    ...base, state: !published ? ("unpublished" as const) : src === "fallback" ? ("fallback" as const) : ("ok" as const),
+    minExpected: published ? n : OVERUNDER_DEFAULT_MIN, source: published ? src ?? "default" : "default", cancelled,
+    madeAt: typeof body.madeAt === "string" ? body.madeAt : null,
+  };
+}
+
+export async function entryRules(base = process.env.ADMIN_DATA_BASE || DATA_BASE) {
+  const r = await getJson(base + OVERUNDER_INDEX);
+  return { overunder: entryRule(r.status, r.body), rulerGames: RULER_MIN_GAMES, rulerMin: 10 };
 }

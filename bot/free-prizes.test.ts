@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkSwitches, switchFor, prizeOn, setSwitch, empty, weekOf, weekStart, nearWeekEdge, withSeen, changeKey, TRUSTED, SEEN_GRACE_MS, GENESIS_MS, WEEK_MS, type Switches } from "./free-prizes.ts";
+import { checkSwitches, switchFor, prizeOn, setSwitch, empty, weekOf, weekStart, nearWeekEdge, withSeen, changeKey, TRUSTED, SEEN_GRACE_MS, KEEP_GONE_MS, goneChanges, unknownTiming, GENESIS_MS, WEEK_MS, type Switches } from "./free-prizes.ts";
 import { vaultResultsPass, type VaultCtx } from "./vault.ts";
 
 const HOUR = 3_600_000;
@@ -190,15 +190,18 @@ test("SEC-05: the changes published before the rule count by set; a file can't c
   assert.equal(switchFor(seenNow, 13, 6), false);
   assert.equal(switchFor(seenNow, 13, 7), true);
   assert.notEqual(checkSwitches({ v: 1, games: { "3": [{ from: 3, on: false, set: "2026-11-03T00:00:00Z", seen: 0 }] } }), "");
-  // a change dropped from the file is dropped from the bot's state
-  const st: Record<string, number> = { "3:9:true:2026-12-20T00:00:00.000Z": 1 };
+  // SEC-14: a change dropped from the file keeps its first-seen time (26 weeks), so re-adding it can't restart its clock
+  const gone = "3:9:true:2026-12-20T00:00:00.000Z";
+  const st: Record<string, number> = { [gone]: at(8) };
   withSeen(s, st, at(9));
-  assert.deepEqual(Object.keys(st), []);
+  assert.deepEqual(Object.keys(st), [gone]);
+  withSeen(s, st, at(8) + KEEP_GONE_MS + 1);
+  assert.deepEqual(Object.keys(st), [], "dropped only after 26 weeks");
 });
 
 test("vault bot (SEC-05): with its state, a backdated off pushed during week 3 can't stop week 3's free prize", async () => {
   const off = setSwitch(empty(), 3, false, at(2, 1)).next;              // backdated: set claims week 2
-  const memo: NonNullable<VaultCtx["memo"]> = {};
+  const memo: NonNullable<VaultCtx["memo"]> = { prizeSince: at(2, 0), prizeSeen: {} };   // the bot has run since week 2
   await run(() => off, { memo, hoursIntoNextWeek: 2 });                  // first stateful run: file read, change seen now
   const r = await run(() => off, { memo, hoursIntoNextWeek: 3 });        // second run: results unchanged → posted
   assert.deepEqual(r.methods, ["post_results", "post_prize_winners", "post_prize_winners", "seal_results"]);
@@ -211,4 +214,36 @@ test("vault bot (SEC-05): a change seen before its week started still switches t
   await run(() => off, { memo, hoursIntoNextWeek: 2 });
   const r = await run(() => off, { memo, hoursIntoNextWeek: 3 });
   assert.deepEqual(r.methods, ["post_results", "seal_results"]);
+});
+
+// ── SEC-14: a fresh bot state, and deleted changes ──
+test("SEC-14: goneChanges lists seen changes deleted from the file (never trusted ones)", () => {
+  const off = setSwitch(empty(), 3, false, at(2, 1)).next;
+  const seen: Record<string, number> = {};
+  withSeen(off, seen, at(2, 2));
+  assert.deepEqual(goneChanges(off, seen), []);
+  assert.deepEqual(goneChanges(empty(), seen), [changeKey(3, off.games["3"][0])]);
+  const again = withSeen(off, seen, at(5));                              // re-added later: keeps its first time
+  assert.equal(again!.games["3"][0].seen, at(2, 2));
+});
+
+test("SEC-14: unknownTiming is true only for a change first seen at the state's start that set alone would count", () => {
+  const off = setSwitch(empty(), 3, false, at(2, 1)).next;              // set in week 2, for week 3
+  const since = at(3, 10);                                               // the state started 10 h into week 3
+  const s = withSeen(off, {}, since);                                    // so it was first seen then
+  assert.equal(unknownTiming(s, 3, 3, since), true, "can't tell: hold for the owner");
+  assert.equal(unknownTiming(s, 3, 2, since), false, "week 2 doesn't depend on it");
+  assert.equal(unknownTiming(s, 7, 3, since), false, "other games unaffected");
+  assert.equal(unknownTiming(withSeen(off, {}, at(3, 10)), 3, 3, at(2, 0)), false, "seen after an older start: known late");
+  assert.equal(unknownTiming(withSeen(off, {}, at(2, 5)), 3, 3, at(2, 5)), false, "state started before the week: known in time");
+  assert.equal(unknownTiming(s, 3, 3, undefined), false, "no state: today's rule");
+});
+
+test("vault bot (SEC-14): a fresh state that first sees a week-3 change during week 3 holds the free winners", async () => {
+  const off = setSwitch(empty(), 3, false, at(2, 1)).next;
+  const memo: NonNullable<VaultCtx["memo"]> = {};                       // fresh state, first run 2 h into week 4
+  await run(() => off, { memo, hoursIntoNextWeek: 2 });
+  const r = await run(() => off, { memo, hoursIntoNextWeek: 3 });
+  assert.deepEqual(r.methods, ["post_results"], "staked points only; winners and seal held");
+  assert.match(r.problems.join("\n"), /first seen when the bot's state started/);
 });

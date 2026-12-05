@@ -19,7 +19,7 @@
   .banner.bad { border-color: var(--bad); color: var(--bad); }
   .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(0, 440px); gap: 20px; padding: 18px 24px 48px; max-width: 1560px; margin: 0 auto; }
   @media (max-width: 1250px) { .layout { grid-template-columns: 240px minmax(0, 1fr); } .out { grid-column: 1 / -1; position: static !important; } }
-  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; padding: 12px 16px 40px; } }
+  @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 40px; } main, .out { min-width: 0; } .tbl { display: block; overflow-x: auto; } pre { white-space: pre-wrap; word-break: break-word; } }
 
   /* sidebar */
   aside { position: sticky; top: 12px; align-self: start; max-height: calc(100vh - 24px); overflow: auto; }
@@ -31,6 +31,8 @@
   .area-btn[aria-current="true"] { background: var(--panel); border-color: var(--accent); }
   .area-btn .n { font-size: 12px; color: var(--muted); }
   .area-btn.planned { color: var(--muted); }
+  .area-btn.door-emergency { color: var(--bad, #b42318); font-weight: 600; }
+  details.side-old > summary { cursor: pointer; }
 
   /* pills and tags */
   .pill { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
@@ -322,12 +324,21 @@
     const rows = CAT.games.map((g) => {
       const area = CAT.areas.find((x) => x.id === g.area), names = gameVars(g).map((v) => v.name);
       const v = el("td", { class: "live-val dim" }, "Press Check everything"), pz = el("td", { class: "live-val dim" }, "Press Check everything");
-      cells[g.id] = { v, pz };
+      const rc = el("td", { class: "dim" }, "Reading…");
+      cells[g.id] = { v, pz, rc, area: g.area };
       return el("tr", {}, el("td", {}, el("b", {}, g.name), el("br"), el("span", { class: "dim" }, `game ${g.id}`)),
         el("td", {}, el("span", { class: "pill " + area.status }, STATUS[area.status])), v,
         el("td", {}, el("span", { class: "dim" }, `planned ${g.freePrize.toUpperCase()}`), el("br"), pz),
-        el("td", { class: "names" }, ...(names.length ? names.map((n) => el("code", {}, n)) : [el("span", { class: "dim" }, "none")])));
+        rc, el("td", { class: "names" }, ...(names.length ? names.map((n) => el("code", {}, n)) : [el("span", { class: "dim" }, "none")])));
     });
+    // The recorder column: on time (published in the last 90 minutes) or late, from Health checks (read-only).
+    api("/api/health").then((h) => {
+      for (const c of Object.values(cells)) {
+        const r = (h.rows || []).find((x) => x.id === c.area);
+        c.rc.textContent = r ? `${STATE[r.state] || r.state}${r.ageMin != null ? ` (${ago(r.ageMin)})` : ""}` : "No recorder of its own";
+        c.rc.className = r ? "st-" + r.state : "dim";
+      }
+    }, () => { for (const c of Object.values(cells)) c.rc.textContent = "Could not read"; });
     const line = (out, re) => { const m = {}; for (const l of out.split(/\r?\n/)) { const x = re.exec(l); if (x && !(x[1] in m)) m[x[1]] = x[2].trim(); } return m; };
     const checkBtn = el("button", { type: "button", class: "btn primary" }, "Check everything (read-only)");
     checkBtn.addEventListener("click", async () => {
@@ -376,7 +387,7 @@
     });
     return [
       el("div", { class: "btns" }, checkBtn),
-      el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...["Game", "Page", "In the vault", "Free prize (2 + 1 VHP)", "Its GitHub switches"].map((h) => el("th", {}, h)))), el("tbody", {}, ...rows)),
+      el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...["Game", "Page", "In the vault (staked?)", "Free prize (2 + 1 VHP)", "Recorder", "Its GitHub switches"].map((h) => el("th", {}, h)))), el("tbody", {}, ...rows)),
       el("div", { class: "kind" }, el("h3", {}, "Not in the vault's list yet"), el("p", {}, "Over Under joins the table above once Vault adds it to the vault's list; Knode Games VS is never a vault game.")),
       el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...["Game", "Page", "Vault", "Free prize (2 + 1 VHP)"].map((h) => el("th", {}, h)))), el("tbody", {}, ...otherRows)),
       raw,
@@ -512,11 +523,110 @@
     window.scrollTo({ top: 0 });
   }
 
+  // ════════ Admin v2: four doors (ops/admin/doors.ts; owner "OK AS WRITTEN", 30 Nov) ════════
+  const cardsIn = (door) => CAT.actions.filter((a) => a.door === door);
+  function keysView() {
+    const box = el("div", {}, el("p", { class: "dim" }, "Reading…"));
+    (async () => {
+      let k = null;
+      try { k = await api("/api/keys"); } catch (e) { return box.replaceChildren(el("div", { class: "banner bad" }, "Could not read .env: " + (e.message || e))); }
+      if (!k || !Array.isArray(k.slots)) return box.replaceChildren(el("div", { class: "banner bad" }, "Could not read the key list."));
+      const EXPECT = { needed: "Needed", "on the day": "Only on the day of its step", offline: "Never on this PC" };
+      const warn = k.slots.filter((x) => x.warn);
+      box.replaceChildren(...[
+        !k.env ? el("div", { class: "banner bad" }, "There is no .env in the repo folder on this PC, so no card can send.") : null,
+        warn.length ? el("div", { class: "banner bad" }, warn.map((x) => x.expect === "offline" ? `${x.name} is in .env: it should not be on this PC. Move it to your offline backup.` : `${x.name} is missing from .env.`).join(" ")) : null,
+        el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...["Slot in .env", "In .env?", "Should it be?", "What it signs"].map((x) => el("th", {}, x)))),
+          el("tbody", {}, ...k.slots.map((x) => el("tr", {}, el("td", {}, el("code", {}, x.name)), el("td", { class: x.warn ? "st-late" : "st-ok" }, x.set ? "Yes" : "No"), el("td", {}, EXPECT[x.expect] || x.expect), el("td", { class: "dim" }, x.what))))),
+        el("p", { class: "note" }, "Only the slot names and yes / no are shown. The page never reads a key's value."),
+      ].filter(Boolean));
+    })();
+    const addrTable = (rows, cols) => el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...cols.map((x) => el("th", {}, x)))),
+      el("tbody", {}, ...rows.map((r) => el("tr", {}, el("td", {}, el("b", {}, r.name)), el("td", {}, el("code", {}, r.address)), el("td", { class: "dim" }, r.owner || r.use)))));
+    return [el("details", { class: "gbox", id: "wallets" }, el("summary", {}, "Wallets and keys: every contract and wallet address, and which keys are in .env"),
+      el("h3", {}, "Contracts"), addrTable(CAT.contracts, ["Contract", "Address (public)", "Owner"]),
+      el("h3", {}, "Wallets"), addrTable(CAT.wallets, ["Wallet", "Address (public)", "What it does"]),
+      el("p", { class: "note" }, "The owners above are the expected ones. Contracts check (below) reads the real owners from the chain."),
+      el("h3", {}, "Keys in .env on this PC"), box)];
+  }
+  function doorView(id) {
+    const door = CAT.doors.find((d) => d.id === id) || CAT.doors[0];
+    store.set("kg-admin-area", "door:" + door.id);
+    $("#search").value = "";
+    for (const b of document.querySelectorAll(".area-btn")) b.setAttribute("aria-current", String(b.dataset.id === "door:" + door.id));
+    const head = el("div", { class: "area-head" }, el("h2", {}, door.title), el("p", {}, door.blurb));
+    let body = [];
+    if (door.id === "ok") body = [...healthView(), ...keysView(),
+      el("p", {}, el("button", { type: "button", class: "btn", onclick: () => openArea("glance") }, "Every game: one status panel each (live, staked, free prize, recorder)")), ...cancelledView(),
+      el("div", { class: "kind check" }, el("h3", {}, `Checks (${cardsIn("ok").length})`)), ...cardsIn("ok").map((a) => card(a, true))];
+    else if (door.id === "week") body = calendarView();
+    else if (door.id === "change") {
+      const groups = CAT.groups.map((g) => [g, cardsIn("change").filter((a) => a.group === g)]).filter(([, l]) => l.length);
+      const slug = (g) => "grp-" + g.toLowerCase().replace(/[^a-z]+/g, "-");
+      const sponsor = CAT.areas.find((a) => a.id === "sponsor");
+      body = [el("nav", { class: "jump", "aria-label": "Jump to a group" }, ...groups.map(([g, l]) => el("button", { type: "button", class: "chip", onclick: () => document.getElementById(slug(g)).scrollIntoView({ block: "start" }) }, `${g} (${l.length})`))),
+        ...groups.flatMap(([g, l]) => [el("div", { class: "kind", id: slug(g) }, el("h3", {}, `${g} (${l.length})`)),
+          ...(g === "Mana sponsor" && sponsor && sponsor.numbers ? [el("details", { class: "gbox" }, el("summary", {}, "The agreed sponsor numbers (caps, rows, pool)"), numbersTable(sponsor.numbers))] : []),
+          ...(g === "Games and the vault" ? entryRulesView() : []),
+          ...l.map((a) => card(a, true))])];
+    } else if (door.id === "emergency") body = cardsIn("emergency").map((a) => card(a, true));
+    else {
+      const list = cardsIn("advanced");
+      const areas = [...new Set(list.map((a) => a.area))];
+      body = areas.map((ar) => el("details", { class: "gbox" }, el("summary", {}, `${(CAT.areas.find((x) => x.id === ar) || { name: ar }).name} (${list.filter((a) => a.area === ar).length})`),
+        ...list.filter((a) => a.area === ar).map((a) => a.done ? el("div", {}, el("div", { class: "note" }, a.done), card(a, false)) : card(a, false))));
+    }
+    $("#main").replaceChildren(head, ...body);
+    window.scrollTo({ top: 0 });
+  }
+  // Game entry rules (door 3) and Cancelled rounds (door 1): read-only, from More or Fewer's public index.
+  let entryCache = null;
+  const entryData = () => (entryCache = entryCache || api("/api/entry").catch((e) => ({ error: String(e.message || e) })));
+  function entryRulesView() {
+    const box = el("div", {}, el("p", { class: "dim" }, "Reading…"));
+    entryData().then((d) => {
+      if (!d || d.error || !d.overunder) return box.replaceChildren(el("div", { class: "banner bad" }, "Could not read the entry rules: " + ((d && d.error) || "no answer")));
+      const o = d.overunder;
+      const SRC = { default: "the default", variable: "your GitHub variable OVERUNDER_MIN_EXPECTED", fallback: "a FALLBACK: the variable could not be read or was not a whole number" };
+      const ouVal = o.state === "error" ? "Could not read " + o.file : o.state === "none" || o.state === "unpublished" ? `${o.defaultMin} (the default; More or Fewer has not published this yet)` : `${o.minExpected}, from ${SRC[o.source] || o.source}`;
+      box.replaceChildren(
+        el("table", { class: "tbl" }, el("thead", {}, el("tr", {}, ...["Game", "Rule", "In effect", "Where it is set"].map((x) => el("th", {}, x)))),
+          el("tbody", {},
+            el("tr", {}, el("td", {}, el("b", {}, "More or Fewer")), el("td", {}, "Minimum expected blocks for a round to run"),
+              el("td", { class: o.state === "fallback" || o.state === "error" ? "st-late" : "st-ok" }, ouVal),
+              el("td", {}, el("a", { href: CAT.variablesUrl, target: "_blank", rel: "noopener" }, "Open the Variables page"), el("br"), el("span", { class: "dim" }, "change OVERUNDER_MIN_EXPECTED; it applies from the recorder's next run"))),
+            ...d.rulerGames.map((g) => el("tr", {}, el("td", {}, el("b", {}, g)), el("td", {}, "Minimum producers or blocks to score"), el("td", {}, `${d.rulerMin} (set by the Ruler)`), el("td", { class: "dim" }, "The Ruler's rule: not a switch")))),
+        ),
+        el("p", { class: "note" }, "Who Signs Block X has no entry rule. These rows only read: nothing here can change a rule."));
+    });
+    return [box];
+  }
+  function cancelledView() {
+    const box = el("div", {}, el("p", { class: "dim" }, "Reading…"));
+    entryData().then((d) => {
+      const c = d && d.overunder && d.overunder.cancelled;
+      box.replaceChildren(!d || d.error ? el("div", { class: "banner bad" }, "Could not read More or Fewer's file.")
+        : !c ? el("p", { class: "dim" }, "More or Fewer has not published its cancelled rounds yet.")
+        : el("p", {}, el("b", {}, `${c.count} of ${c.total}`), " More or Fewer rounds were cancelled this week (fewer blocks than the minimum expected).", c.starts.length ? el("span", { class: "dim" }, " Starts: " + c.starts.join(", ")) : ""));
+    });
+    return [el("div", { class: "kind" }, el("h3", {}, "Cancelled rounds this week")), box];
+  }
+
   function sidebar() {
     const nav = $("#areas");
+    nav.append(el("div", { class: "side-sec" }, "Start here"));
+    for (const d of CAT.doors) {
+      const n = d.id === "week" ? "dates and times" : `${cardsIn(d.id).length} card${cardsIn(d.id).length === 1 ? "" : "s"}`;
+      const b = el("button", { type: "button", class: "area-btn" + (d.id === "emergency" ? " door-emergency" : ""), onclick: () => doorView(d.id) }, el("span", {}, d.title, el("br"), el("span", { class: "n" }, n)));
+      b.dataset.id = "door:" + d.id;
+      nav.append(b);
+    }
+    // The old view by part of the platform: the same cards (no copies), with each part's explanation and runbook.
+    const old = el("details", { class: "side-old" }, el("summary", { class: "side-sec" }, "By part of the platform"));
+    nav.append(old);
     const sections = [...new Set(CAT.areas.map((a) => a.section))];
     for (const s of sections) {
-      nav.append(el("div", { class: "side-sec" }, s));
+      old.append(el("div", { class: "side-sec" }, s));
       const rank = { live: 0, launching: 1, planned: 2, testnet: 3 };   // in Games: live first, then launching, then not live yet
       const inSec = CAT.areas.filter((x) => x.section === s);
       if (s === "Games") inSec.sort((x, y) => rank[x.status] - rank[y.status]);
@@ -526,14 +636,14 @@
           el("span", {}, a.name, el("br"), el("span", { class: "n" }, a.id === "thisweek" ? "dates and times" : a.status === "planned" ? "no controls yet" : `${n} control${n === 1 ? "" : "s"}`)),
           el("span", { class: "pill " + a.status }, STATUS[a.status]));
         b.dataset.id = a.id;
-        nav.append(b);
+        old.append(b);
       }
     }
   }
 
   $("#search").addEventListener("input", () => {
     const q = $("#search").value.trim().toLowerCase();
-    if (!q) return openArea(store.get("kg-admin-area"));
+    if (!q) { const last = store.get("kg-admin-area") || "door:ok"; return last.startsWith("door:") ? doorView(last.slice(5)) : openArea(last); }
     for (const b of document.querySelectorAll(".area-btn")) b.setAttribute("aria-current", "false");
     const hits = CAT.actions.filter((a) => {
       const area = CAT.areas.find((x) => x.id === a.area);
@@ -552,7 +662,8 @@
     $("#ver").textContent = `Version ${v.commit || "?"} on branch ${v.branch || "?"}${v.date ? ` (${v.date})` : ""}.`;
     if (v.branch && v.branch !== "main") banner(`This copy is on branch “${v.branch}”, not main. Close this window, then in PowerShell: git checkout main, git pull, npm ci, npm run admin.`, true);
     sidebar();
-    openArea(store.get("kg-admin-area") || "overview");
+    const last = store.get("kg-admin-area") || "door:ok";
+    if (last.startsWith("door:")) doorView(last.slice(5)); else openArea(last);
   })();
 })();
 </script>

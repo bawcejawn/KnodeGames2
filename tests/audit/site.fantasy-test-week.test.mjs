@@ -12,8 +12,8 @@ const NAV = fs.readFileSync(`${APP}/web/nav.js`, "utf8");
 function run(page, iso) {
   const kids = [];
   const mk = (tag) => ({ tag, className: "", attrs: {}, parts: [], textContent: "",
-    setAttribute(k, v) { this.attrs[k] = v; }, append(...x) { this.parts.push(...x); } });
-  const main = { prepend: (n) => kids.unshift(n), querySelector: (sel) => kids.find((k) => sel.split(".").filter(Boolean).every((c) => k.className.split(" ").includes(c))) || null };
+    setAttribute(k, v) { this.attrs[k] = v; }, append(...x) { this.parts.push(...x); }, addEventListener() {} });
+  const main = { prepend: (n) => kids.unshift(n), append: () => {} /* #72 share line: not a banner */, querySelector: (sel) => kids.find((k) => sel.split(".").filter(Boolean).every((c) => k.className.split(" ").includes(c))) || null };
   const document = { querySelector: (s) => (s === "main" ? main : null), getElementById: () => null, createElement: mk };
   const RealDate = Date, t = RealDate.parse(iso);
   const FakeDate = class extends RealDate { static now() { return t; } };
