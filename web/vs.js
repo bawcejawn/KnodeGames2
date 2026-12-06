@@ -55,7 +55,8 @@ function start() {
   const me = () => (W && W.address) || null;
   const files = { rosters: new Map(), weeks: new Map() };
   const mine = new Map();           // day → { number: string | null, ok: bool }
-  const draft = new Map();          // day → Set of ticked producers (dirty days only)
+  const draft = new Map();          // day → Map(producer → "producer" | "node"): the day's calls (dirty days only). D-1125: on a
+                                    // version-2 day a producer with no call has no pick; on a version-1 day it counts as Knode Games' call.
 
   /** The days that take picks now: picks open 2 days ahead and lock 5 minutes before the day starts. */
   function openDays(t) {
@@ -114,18 +115,29 @@ function start() {
     const box = el("div", { class: "vs-day" }, el("h3", { text: dayLabel(d) }));
     if (!roster) { box.append(el("p", { class: "note", text: "The producer list for this day isn't published yet." })); return box; }
     const have = mine.get(d);
+    const v1 = roster.v === 1;
     if (have && have.number !== null) {
-      const set = V.decodePick(roster, have.number);
-      box.append(el("p", { class: "vs-mine", text: set === null ? "You have a pick for this day." : set.size === 0 ? "Your pick: Knode Games beats every producer." : `Your pick: ${set.size} producer${set.size === 1 ? "" : "s"} beat Knode Games. No changes.` }));
-      if (set && set.size) box.append(el("p", { class: "note", text: [...set].map(nameOf).join(", ") }));
+      const calls = V.decodeCalls(roster, have.number);
+      if (calls === null) { box.append(el("p", { class: "vs-mine", text: "You have a pick for this day." })); return box; }
+      const prod = [...calls].filter(([, c]) => c === "producer").map(([a]) => a), node = [...calls].filter(([, c]) => c === "node").length;
+      const none = roster.rows.length - calls.size;
+      box.append(el("p", { class: "vs-mine", text: v1
+        ? (prod.length === 0 ? "Your pick: Knode Games beats every producer." : `Your pick: ${prod.length} producer${prod.length === 1 ? "" : "s"} beat Knode Games. No changes.`)
+        : `Your pick: ${prod.length} for the producer, ${node} for Knode Games${none ? `, ${none} with no pick` : ""}. No changes.` }));
+      if (prod.length) box.append(el("p", { class: "note", text: prod.map(nameOf).join(", ") }));
       return box;
     }
-    const ticked = draft.get(d) || new Set();
-    // D-1094 CARD MODE (page-only): one matchup at a time, "Who wins?". A producer win adds it to the pick; an
-    // "Our pool node" answer leaves it out (unticked = the pool node wins, as before). "Our pool node beats all the
-    // rest" ends the day's cards. The full list stays under a closed fold for anyone who prefers it.
+    const calls = draft.get(d) || new Map();
+    const callOf = (a) => calls.get(a) || (v1 ? "node" : "none");
+    const setCall = (a, c) => { const m = new Map(draft.get(d) || []); if (c === "none" || (v1 && c === "node")) m.delete(a); else m.set(a, c); draft.set(d, m); };
+    // D-1094 CARD MODE (page-only): one matchup at a time, "Who wins?". D-1122/D-1125: on a version-2 day Skip leaves the
+    // matchup with NO pick (no point, no loss); it still plays out and counts for Knode Games' record. On a version-1 day
+    // (week 7 and earlier) an uncalled matchup is still Knode Games' call, as the pick format of those days says.
     const n = roster.rows.length, step = Math.min(steps.get(d) || 0, n);
-    const answer = (a, wins) => { const s2 = new Set(draft.get(d) || []); if (wins) s2.add(a); else s2.delete(a); draft.set(d, s2); steps.set(d, step + 1); render(); };
+    const answer = (a, wins) => { setCall(a, wins ? "producer" : "node"); steps.set(d, step + 1); render(); };
+    const skip = (a) => { if (!v1) { const m = new Map(draft.get(d) || []); m.delete(a); draft.set(d, m); } else draft.set(d, new Map(draft.get(d) || [])); steps.set(d, step + 1); render(); };
+    const restForNode = () => { const m = new Map(draft.get(d) || []); if (!v1) for (const a of roster.rows.slice(step)) if (!m.has(a)) m.set(a, "node"); draft.set(d, m); steps.set(d, n); render(); };
+    const SKIP = v1 ? "Skip" : "Skip (no pick: no point, no loss)";
     if (n) {
       const bar = el("div", { class: "vs-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(n), "aria-valuenow": String(step) }, el("i", { style: `width:${Math.round((100 * step) / n)}%` }));
       if (step < n) {
@@ -134,50 +146,77 @@ function start() {
           el("div", { class: "vs-match vs-enter" },
             el("p", { class: "vs-q", text: "Who will win?" }),
             el("div", { class: "vs-sides" },
-              el("button", { type: "button", class: "vs-side", title: nameOf(a), "aria-pressed": String(ticked.has(a)), onclick: () => answer(a, true) }, el("span", { class: "vs-who", text: cardName(a) }), el("small", { class: "vs-stat", text: statLine(a) })),
+              el("button", { type: "button", class: "vs-side", title: nameOf(a), "aria-pressed": String(calls.get(a) === "producer"), onclick: () => answer(a, true) }, el("span", { class: "vs-who", text: cardName(a) }), el("small", { class: "vs-stat", text: statLine(a) })),
               el("span", { class: "vs-v", "aria-hidden": "true", text: "vs" }),
-              el("button", { type: "button", class: "vs-side vs-pool", onclick: () => answer(a, false) }, el("span", { class: "vs-who", text: "Knode Games" }))),
+              el("button", { type: "button", class: "vs-side vs-pool", "aria-pressed": String(calls.get(a) === "node"), onclick: () => answer(a, false) }, el("span", { class: "vs-who", text: "Knode Games" }))),
             el("p", { class: "note vs-hidden", text: "Each matchup's line stays hidden until picks lock. You see names and this week's blocks only." })),
           el("p", { class: "vs-card-tools" },
             step > 0 ? el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { steps.set(d, step - 1); render(); } }, "Back") : "",
-            el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { draft.set(d, new Set(draft.get(d) || [])); steps.set(d, step + 1); render(); } }, "Skip"),
-            el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { draft.set(d, new Set(draft.get(d) || [])); steps.set(d, n); render(); } }, "Knode Games beats all the rest")));
+            el("button", { type: "button", class: "btn btn-ghost btn-small vs-skip", onclick: () => skip(a) }, SKIP),
+            el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: restForNode }, "Knode Games beats all the rest")),
+          v1 ? "" : el("p", { class: "note vs-skipnote", text: "Skip means no pick: the matchup still plays and counts for Knode Games' record, you just don't score or lose on it." }));
       } else {
+        const prod = [...calls.values()].filter((c) => c === "producer").length, node = v1 ? n - prod : [...calls.values()].filter((c) => c === "node").length;
         box.append(bar, el("div", { class: "vs-match vs-done" },
-          el("p", { class: "vs-q", text: `All ${n} matchups called` }),
-          el("p", { text: ticked.size ? `You say ${ticked.size} producer${ticked.size === 1 ? "" : "s"} beat Knode Games.` : "You say Knode Games beats them all." }),
+          el("p", { class: "vs-q", text: `All ${n} matchups seen` }),
+          el("p", { text: v1
+            ? (prod ? `You say ${prod} producer${prod === 1 ? "" : "s"} beat Knode Games.` : "You say Knode Games beats them all.")
+            : `${prod} for the producer, ${node} for Knode Games, ${n - prod - node} with no pick.` }),
           el("button", { type: "button", class: "btn btn-ghost btn-small", onclick: () => { steps.set(d, 0); render(); } }, "Go through again")));
       }
     }
-    const list = el("div", { class: "vs-list", role: "group", "aria-label": "Producers that beat Knode Games" });
+    const list = el("div", { class: "vs-list", role: "group", "aria-label": v1 ? "Producers that beat Knode Games" : "Your call for each matchup" });
+    const recount = () => { const m = draft.get(d) || new Map(); const c = box.querySelector(".vs-count"); if (c) c.textContent = v1 ? `${m.size} of ${roster.rows.length} ticked` : `${m.size} of ${roster.rows.length} called`; };
     for (const a of roster.rows) {
-      const cb = el("input", { type: "checkbox", id: `p-${d}-${a}` });
-      cb.checked = ticked.has(a);
-      cb.addEventListener("change", () => { const s = draft.get(d) || new Set(); if (cb.checked) s.add(a); else s.delete(a); if (s.size === 0) draft.delete(d); else draft.set(d, s); sendBtn(); const c = box.querySelector(".vs-count"); if (c) c.textContent = `${s.size} of ${roster.rows.length} ticked`; });   // VS-4: unticking the last producer drops the draft; only the "vs All" button makes an empty one
-      list.append(el("label", { class: "vs-prod", for: cb.id, title: nameOf(a) }, cb, el("span", { text: cardName(a) })));
+      if (v1) {
+        const cb = el("input", { type: "checkbox", id: `p-${d}-${a}` });
+        cb.checked = calls.get(a) === "producer";
+        cb.addEventListener("change", () => { setCall(a, cb.checked ? "producer" : "node"); if (!(draft.get(d) || new Map()).size) draft.delete(d); sendBtn(); recount(); });   // VS-4: unticking the last producer drops the draft; only the "vs All" button makes an empty one
+        list.append(el("label", { class: "vs-prod", for: cb.id, title: nameOf(a) }, cb, el("span", { text: cardName(a) })));
+      } else {
+        const sel = el("select", { id: `p-${d}-${a}`, "aria-label": `${nameOf(a)} vs Knode Games` },
+          el("option", { value: "none", text: "No pick" }), el("option", { value: "producer", text: `${cardName(a)} wins` }), el("option", { value: "node", text: "Knode Games wins" }));
+        sel.value = callOf(a);
+        sel.addEventListener("change", () => { setCall(a, sel.value); if (!(draft.get(d) || new Map()).size) draft.delete(d); sendBtn(); recount(); });
+        list.append(el("label", { class: "vs-prod", for: sel.id, title: nameOf(a) }, el("span", { text: cardName(a) }), sel));
+      }
     }
     // D-1081 polish: one line of help, a Select all / None row with a count, the "vs All" choice as a plain secondary button
-    const setAll = (on) => { if (on) draft.set(d, new Set(roster.rows)); else draft.delete(d); render(); };
-    const count = el("span", { class: "vs-count", text: `${ticked.size} of ${roster.rows.length} ticked` });
+    const setAll = (on) => { if (on) draft.set(d, new Map(roster.rows.map((a) => [a, "producer"]))); else draft.delete(d); render(); };
+    const allNode = () => { draft.set(d, v1 ? new Map() : new Map(roster.rows.map((a) => [a, "node"]))); steps.set(d, roster.rows.length); render(); };
+    const isAllNode = draft.has(d) && (v1 ? calls.size === 0 : calls.size === n && [...calls.values()].every((c) => c === "node"));
+    const count = el("span", { class: "vs-count", text: v1 ? `${calls.size} of ${roster.rows.length} ticked` : `${calls.size} of ${roster.rows.length} called` });
     if (roster.rows.length === 0) box.append(el("p", { class: "note vs-empty", text: EMPTY_NOTE }));   // week 5's roster is empty (VS-9)
     if (roster.rows.length) {
       const fold = el("details", { class: "kg-more vs-listfold" }, el("summary", { text: "Pick from the full list" }),
         el("div", { class: "vs-tools" },
-          el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(true) }, "Select all"),
+          el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(true) }, v1 ? "Select all" : "All for the producers"),
           el("button", { type: "button", class: "btn btn-small btn-ghost", onclick: () => setAll(false) }, "Clear"), count), list,
-        el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(draft.has(d) && ticked.size === 0), onclick: () => { draft.set(d, new Set()); steps.set(d, roster.rows.length); render(); } }, "Or: Knode Games beats them all"));
+        el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(isAllNode), onclick: allNode }, "Or: Knode Games beats them all"));
       if (listOpen.has(d)) fold.open = true;
       fold.addEventListener("toggle", () => { if (fold.open) listOpen.add(d); else listOpen.delete(d); });
       box.append(fold);
-    } else box.append(el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(draft.has(d) && ticked.size === 0), onclick: () => { draft.set(d, new Set()); render(); } }, "Or: Knode Games beats them all"));
-    if (draft.has(d)) box.append(el("p", { class: "vs-ready", text: step < n ? "Ready to send. Matchups you haven't called count as a Knode Games win." : "Ready to send." }));
+    } else if (v1) box.append(el("button", { type: "button", class: "btn btn-ghost vs-all", "aria-pressed": String(isAllNode), onclick: allNode }, "Or: Knode Games beats them all"));
+    const ready = draft.has(d) && (v1 || calls.size > 0);
+    if (ready) box.append(el("p", { class: "vs-ready", text: v1 && step < n ? "Ready to send. Matchups you haven't called count as a Knode Games win." : !v1 && calls.size < n ? `Ready to send. ${n - calls.size} matchup${n - calls.size === 1 ? "" : "s"} with no pick: no point, no loss.` : "Ready to send." }));
     return box;
   }
-  function sendBtn() { const b = $("send"); if (!b) return; b.disabled = me() ? draft.size === 0 : false; if (me()) b.textContent = `Send my picks (${Math.min(draft.size, 10)} of 10)`; const w = $("vs-pays"); if (w) w.textContent = whoPays(Math.min(draft.size, 10)); }
+  /** Days with something to send: a version-2 day needs at least one call (all "no pick" sends nothing). */
+  const sendable = () => [...draft].filter(([d, m]) => { const r = files.rosters.get(d); return r && (r.v === 1 || m.size > 0); });
+  function sendBtn() { const b = $("send"); if (!b) return; b.disabled = me() ? sendable().length === 0 : false; if (me()) b.textContent = `Send my picks (${Math.min(sendable().length, 10)} of 10)`; const w = $("vs-pays"); if (w) w.textContent = whoPays(Math.min(sendable().length, 10)); }
+  /** D-1126 banner: until week 8 starts (Mon 14 Dec 00:00 UTC) say that Skip changes then. It hides itself early if week 8's
+   *  published roster turns out to be version 1 (the change landed after its list was made), so it never promises wrongly. */
+  const SKIP_FROM = Date.UTC(2026, 11, 14);
+  function skipBanner(now) {
+    if (now >= SKIP_FROM) return null;
+    for (const [d, r] of files.rosters) if (d >= SKIP_FROM && r.v === 1) return null;
+    return el("p", { class: "note vs-banner", role: "status", text: "From Mon 14 Dec, Skip means no pick: no point, no loss." });
+  }
   function render() {
     const days = openDays(Date.now());
-    $("days").replaceChildren(...(days.length ? days.map(dayCard) : [el("p", { class: "note", text: "No day is open for picks right now." })]),
-      el("p", { class: "vs-send" }, el("button", { type: "button", class: "btn btn-primary", id: "send", onclick: send }, me() ? `Send my picks (${Math.min(draft.size, 10)} of 10)` : "Connect a wallet"), el("small", { class: "vs-pays", id: "vs-pays", text: whoPays(Math.min(draft.size, 10)) })));   // D-1095: always in view (pinned on a phone), max 10 per send
+    const banner = skipBanner(Date.now());
+    $("days").replaceChildren(...(banner ? [banner] : []), ...(days.length ? days.map(dayCard) : [el("p", { class: "note", text: "No day is open for picks right now." })]),
+      el("p", { class: "vs-send" }, el("button", { type: "button", class: "btn btn-primary", id: "send", onclick: send }, me() ? `Send my picks (${Math.min(sendable().length, 10)} of 10)` : "Connect a wallet"), el("small", { class: "vs-pays", id: "vs-pays", text: whoPays(Math.min(sendable().length, 10)) })));   // D-1095: always in view (pinned on a phone), max 10 per send
     sendBtn(); if (!me()) $("send").disabled = false;
     chips(days);
     renderResults();
@@ -212,14 +251,14 @@ function start() {
   }
   async function send() {
     if (!me()) { if (W && W.connect) W.connect(); else say("Connect a wallet first."); return; }
-    if (sending || !draft.size) return;
+    if (sending || !sendable().length) return;
     sending = true;
     try {
       const items = [];
-      for (const [d, set] of draft) {
+      for (const [d, calls] of sendable()) {
         const roster = files.rosters.get(d);
         if (!roster || Date.now() >= V.locksAt(d) - 60000) continue;
-        const number = V.encodePick(roster, set).toString();
+        const number = V.encodeCalls(roster, calls).toString();
         const { operation } = await picks.functions.pick({ player: me(), game: GAME, round: String(Math.floor(d / DAY)), producers: [], number }, { onlyOperation: true });
         let existing = null; try { existing = await readPick(d); } catch (e) { throw new Error(READ_FAILED); }
         items.push({ key: `${GAME}:${d}`, label: dayLabel(d), op: operation, existing, wanted: number, open: Date.now() < V.locksAt(d) - 60000 });

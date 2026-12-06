@@ -42,8 +42,9 @@ test("VS-3: fpct values from Numbers or BigInts become whole-number text; a larg
 
 test("VS-4: unticking the last producer drops the day's draft (only the 'vs All' button makes an empty one)", () => {
   const js = fs.readFileSync("web/vs.js", "utf8");
-  assert.match(js, /if \(s\.size === 0\) draft\.delete\(d\); else draft\.set\(d, s\)/);
-  assert.match(js, /onclick: \(\) => \{ draft\.set\(d, new Set\(\)\); render\(\); \}/);
+  // D-1125: the draft is a Map of calls; unticking (v1) or choosing "No pick" (v2) for the last call drops the day
+  assert.match(js, /if \(!\(draft\.get\(d\) \|\| new Map\(\)\)\.size\) draft\.delete\(d\);/);
+  assert.match(js, /const allNode = \(\) => \{ draft\.set\(d, v1 \? new Map\(\) : new Map\(roster\.rows\.map\(\(a\) => \[a, "node"\]\)\)\);/);
 });
 
 test("roster list stand-in vs the Ruler's listAt on the kit's fixture chain: the stand-in (card entry) is a SUBSET of listAt, never wider", async () => {

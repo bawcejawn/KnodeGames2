@@ -34,13 +34,13 @@ test("card mode (D-1094): one matchup at a time, Who will win?, Back, pool node 
   assert.match(js, /"Knode Games beats all the rest"/);
   assert.match(js, /"Each matchup's line stays hidden until picks lock\. You see names and this week's blocks only\."/, "nothing of the line before lock (owner answer 3)");
   assert.match(js, /el\("details", \{ class: "kg-more vs-listfold" \}, el\("summary", \{ text: "Pick from the full list" \}\)/);
-  assert.match(js, /`All \$\{n\} matchups called`/);
+  assert.match(js, /`All \$\{n\} matchups seen`/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.vs-enter \{ animation: none; \} \}/);
   assert.doesNotMatch(js.replace(/\/\*[\s\S]*?\*\//g, ""), /fpct|multiplier/i, "the page never reads a line before lock");
 });
 
 test("Send bar (D-1095 + RL3 #276 rule): 'Send my picks (N of 10)', always in view, fixed above the tab bar on a phone (not sticky)", () => {
-  assert.match(js, /`Send my picks \(\$\{Math\.min\(draft\.size, 10\)\} of 10\)`/);
+  assert.match(js, /`Send my picks \(\$\{Math\.min\(sendable\(\)\.length, 10\)\} of 10\)`/);
   assert.match(js, /p\.fresh\.slice\(0, 10\)/, "max 10 per send");
   assert.match(css, /@media \(max-width: 760px\) \{ \.vs-send \{ position: fixed; left: 0; right: 0; bottom: calc\(66px \+ env\(safe-area-inset-bottom, 0px\)\);/);
   assert.match(css, /main \{ padding-bottom: calc\(66px \+ 110px\); \}/);
@@ -53,7 +53,7 @@ test("RL6 #292: one name for our side (\"Knode Games\") and rule 16: who pays + 
   assert.match(js, /"Knode Games beats all the rest"/);
   assert.match(js, /"Ready to send\. Matchups you haven't called count as a Knode Games win\."/);
   assert.match(js, /`\$\{est !== null \? `About \$\{est\.toFixed\(1\)\} Mana\. ` : ""\}Free while today's free Mana lasts; after that your own Mana pays\.`/);
-  assert.match(js, /el\("small", \{ class: "vs-pays", id: "vs-pays", text: whoPays\(Math\.min\(draft\.size, 10\)\) \}\)/);
+  assert.match(js, /el\("small", \{ class: "vs-pays", id: "vs-pays", text: whoPays\(Math\.min\(sendable\(\)\.length, 10\)\) \}\)/);
   assert.match(js, /\[whoPays\(batch\.length\)\]/);
   assert.doesNotMatch(js, /A first pick is free: Knode's Mana sponsor pays/);
 });
