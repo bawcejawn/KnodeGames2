@@ -210,7 +210,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 8,
+      "chainDataHash": "0xde17684f9f9d1d97b8e8d322a5e7418f4250de48fb1242c9658d06f14d13981f"
     },
     {
       "id": "W006-D6-2",
@@ -574,7 +576,9 @@
             }
           }
         }
-      }
+      },
+      "chainOutcome": 7,
+      "chainDataHash": "0xde17684f9f9d1d97b8e8d322a5e7418f4250de48fb1242c9658d06f14d13981f"
     },
     {
       "id": "W006-D6-4",
