@@ -39,6 +39,7 @@
     "names": "tsx bot/names.ts",
     "bracket": "tsx bot/games/bracket.ts",
     "stats": "tsx bot/stats.ts",
+    "live-now": "tsx bot/live-now.ts",
     "prizes": "tsx bot/free-prizes.ts",
     "game:new": "node tools/new-game.mjs",
     "game:check": "node --import tsx tools/game-check.mjs",

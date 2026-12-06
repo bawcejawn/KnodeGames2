@@ -243,7 +243,7 @@ const WRITES = {
   // publish-shadow (KIT-MIGRATION-PLAN §3, part 2): rendered only while a kit game has "shadow": true; it pushes only
   // the kit-shadow branch (nothing reads it), holds no secret and runs no repository code (kit/tests/shadow.test.ts).
   "games.yml": { publish: ["contents"] }, "kit-games.yml": { "publish-kit": ["contents"], "publish-shadow": ["contents"] }, "games-testnet.yml": { publish: ["contents"] },
-  "race.yml": { publish: ["contents"] }, "race-samples.yml": { publish: ["contents"] }, "names.yml": { publish: ["contents"] }, "stats.yml": { publish: ["contents"] },
+  "race.yml": { publish: ["contents"] }, "race-samples.yml": { publish: ["contents"] }, "names.yml": { publish: ["contents"] }, "stats.yml": { publish: ["contents"] }, "live-now.yml": { publish: ["contents"] },
   "vhp-ruler.yml": { publish: ["contents"] },   // the VHP ruler pushes only its vhp-data branch (R-RULER-1)
   "golf.yml": { publish: ["contents"] },        // Block Golf pushes only games-data/golf, like games.yml (R-GO-3)
   "lastnode.yml": { publish: ["contents"] },    // Last Node Standing pushes only games-data/lastnode, like games.yml
