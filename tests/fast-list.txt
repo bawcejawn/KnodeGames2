@@ -86,6 +86,7 @@ tests/audit/site.daily-card-firstpaint.hub.test.mjs
 tests/audit/pick-basket.test.mjs
 tests/audit/ci-fast-list-d1031.test.mjs
 tests/audit/site.batch-own-mana.hub-f1.test.mjs
+tests/audit/site.combo-legs-mana-23.test.mjs
 tests/audit/site.results-last-length.test.mjs
 tests/audit/admin.followup-m629.test.ts
 tests/audit/admin.v2-doors.test.ts

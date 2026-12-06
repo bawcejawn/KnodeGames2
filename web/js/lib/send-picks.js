@@ -79,6 +79,9 @@ export async function confirm(p, ask, name, opts = {}) {
 /** Send: new picks first (sponsored as today, batched when the sponsor's numbers allow), then each change alone with
  *  the player's own Mana. A guest can't pay Mana, so its changes are refused before anything is signed. Returns
  *  { sent, changed, skipped, ids }. W is window.KWallet. */
+/** Task #23: { legs } for an item that is one pick carrying 2 to 10 legs (a Combo card), else null. */
+const legsOpt = (it) => (it && Number.isInteger(it.legs) && it.legs >= 2 && it.legs <= 10 ? { legs: it.legs } : null);
+
 export async function send(W, p, opts = {}) {
   const label = opts.label || "Your picks";
   const stillOpen = typeof opts.stillOpen === "function" ? opts.stillOpen : () => true;
@@ -87,7 +90,8 @@ export async function send(W, p, opts = {}) {
   const res = { sent: 0, changed: 0, skipped: 0, ids: [] };
   const fresh = p.fresh.filter((it) => stillOpen(it));
   res.skipped += p.fresh.length - fresh.length;
-  if (fresh.length === 1) { res.ids.push(await W.send(fresh[0].label || label, [fresh[0].op])); res.sent = 1; }
+  // Task #23: a card with several legs (Combo) tells the wallet how many, so its own-Mana limit fits the card.
+  if (fresh.length === 1) { const lg = legsOpt(fresh[0]); res.ids.push(await (lg ? W.send(fresh[0].label || label, [fresh[0].op], lg) : W.send(fresh[0].label || label, [fresh[0].op]))); res.sent = 1; }
   else if (fresh.length > 1) {
     const r = await W.sendBatch(label, fresh.map((it) => it.op), { stillOpen: (op) => stillOpen(fresh.find((it) => it.op === op)) });
     res.ids.push(r && r.id); res.sent = r ? r.sent : fresh.length; res.skipped += r ? r.dropped : 0;
@@ -95,7 +99,7 @@ export async function send(W, p, opts = {}) {
   for (const c of p.changes) {
     if (!stillOpen(c)) { res.skipped++; continue; }
     // D-278: never the sponsor, never in a batch.
-    res.ids.push(await W.send(c.label || label, [c.op], { noSponsor: true }));
+    res.ids.push(await W.send(c.label || label, [c.op], { noSponsor: true, ...(legsOpt(c) || {}) }));
     res.changed++;
   }
   return res;

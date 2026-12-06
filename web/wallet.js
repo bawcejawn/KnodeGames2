@@ -731,9 +731,15 @@
     // player's own Mana run out ("insufficient rc"). A batch asks for its measured estimate (batchRc), or 10 Mana when it has none.
     const estimate = ops.length > 1 ? batchRc(W.sponsor, ops) : null;
     if (ops.length > 1) own = estimate !== null ? estimate : 1000000000n;
+    // Task #23 (Vault ruling, Combo F1 gap 2): ONE pick that carries k legs (a Combo card, opts.legs from send-picks.js)
+    // asks for max(1, 0.9 + 0.25·k + 0.5) Mana, capped at rcLimitOther: 2/5/10 legs ask 1.9/2.65/3.9. Too little Mana:
+    // say so plainly and send nothing (never quietly lower the limit). Single picks and batches: unchanged.
+    const card = ops.length === 1 && opts.legs ? cardRc(W.sponsor, opts.legs) : null;
+    if (card !== null) own = card;
     try {
       const have = BigInt(await W.provider.getAccountRc(W.address));
       if (estimate !== null && have < estimate) throw Object.assign(new Error(ownManaLow(ops.length, estimate, have)), { lowOwnMana: true });
+      if (card !== null && have < card) throw Object.assign(new Error(ownManaLowCard(opts.legs, card, have)), { lowOwnMana: true });
       if (have > 0n && have < own) own = have;
     } catch (e) { if (e && e.lowOwnMana) throw e; /* a failed read: keep the limit */ }
     return sendKondorWith(label, ops, { ...opts, ownMana: true, rcLimit: own.toString() });
@@ -857,6 +863,15 @@
     const cap = raw(sp.rcLimitOther);
     return cap !== null && cap < sum ? cap : sum;
   }
+  /** Task #23: own-Mana limit for one pick carrying `legs` legs (2 to 10): max(1, 0.9 + 0.25·legs + 0.5) Mana, capped at
+   *  the sponsor's rcLimitOther (4.5 Mana when it is missing). null for anything else (a plain pick keeps 1 Mana). */
+  function cardRc(sp, legs) {
+    if (!Number.isInteger(legs) || legs < 2 || legs > 10) return null;
+    let need = 90000000n + 25000000n * BigInt(legs) + 50000000n;
+    if (need < 100000000n) need = 100000000n;
+    const c = sp && typeof sp.rcLimitOther === "string" && /^[0-9]{1,16}$/.test(sp.rcLimitOther) ? BigInt(sp.rcLimitOther) : 450000000n;
+    return c < need ? c : need;
+  }
   function opKey(o) {
     const c = o && o.call_contract;
     return c ? `${c.contract_id}:${(Number(c.entry_point) >>> 0).toString(16).padStart(8, "0")}` : "";
@@ -879,6 +894,7 @@
   }
   const manaText = (x) => (Number(x) / 1e8).toFixed(1);
   const SPONSORED_MAX = 10;  // the sponsor takes 1 to 10 operations a send; its limit is 4.5 Mana a send, which batchRc stays under (Vault, 2 Dec)
+  const ownManaLowCard = (legs, need, have) => `Your own Mana is too low to send this ${legs}-leg card (about ${manaText(need)} Mana needed, you have ${manaText(have)}). Nothing was sent and your card is still here. Try again when your Mana has refilled.`;
   const ownManaLow = (n, need, have) => `Your own Mana is too low to send ${n} picks together (about ${manaText(need)} Mana needed, you have ${manaText(have)}). Nothing was sent and your picks are still here. Send fewer picks, or try again when your Mana has refilled.`;
   const MANA_RAN_OUT = "This send needed more Mana than the paying wallet had at that moment. Nothing was sent and your picks are still here. Try again in a few minutes, or send fewer picks at once.";
   /** A raw "insufficient rc" (or a Mana limit message) never reaches a player: one plain sentence, who pays, and the picks stay. */

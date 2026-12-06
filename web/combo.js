@@ -494,7 +494,7 @@ import * as SP from "./js/lib/send-picks.js";
       const existing = editing !== null && slots[editing] ? slots[editing].legs.map(legKey) : null;
       const open = () => sameDay() && C.cardLockTime(legs, head) - Date.now() >= 120000;
       const key = `${C.GAME_ID}:${round}`, label = `Combo card ${slot + 1}: ${sorted.length} picks, ${pts(pot.pts)} points if every pick is right`;
-      const plan = SP.plan([{ key, label, op: operation, existing, wanted: sorted.map(legKey), open: open() }],
+      const plan = SP.plan([{ key, label, op: operation, legs: sorted.length, existing, wanted: sorted.map(legKey), open: open() }],
         { maxChanges: C.MAX_CHANGES, changesUsed: { [key]: editing !== null && slots[editing] ? Number(slots[editing].changes || 0) : 0 } });
       if (plan.same.length) { toast = "That's already your card."; render(); return; }
       if (plan.refused.length) { toast = plan.refused.some((r) => r.why === "no changes left") ? "That card has been changed 3 times already." : "A pick locked before your card was sent. Nothing was sent."; render(); return; }
