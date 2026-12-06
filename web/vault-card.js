@@ -20,7 +20,13 @@
     const fresh = now < s.week.end && now - Date.parse(s.updated) < 6 * 3600000;   // last week's or an old figure is never shown as this week's
     const r = fresh && s.rewards && num(s.rewards.soFar) && (s.rewards.week === undefined || s.rewards.week === (s.week.vault ?? s.rewards.week)) ? s.rewards.soFar : null;
     const seed = s.seed && num(s.seed.vhp) ? s.seed.vhp : null;
-    return { week: weekName(s), staked: s.staked.total, seed, games, rewards: r, blocks: s.blocks && Number.isInteger(s.blocks.vault24h) ? s.blocks.vault24h : null, endsAt: now < s.week.end ? s.week.end : null, updated: s.updated };
+    // #85/#391: each staked game's slice of THIS week, from the stake counted for the vault week (never the stake now); `rolled` is
+    // what earlier weeks carried in with no staked winner. A game that doesn't earn this week counts 0 and is left out.
+    const cnt = (g) => (g.counted && num(g.counted.vhp) ? g.counted.vhp : 0);
+    const cTotal = (s.staked.games || []).reduce((t, g) => t + (g && typeof g.name === "string" ? cnt(g) : 0), 0);
+    const rows = cTotal > 0 ? (s.staked.games || []).filter((g) => g && typeof g.name === "string" && cnt(g) > 0)
+      .map((g) => ({ name: g.name, share: cnt(g) / cTotal, vhp: null, rolled: num(g.rolled) && g.rolled > 0 ? g.rolled : 0 })).sort((a, b) => b.share - a.share) : [];
+    return { rows, week: weekName(s), staked: s.staked.total, seed, games, rewards: r, blocks: s.blocks && Number.isInteger(s.blocks.vault24h) ? s.blocks.vault24h : null, endsAt: now < s.week.end ? s.week.end : null, updated: s.updated };
   }
   function stat(value, label, sub) { const d = el("div", "vc-stat"); d.append(el("b", null, value), el("span", null, label)); if (sub) d.append(el("small", null, sub)); return d; }
 
@@ -54,6 +60,28 @@
     });
     bar.setAttribute("aria-label", m.games.map((g) => `${g.name} ${fmt((g.vhp / total) * 100, 1)}%`).join(", "));
     split.append(bar, legend);
+    // This week's rewards by game (UI mock of 5 Dec, Vault's wording). Estimates for the whole game, never a per-person figure.
+    let rw = el("span");
+    if (m.rows.length) {
+      rw = el("div", "vc-rw");
+      rw.append(el("h3", null, "This week's rewards by game"));
+      rw.append(el("p", "vc-rw-lbl", "So far, not final. Each staked game's slice of the weekly rewards after the 5% fee and the free-game prizes. It changes until the week closes."));
+      const stack = el("div", "vc-bar"); stack.setAttribute("aria-hidden", "true");
+      m.rows.forEach((g, i) => { const seg = el("i", `vc-seg c${i % 8}`); seg.style.flexGrow = String(Math.max(g.share, 0.01)); stack.append(seg); });
+      rw.append(stack);
+      m.rows.forEach((g, i) => {
+        const row = el("div", "vc-row");
+        const pc = `${g.share < 0.01 ? "<1" : fmt(g.share * 100, g.share < 0.1 ? 1 : 0)}%`;
+        row.append(el("b", "vc-rn", g.name), el("span", "vc-rv", g.vhp === null ? pc : `about ${vhp(g.vhp)} VHP`));
+        const bar = el("div", "vc-rbar"); const fill = el("i", `c${i % 8}`); fill.style.width = `${Math.max(g.share * 100, 1)}%`; bar.append(fill); row.append(bar);
+        row.append(el("span", "vc-rs", `${pc} of the counted stake · so far`));
+        if (g.rolled > 0) row.append(el("span", "vc-rc", `plus ${vhp(g.rolled)} VHP carried from earlier weeks (no staked winner then)`));
+        rw.append(row);
+      });
+      rw.append(el("p", "vc-rw-note", "Shared by everyone staked in this game who wins. More stake here means a smaller slice each. If a game has no staked winner, its part carries into that game's next week."));
+      rw.append(el("p", "vc-rw-free", "Free-game prizes: 2 VHP for 1st and 1 VHP for 2nd on each free game, paid from the seed's part, smaller in a week it is short."));
+      rw.append(el("p", "vc-rw-note", "These are estimates for the whole game, not for any one player. The final amounts are set when the week closes. Your own stake can be withdrawn at any time."));
+    }
     const foot = el("p", "vc-foot", "Each week's rewards, after the flat 5% fee, pay the free-game prizes (2 VHP and 1 VHP) first, then are split across the staked games by each game's share of the players' stake. Your VHP is never spent: you can withdraw it any time.");
     // The seed, shown separately (Vault M-896 §2, words exactly). The number is read from the vault (totals.seed_vhp, hourly in
     // stats.json), never typed in; with no figure the block is left out.
@@ -62,7 +90,7 @@
       seedBox = el("p", "vc-seed");
       seedBox.append("Platform seed: ", el("b", null, `${vhp(m.seed)} VHP`), ". The seed is owned by the platform and doesn't play. Its share of the block rewards pays the weekly free prizes first. The rest goes to the players who stake.");
     }
-    box.replaceChildren(head, lead, stats, m.games.length ? split : el("span"), ...(seedBox ? [seedBox] : []), foot);
+    box.replaceChildren(head, lead, stats, m.games.length && !m.rows.length ? split : el("span"), rw, ...(seedBox ? [seedBox] : []), foot);
     box.hidden = false;
     return true;
   }

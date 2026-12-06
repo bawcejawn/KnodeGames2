@@ -30,3 +30,17 @@
 .vc-lead { margin: 6px 0 10px; font-size: 1.15rem; line-height: 1.35; }
 .vc-lead b { font-size: 1.3rem; }
 .vc-seed { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--line, #E2E4EA); font-size: .92rem; line-height: 1.45; }
+
+/* #85: this week's rewards by game (UI mock of 5 Dec). All text 14px or bigger. */
+.vc-rw { margin: 18px 0 0; }
+.vc-rw h3 { margin: 0 0 4px; color: #fff; font-size: 1.1rem; }
+.vc-rw-lbl { margin: 0 0 10px; color: #D9DDEA; font-size: 15px; }
+.vc-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: baseline; margin-top: 12px; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.08); }
+.vc-rn { color: #fff; font-size: 16px; min-width: 0; overflow-wrap: anywhere; }
+.vc-rv { color: #fff; font-weight: 800; font-size: 16px; text-align: right; }
+.vc-rbar { grid-column: 1 / -1; height: 10px; border-radius: 999px; background: rgba(255,255,255,.14); overflow: hidden; }
+.vc-rbar i { display: block; height: 100%; border-radius: 999px; }
+.vc-rs, .vc-rc { grid-column: 1 / -1; color: #D9DDEA; font-size: 14px; }
+.vc-rc { color: #fff; font-weight: 600; }
+.vc-rw-note { margin: 12px 0 0; color: #D9DDEA; font-size: 14px; }
+.vc-rw-free { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px dashed rgba(255,255,255,.35); color: #fff; font-size: 14px; }
