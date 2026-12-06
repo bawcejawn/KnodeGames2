@@ -49,7 +49,9 @@ test("TS-5 guards in the code: this test chain's id only, no .env, no key printe
   assert.match(src, /c\.chainId === MAINNET_CHAIN_ID \|\| c\.chainId !== info\.chainId/);
   assert.doesNotMatch(code, /\.env\b|process\.env/);
   assert.doesNotMatch(code, /getPrivateKey|console\.log\([^)]*(keys|wif)/i);
-  assert.match(src, /rcLimit: await rcLimitFor\(signer\)/);
+  assert.match(src, /await send\(signer, \[operation\], `upload \$\{what\}`, payer\)/, "uploads go through send(), genesis paying");
+  for (const m of src.matchAll(/await upload\(([^;]+)\);/g)) assert.match(m[1], /, genesis$/, `every upload has genesis pay: ${m[1].slice(-40)}`);
+  assert.match(src, /`tVHP minted: \$\{done\.join\(", "\)\}`, genesis\)/, "the tVHP mint is paid by genesis too");
   assert.doesNotMatch(src, /rec\("pob"/);
 });
 
@@ -102,4 +104,37 @@ test("TS-10 (Review R-382-1): TEST_BUILDS.picks points at build-testnet-v2.cjs's
   const out = s.match(/const out = path\.join\(ROOT, "([^"]+)"\)/)![1];          // build/testnet-v2
   assert.equal(TEST_BUILDS.picks.wasm, `contracts/picks/${out}/contract.wasm`);
   assert.equal(TEST_BUILDS.picks.manifest, `contracts/picks/${out}/manifest.json`);
+});
+
+test("TS-11 (owner's run 6 Dec 1:20 AM): a KOIN-less contract key uploads with genesis paying; the header keeps rc_limit", async () => {
+  const { send, rcLimitFor } = await import("../../tools/testchain.ts");
+  const { Signer, Contract, Provider } = await import("koilib");
+  const fresh = Signer.fromSeed("ts11 fresh contract key"), genesis = Signer.fromSeed("ts11 genesis");
+  const sent: any[] = [];
+  const provider: any = {
+    getAccountRc: async (a: string) => (a === genesis.getAddress() ? "100000000000" : "0"),
+    getNextNonce: Provider.prototype.getNextNonce, getNonce: async () => 0,
+    getChainId: async () => "EiCUjhs5s7c6JhIaJW3H5YMWjXdzpzQ0byOUqQc4mcBxWQ",
+    sendTransaction: async (tx: any) => { sent.push(tx); return { transaction: { ...tx, wait: async () => ({}) }, receipt: {} }; },
+  };
+  fresh.provider = provider; genesis.provider = provider;
+  // The old way: the fresh key pays itself, has no Mana -> now a clear error, not a header without rc_limit.
+  await assert.rejects(rcLimitFor(fresh), /has no Mana on the test chain/);
+  const { operation } = await new Contract({ id: fresh.getAddress(), bytecode: new Uint8Array([0, 97, 115, 109]), signer: fresh, provider }).deploy({ onlyOperation: true });
+  await send(fresh, [operation], "upload ts11", genesis);
+  assert.equal(sent.length, 1);
+  const tx = sent[0];
+  assert.equal(tx.header.payer, genesis.getAddress(), "genesis pays");
+  assert.equal(tx.header.rc_limit, "95000000000", "rc_limit is set: 95% of the payer's Mana (under the cap)");
+  assert.equal(tx.signatures.length, 2, "contract key + payer both sign");
+  assert.equal(tx.operations[0].upload_contract.contract_id, fresh.getAddress());
+});
+
+test("TS-12 (owner's run 6 Dec 12:40 AM): setup unpacks every system-contracts file the tools read", () => {
+  const ps1 = fs.readFileSync("ops/testchain/testchain.ps1", "utf8");
+  const unpacked = new Set([...ps1.matchAll(/package\/system-contracts\/([\w.]+\.wasm)/g)].map((m) => m[1]));
+  for (const f of ["tools/testchain.ts", "tools/testchain-scenarios.ts"]) {
+    for (const m of fs.readFileSync(f, "utf8").matchAll(/"system-contracts", "([\w.]+\.wasm)"/g)) assert.ok(unpacked.has(m[1]), `${f} reads ${m[1]}, which testchain.ps1 never unpacks`);
+  }
+  assert.ok(unpacked.has("name_service.wasm") && unpacked.has("koin.wasm"));
 });
