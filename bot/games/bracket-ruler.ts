@@ -26,8 +26,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import vm from "node:vm";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("../..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../..", import.meta.url));   // fileURLToPath: on Windows .pathname gave "/C:/..." and path.join doubled the drive
 const box: any = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(root, "ruler/vhp-ruler.js"), "utf8"), box);
 vm.runInNewContext(fs.readFileSync(path.join(root, "ruler/vhp-data.js"), "utf8"), box);
