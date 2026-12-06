@@ -179,7 +179,38 @@
           "seal": "cfc7e106fe523b9f503bca78fc92fda0554f830cf618a99426f81010799b3459"
         }
       ],
-      "vhpSeal": "7709dd42378613a88081a44334648365efbe8ed82d50b765e41d5856140d1055"
+      "vhpSeal": "7709dd42378613a88081a44334648365efbe8ed82d50b765e41d5856140d1055",
+      "result": {
+        "void": false,
+        "option": 7,
+        "value": "1,830",
+        "dataHash": "de17684f9f9d1d97b8e8d322a5e7418f4250de48fb1242c9658d06f14d13981f",
+        "resolvedAt": "2026-12-06T09:50:44.920Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41655441,
+          "decidedHeight": 41680585,
+          "readings": [
+            41671910,
+            41673092,
+            41673950,
+            41675463,
+            41676555,
+            41677860,
+            41678913,
+            41680159
+          ],
+          "readingsInWindow": 8,
+          "values": {
+            "1MbsVfNw6yzQqA8499d8KQj8qdLyRs8CzW": {
+              "release": "214643182333699",
+              "end": "212816176260748",
+              "change": "−0.85%",
+              "height": 41680159
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D6-2",
@@ -512,7 +543,38 @@
           "seal": "fc9c839797c57253480624c41afb0d475004ca61fa804af75166dabf431e5c87"
         }
       ],
-      "vhpSeal": "fe226956ac8671a3851e69a9e9cd5535f1923d11703ef14c9bd6adc495108d4d"
+      "vhpSeal": "fe226956ac8671a3851e69a9e9cd5535f1923d11703ef14c9bd6adc495108d4d",
+      "result": {
+        "void": false,
+        "option": 6,
+        "value": "1,964",
+        "dataHash": "de17684f9f9d1d97b8e8d322a5e7418f4250de48fb1242c9658d06f14d13981f",
+        "resolvedAt": "2026-12-06T09:50:44.920Z",
+        "vhpCheck": {
+          "limit": 0.1,
+          "releaseHeight": 41655441,
+          "decidedHeight": 41680825,
+          "readings": [
+            41671910,
+            41673092,
+            41673950,
+            41675463,
+            41676555,
+            41677860,
+            41678913,
+            41680159
+          ],
+          "readingsInWindow": 8,
+          "values": {
+            "1UG4UUn7Da9JqE4PKbYUWgjbNwE5F9531": {
+              "release": "230997024919752",
+              "end": "229047042969056",
+              "change": "−0.84%",
+              "height": 41680159
+            }
+          }
+        }
+      }
     },
     {
       "id": "W006-D6-4",
