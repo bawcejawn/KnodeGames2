@@ -18,14 +18,14 @@ import { fileURLToPath } from "node:url";
 import { Provider, Signer, Contract, Transaction, utils } from "koilib";
 import protoJs from "@koinos/proto-js";
 const { koinos } = protoJs as any;
-import { MAINNET_CHAIN_ID, DEFAULT_RPC, keysFile, newWif, readKeys, connect, send } from "./testchain.ts";
+import { MAINNET_CHAIN_ID, DEFAULT_RPC, keysFile, newWif, readKeys, connect, send, uploadRc } from "./testchain.ts";
 
 /** Name service (Koinos system contract, as shipped in @roamin/local-koinos 0.4.16, MIT) and its entry points. */
 export const NAME_SERVICE_WASM_SHA256 = "236f3c2f89febd7625d8a1f381bb2e0ca7b4e541cbbe6683a63869ccfb959fe8";
 export const NS_ENTRY = { set_record: 0xe248c73a, get_name: 0xe5070a16, get_address: 0xa61ae5e8 } as const;
 export const NS_SYSCALL = { get_contract_name: 10000, get_contract_address: 10001 } as const;
 /** Our test-only KCS-4 token (contracts/testtoken; `node contracts/testtoken/scripts/build.cjs` prints this hash). */
-export const TESTTOKEN_SHA256 = "222d698223d0332673d08f25dddfdfa4958fa0691e592c4166291f67a79e0991";
+export const TESTTOKEN_SHA256 = "3a512c9dc84a74b317434882785161e7b623126660cfa9f764454a4dc1a52bfe";
 /** Test VHP each test wallet gets (8 decimals). */
 export const TVHP: Record<string, string> = { rich: "1000", spare: "100", poor: "10" };
 /** Folders that must never be a test root (the owner's live nodes). */
@@ -88,12 +88,23 @@ async function deployed(provider: Provider, id: string): Promise<boolean> {
   catch (e: any) { return !/does not exist|not found|no contract|contract.*missing/i.test(String(e?.message ?? e)); }
 }
 
+/** The Koinos VM gives a contract exactly one import, env.invoke_system_call. Anything else (e.g. AssemblyScript's
+ *  env.abort) still uploads, but every later call fails with "could not instantiate module" (owner's run 6 Dec 2 AM). */
+export function vmImportProblem(bytecode: Uint8Array): string | null {
+  let imports: WebAssembly.ModuleImportDescriptor[];
+  try { imports = WebAssembly.Module.imports(new WebAssembly.Module(bytecode)); } catch (e: any) { return `not a valid wasm file (${e?.message ?? e})`; }
+  const extra = imports.filter((i) => !(i.module === "env" && i.name === "invoke_system_call" && i.kind === "function"));
+  return extra.length ? `imports ${extra.map((i) => `${i.module}.${i.name}`).join(", ")}, which the Koinos VM doesn't provide; rebuild it` : null;
+}
+
 /** Uploads with the contract's own (fresh, KOIN-less) key authorizing, and `payer` (the genesis wallet) paying the Mana.
  *  Before 6 Dec the fresh key paid itself: it has no Mana, so the limit was 0 and the node refused the header. */
 async function upload(signer: Signer, bytecode: Buffer, what: string, payer: Signer) {
+  const bad = vmImportProblem(bytecode);
+  if (bad) throw new Error(`${what}: ${bad}`);
   const c = new Contract({ id: signer.getAddress(), bytecode, signer, provider: signer.provider });
   const { operation } = await c.deploy({ onlyOperation: true });
-  await send(signer, [operation], `upload ${what}`, payer);
+  await send(signer, [operation], `upload ${what}`, payer, uploadRc(bytecode.length));
   say(`OK  ${what} uploaded at ${signer.getAddress()}`);
 }
 
