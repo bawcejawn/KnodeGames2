@@ -139,6 +139,9 @@ export const BOOT_RC_LIMIT = 200_000_000_000n;
 export const rcLimitFor = async (signer: Signer) => {
   const rc = BigInt(await signer.provider!.getAccountRc(signer.getAddress()));
   const cap = (rc * 95n) / 100n;
+  // A 0 limit is dropped from the signed header (protobuf leaves out zero), and the node then answers
+  // "missing expected field in transaction header: rc_limit" (owner's run, 6 Dec 1:20 AM). Say what is wrong instead.
+  if (cap <= 0n) throw new Error(`${signer.getAddress()} has no Mana on the test chain, so it can't pay for a transaction`);
   return (cap < BOOT_RC_LIMIT ? cap : BOOT_RC_LIMIT).toString();
 };
 /** Waits out the mempool's reservation (code 104) instead of stopping: up to 8 minutes, then gives up with the reason. */
@@ -153,12 +156,16 @@ export async function retrying<T>(what: string, f: () => Promise<T>): Promise<T>
   }
 }
 
-export async function send(signer: Signer, operations: any[], what: string) {
+/** `payer` (optional) pays the Mana and signs too; `signer` still authorizes the operations (e.g. a fresh contract key
+ *  that holds no KOIN uploads its contract while the genesis wallet pays). */
+export async function send(signer: Signer, operations: any[], what: string, payer?: Signer) {
   await retrying(what, async () => {
-    const tx = new Transaction({ signer, provider: signer.provider, options: { rcLimit: await rcLimitFor(signer) } });
+    const pay = payer ?? signer;
+    const tx = new Transaction({ signer, provider: signer.provider, options: { rcLimit: await rcLimitFor(pay), ...(payer && { payer: payer.getAddress() }) } });
     for (const op of operations) await tx.pushOperation(op);
     await tx.prepare();
     await tx.sign();
+    if (payer && payer.getAddress() !== signer.getAddress()) await payer.signTransaction(tx.transaction);
     const receipt: any = await tx.send();
     if (receipt?.reverted) throw new Error(`${what}: reverted${receipt.logs?.length ? ` (${receipt.logs.join("; ").slice(0, 160)})` : ""}`);
     await tx.wait("byBlock", 60_000);

@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { Provider, Signer, Contract, Transaction, utils } from "koilib";
 import protoJs from "@koinos/proto-js";
 const { koinos } = protoJs as any;
-import { MAINNET_CHAIN_ID, DEFAULT_RPC, keysFile, newWif, readKeys, connect, retrying, send, rcLimitFor } from "./testchain.ts";
+import { MAINNET_CHAIN_ID, DEFAULT_RPC, keysFile, newWif, readKeys, connect, send } from "./testchain.ts";
 
 /** Name service (Koinos system contract, as shipped in @roamin/local-koinos 0.4.16, MIT) and its entry points. */
 export const NAME_SERVICE_WASM_SHA256 = "236f3c2f89febd7625d8a1f381bb2e0ca7b4e541cbbe6683a63869ccfb959fe8";
@@ -88,12 +88,12 @@ async function deployed(provider: Provider, id: string): Promise<boolean> {
   catch (e: any) { return !/does not exist|not found|no contract|contract.*missing/i.test(String(e?.message ?? e)); }
 }
 
-async function upload(signer: Signer, bytecode: Buffer, what: string) {
-  await retrying(`upload ${what}`, async () => {
-    const c = new Contract({ id: signer.getAddress(), bytecode, signer, provider: signer.provider });
-    const { transaction } = await c.deploy({ rcLimit: await rcLimitFor(signer) });
-    await transaction!.wait("byBlock", 60_000);
-  });
+/** Uploads with the contract's own (fresh, KOIN-less) key authorizing, and `payer` (the genesis wallet) paying the Mana.
+ *  Before 6 Dec the fresh key paid itself: it has no Mana, so the limit was 0 and the node refused the header. */
+async function upload(signer: Signer, bytecode: Buffer, what: string, payer: Signer) {
+  const c = new Contract({ id: signer.getAddress(), bytecode, signer, provider: signer.provider });
+  const { operation } = await c.deploy({ onlyOperation: true });
+  await send(signer, [operation], `upload ${what}`, payer);
   say(`OK  ${what} uploaded at ${signer.getAddress()}`);
 }
 
@@ -107,7 +107,7 @@ export async function deploy(root: string, rpc: string) {
   const nsId = ns.getAddress(), ttId = tt.getAddress();
   // 1. name service: our contracts find KOIN / VHP / PoB through System.getContractAddress.
   if (!(await deployed(provider, nsId))) {
-    await upload(ns, pinned(path.join(root, "downloads", "package", "system-contracts", "name_service.wasm"), NAME_SERVICE_WASM_SHA256, "name service"), "name service");
+    await upload(ns, pinned(path.join(root, "downloads", "package", "system-contracts", "name_service.wasm"), NAME_SERVICE_WASM_SHA256, "name service"), "name service", genesis);
   } else say(`OK  name service already at ${nsId}`);
   await send(genesis, [
     { set_system_contract: { contract_id: nsId, system_contract: true } },
@@ -118,7 +118,7 @@ export async function deploy(root: string, rpc: string) {
   const token = new Contract({ id: ttId, abi: utils.tokenAbi, provider, signer: tt });
   let has = true;
   try { await token.functions.balanceOf({ owner: ttId }); } catch { has = false; }
-  if (!has) await upload(tt, pinned(path.join(REPO, "contracts", "testtoken", "build", "release", "contract.wasm"), TESTTOKEN_SHA256, "test token"), "test VHP (tVHP)");
+  if (!has) await upload(tt, pinned(path.join(REPO, "contracts", "testtoken", "build", "release", "contract.wasm"), TESTTOKEN_SHA256, "test token"), "test VHP (tVHP)", genesis);
   else say(`OK  test VHP already at ${ttId}`);
   // 3. names: koin → the test chain's KOIN, vhp → tVHP. (No "pob": the test chain has no Proof-of-Burn.)
   const rec = (name: string, id: string) => ({ call_contract: { contract_id: nsId, entry_point: NS_ENTRY.set_record, args: b64(koinos.contracts.name_service.set_record_arguments.encode({ name, address: utils.decodeBase58(id) }).finish()) } });
@@ -136,7 +136,7 @@ export async function deploy(root: string, rpc: string) {
     ops.push((await token.functions.mint({ to: a, value: utils.parseUnits(TVHP[n], 8) }, { onlyOperation: true })).operation);
     done.push(`${n} ${TVHP[n]}`);
   }
-  if (ops.length) await send(tt, ops, `tVHP minted: ${done.join(", ")}`);
+  if (ops.length) await send(tt, ops, `tVHP minted: ${done.join(", ")}`, genesis);
   else say("OK  test wallets already hold tVHP");
   const out = { nameService: nsId, tvhp: ttId, contracts: {} as Record<string, string>, at: new Date().toISOString() };
   const f = path.join(root, "scenarios.json");
@@ -185,7 +185,8 @@ export async function uploadContract(root: string, rpc: string, name: string) {
   keys.harness.contracts ??= {};
   if (!keys.harness.contracts[name]) { keys.harness.contracts[name] = newWif(); fs.writeFileSync(keysFile(root), JSON.stringify(keys, null, 2) + "\n", { mode: 0o600 }); }
   const s = Signer.fromWif(keys.harness.contracts[name]); s.provider = provider;
-  await upload(s, bytecode, TEST_BUILDS[name] ? `${name} (test build)` : name);
+  const genesis = Signer.fromWif(keys.genesis); genesis.provider = provider;
+  await upload(s, bytecode, TEST_BUILDS[name] ? `${name} (test build)` : name, genesis);
   const f = path.join(root, "scenarios.json");
   const j = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {};
   j.contracts = { ...(j.contracts ?? {}), [name]: s.getAddress() };

@@ -117,8 +117,8 @@ if (-not (Test-Path (Join-Path $Root "keys\keys.json"))) {
   Push-Location $dl
   try {
     npm pack $KoinPackage --silent | Out-Null; if ($LASTEXITCODE -ne 0) { throw "npm pack $KoinPackage failed" }
-    tar -xzf (Get-ChildItem "roamin-local-koinos-*.tgz" | Select-Object -First 1).FullName package/system-contracts/koin.wasm
-    if ($LASTEXITCODE -ne 0) { throw "couldn't unpack koin.wasm" }
+    tar -xzf (Get-ChildItem "roamin-local-koinos-*.tgz" | Select-Object -First 1).FullName package/system-contracts/koin.wasm package/system-contracts/name_service.wasm
+    if ($LASTEXITCODE -ne 0) { throw "couldn't unpack koin.wasm and name_service.wasm" }
   } finally { Pop-Location }
   Tool init
 } else { Ok "already made (keys in $Root\keys)" }
