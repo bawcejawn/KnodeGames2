@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { refuseLiveRoot, pinned, sha256, line, SCENARIOS, TVHP, TESTTOKEN_SHA256, NAME_SERVICE_WASM_SHA256, NS_SYSCALL, NS_ENTRY, LIVE_ROOTS, checkTestBuild, TEST_BUILDS, ownerAddress } from "../../tools/testchain-scenarios.ts";
+import { vmImportProblem, refuseLiveRoot, pinned, sha256, line, SCENARIOS, TVHP, TESTTOKEN_SHA256, NAME_SERVICE_WASM_SHA256, NS_SYSCALL, NS_ENTRY, LIVE_ROOTS, checkTestBuild, TEST_BUILDS, ownerAddress } from "../../tools/testchain-scenarios.ts";
 
 const src = fs.readFileSync("tools/testchain-scenarios.ts", "utf8");
 const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");   // without comments
@@ -49,7 +49,7 @@ test("TS-5 guards in the code: this test chain's id only, no .env, no key printe
   assert.match(src, /c\.chainId === MAINNET_CHAIN_ID \|\| c\.chainId !== info\.chainId/);
   assert.doesNotMatch(code, /\.env\b|process\.env/);
   assert.doesNotMatch(code, /getPrivateKey|console\.log\([^)]*(keys|wif)/i);
-  assert.match(src, /await send\(signer, \[operation\], `upload \$\{what\}`, payer\)/, "uploads go through send(), genesis paying");
+  assert.match(src, /await send\(signer, \[operation\], `upload \$\{what\}`, payer, uploadRc\(bytecode\.length\)\)/, "uploads go through send(), genesis paying");
   for (const m of src.matchAll(/await upload\(([^;]+)\);/g)) assert.match(m[1], /, genesis$/, `every upload has genesis pay: ${m[1].slice(-40)}`);
   assert.match(src, /`tVHP minted: \$\{done\.join\(", "\)\}`, genesis\)/, "the tVHP mint is paid by genesis too");
   assert.doesNotMatch(src, /rec\("pob"/);
@@ -125,7 +125,7 @@ test("TS-11 (owner's run 6 Dec 1:20 AM): a KOIN-less contract key uploads with g
   assert.equal(sent.length, 1);
   const tx = sent[0];
   assert.equal(tx.header.payer, genesis.getAddress(), "genesis pays");
-  assert.equal(tx.header.rc_limit, "95000000000", "rc_limit is set: 95% of the payer's Mana (under the cap)");
+  assert.equal(tx.header.rc_limit, "1000000000", "rc_limit is set: the small fixed harness limit (10 KOIN of Mana), not 95%");
   assert.equal(tx.signatures.length, 2, "contract key + payer both sign");
   assert.equal(tx.operations[0].upload_contract.contract_id, fresh.getAddress());
 });
@@ -137,4 +137,29 @@ test("TS-12 (owner's run 6 Dec 12:40 AM): setup unpacks every system-contracts f
     for (const m of fs.readFileSync(f, "utf8").matchAll(/"system-contracts", "([\w.]+\.wasm)"/g)) assert.ok(unpacked.has(m[1]), `${f} reads ${m[1]}, which testchain.ps1 never unpacks`);
   }
   assert.ok(unpacked.has("name_service.wasm") && unpacked.has("koin.wasm"));
+});
+
+test("TS-13 (owner's run 6 Dec 2 AM): uploads refuse wasm the Koinos VM can't run; tVHP builds without env.abort; small Mana limits", async () => {
+  const { uploadRc, rcLimitFor, SEND_RC_LIMIT } = await import("../../tools/testchain.ts");
+  // Minimal wasm modules: one importing env.abort (as plain AssemblyScript does), one importing only invoke_system_call.
+  const mod = (names: string[]) => {
+    const str = (t: string) => [t.length, ...Buffer.from(t)];
+    const types = [0x01, 0x04, 0x01, 0x60, 0x00, 0x00];
+    const imps = names.flatMap((n) => [...str("env"), ...str(n), 0x00, 0x00]);
+    const imp = [0x02, imps.length + 1, names.length, ...imps];
+    return new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, ...types, ...imp]);
+  };
+  assert.match(vmImportProblem(mod(["abort", "invoke_system_call"]))!, /imports env\.abort, which the Koinos VM doesn't provide/);
+  assert.equal(vmImportProblem(mod(["invoke_system_call"])), null);
+  assert.match(vmImportProblem(new Uint8Array([1, 2, 3]))!, /not a valid wasm/);
+  assert.match(fs.readFileSync("contracts/testtoken/scripts/build.cjs", "utf8"), /"--use", "abort="/, "tVHP is built like koinos-sdk-as-cli builds");
+  assert.match(src, /const bad = vmImportProblem\(bytecode\);\s+if \(bad\) throw/, "upload() checks before sending");
+  const built = "contracts/testtoken/build/release/contract.wasm";
+  if (fs.existsSync(built) && sha256(fs.readFileSync(built)) === TESTTOKEN_SHA256) assert.equal(vmImportProblem(fs.readFileSync(built)), null, "the pinned tVHP build only imports invoke_system_call");
+  // Mana: a plain call asks for 10 KOIN of Mana; an 88 KB upload (vault) for ~170 KOIN; never more than 95% of what the payer has.
+  assert.equal(SEND_RC_LIMIT, 1_000_000_000n);
+  assert.equal(uploadRc(87_857), 16_950_000_000n);
+  const fake = (rc: bigint) => ({ getAddress: () => "1x", provider: { getAccountRc: async () => rc.toString() } }) as any;
+  assert.equal(await rcLimitFor(fake(100_000_000_000n), SEND_RC_LIMIT), "1000000000");
+  assert.equal(await rcLimitFor(fake(500_000_000n), SEND_RC_LIMIT), "475000000", "little Mana: still 95% of it");
 });

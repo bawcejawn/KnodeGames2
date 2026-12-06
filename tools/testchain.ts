@@ -136,9 +136,16 @@ export async function connect(rpc: string) {
  *  it is irreversible (~60 blocks, 5 minutes here): one transaction asking for ALL of a payer's Mana blocks that payer's
  *  next one ("insufficient pending account resources", the owner's first run, 3 Dec 1:25 PM). */
 export const BOOT_RC_LIMIT = 200_000_000_000n;
-export const rcLimitFor = async (signer: Signer) => {
+/** Harness transactions ask for a small, fixed Mana limit instead of 95% of the payer's Mana: the mempool holds the whole
+ *  limit until the block is irreversible (~5 min), so 95% made every next genesis-paid step wait (owner's run 6 Dec 2 AM:
+ *  ~11 waits of 30 s per step). 10 KOIN of Mana is far above any plain call; uploads ask for uploadRc(size). */
+export const SEND_RC_LIMIT = 1_000_000_000n;
+/** About 1.2 KOIN of Mana per KB of code + 10 (the measured rule from the testnet Picks upload), with 50% headroom. */
+export const uploadRc = (bytes: number) => (BigInt(Math.ceil((bytes / 1024) * 1.2 + 10)) * 150_000_000n);
+export const rcLimitFor = async (signer: Signer, want?: bigint) => {
   const rc = BigInt(await signer.provider!.getAccountRc(signer.getAddress()));
-  const cap = (rc * 95n) / 100n;
+  let cap = (rc * 95n) / 100n;
+  if (want !== undefined && want < cap) cap = want;
   // A 0 limit is dropped from the signed header (protobuf leaves out zero), and the node then answers
   // "missing expected field in transaction header: rc_limit" (owner's run, 6 Dec 1:20 AM). Say what is wrong instead.
   if (cap <= 0n) throw new Error(`${signer.getAddress()} has no Mana on the test chain, so it can't pay for a transaction`);
@@ -158,10 +165,10 @@ export async function retrying<T>(what: string, f: () => Promise<T>): Promise<T>
 
 /** `payer` (optional) pays the Mana and signs too; `signer` still authorizes the operations (e.g. a fresh contract key
  *  that holds no KOIN uploads its contract while the genesis wallet pays). */
-export async function send(signer: Signer, operations: any[], what: string, payer?: Signer) {
+export async function send(signer: Signer, operations: any[], what: string, payer?: Signer, rc: bigint = SEND_RC_LIMIT) {
   await retrying(what, async () => {
     const pay = payer ?? signer;
-    const tx = new Transaction({ signer, provider: signer.provider, options: { rcLimit: await rcLimitFor(pay), ...(payer && { payer: payer.getAddress() }) } });
+    const tx = new Transaction({ signer, provider: signer.provider, options: { rcLimit: await rcLimitFor(pay, rc), ...(payer && { payer: payer.getAddress() }) } });
     for (const op of operations) await tx.pushOperation(op);
     await tx.prepare();
     await tx.sign();
