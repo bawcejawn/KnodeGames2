@@ -88,10 +88,12 @@ test("source: no HTML from data, no storage or sending; the pages load it; no ba
 
 // #85 (UI mock 5 Dec, Vault's wording): this week's rewards by game, from #391 `counted` and `rolled`; no per-person figure.
 const gs = (rolled = 0) => [{ id: 7, name: "Producer Race", vhp: 500, counted: { week: 4, vhp: 300 }, rolled }, { id: 2, name: "Who Signs Block X", vhp: 100, counted: { week: 4, vhp: 100 }, rolled: 0 }, { id: 9, name: "Stopped Game", vhp: 400, counted: { week: 4, vhp: 0 }, rolled: 0 }];
-test("rewards by game: slice of the COUNTED stake, 'about N VHP', a stopped game left out, carried line only when rolled > 0", () => {
-  const a = page(stats({ staked: { total: 1000, games: gs(12) }, rewards: { soFar: 400 } })).text;
-  assert.match(a, /This week's rewards by game/); assert.match(a, /400 VHP so far, not final/);
-  assert.match(a, /Producer Race[\s\S]*about 300 VHP[\s\S]*75% of the counted stake · so far/); assert.match(a, /about 100 VHP[\s\S]*25% of the counted stake/);
+test("rewards by game (R-395-1): shares only, never an 'about N VHP' figure; stopped game left out; carried line only when rolled > 0", () => {
+  const a = page(stats({ staked: { total: 1000, games: gs(12) }, rewards: { soFar: 100 } })).text;
+  assert.match(a, /This week's rewards by game/); assert.match(a, /So far, not final/);
+  assert.match(a, /Producer Race[\s\S]*75% of the counted stake · so far/); assert.match(a, /25% of the counted stake/);
+  assert.doesNotMatch(a, /about \d/, "no VHP amount per game: the free prizes can't be taken out from stats.json");
+  assert.doesNotMatch(a.slice(a.indexOf("rewards by game")), /\b100 VHP so far|\b94\b/);
   assert.match(a, /plus 12 VHP carried from earlier weeks \(no staked winner then\)/);
   assert.equal((a.match(/carried from earlier weeks/g) || []).length, 1, "only the game with rolled > 0");
   assert.doesNotMatch(a.slice(a.indexOf("rewards by game")), /Stopped Game/, "counts 0: not in the split");
@@ -99,8 +101,7 @@ test("rewards by game: slice of the COUNTED stake, 'about N VHP', a stopped game
   assert.match(a, /paid from the seed's part, smaller in a week it is short/);
   assert.match(a, /not for any one player/); assert.doesNotMatch(a, /\bearn|returns?\b|APY|APR|per year|guarantee|per person/i);
 });
-test("rewards by game: no VHP amounts until the figure is fresh; shares only; nothing when no counted stake", () => {
-  const a = page(stats({ staked: { total: 1000, games: gs(0) } })).text;
-  assert.match(a, /75%/); assert.doesNotMatch(a, /about \d/); assert.doesNotMatch(a, /carried from earlier/);
-  assert.doesNotMatch(page(stats()).text, /rewards by game/, "older files without counted: no section");
+test("rewards by game: nothing when no counted stake (older files keep the old split bar)", () => {
+  assert.doesNotMatch(page(stats()).text, /rewards by game/);
+  assert.match(page(stats()).text, /How the rewards are shared/);
 });

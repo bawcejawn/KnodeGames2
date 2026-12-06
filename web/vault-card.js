@@ -25,7 +25,7 @@
     const cnt = (g) => (g.counted && num(g.counted.vhp) ? g.counted.vhp : 0);
     const cTotal = (s.staked.games || []).reduce((t, g) => t + (g && typeof g.name === "string" ? cnt(g) : 0), 0);
     const rows = cTotal > 0 ? (s.staked.games || []).filter((g) => g && typeof g.name === "string" && cnt(g) > 0)
-      .map((g) => ({ name: g.name, share: cnt(g) / cTotal, vhp: r === null ? null : (r * cnt(g)) / cTotal, rolled: num(g.rolled) && g.rolled > 0 ? g.rolled : 0 })).sort((a, b) => b.share - a.share) : [];
+      .map((g) => ({ name: g.name, share: cnt(g) / cTotal, vhp: null, rolled: num(g.rolled) && g.rolled > 0 ? g.rolled : 0 })).sort((a, b) => b.share - a.share) : [];
     return { rows, week: weekName(s), staked: s.staked.total, seed, games, rewards: r, blocks: s.blocks && Number.isInteger(s.blocks.vault24h) ? s.blocks.vault24h : null, endsAt: now < s.week.end ? s.week.end : null, updated: s.updated };
   }
   function stat(value, label, sub) { const d = el("div", "vc-stat"); d.append(el("b", null, value), el("span", null, label)); if (sub) d.append(el("small", null, sub)); return d; }
@@ -65,7 +65,7 @@
     if (m.rows.length) {
       rw = el("div", "vc-rw");
       rw.append(el("h3", null, "This week's rewards by game"));
-      rw.append(el("p", "vc-rw-lbl", m.rewards !== null ? `${vhp(m.rewards)} VHP so far, not final. It changes until the week closes.` : "Each staked game's slice of the weekly rewards. The amounts show once the hourly update has them."));
+      rw.append(el("p", "vc-rw-lbl", "So far, not final. Each staked game's slice of the weekly rewards after the 5% fee and the free-game prizes. It changes until the week closes."));
       const stack = el("div", "vc-bar"); stack.setAttribute("aria-hidden", "true");
       m.rows.forEach((g, i) => { const seg = el("i", `vc-seg c${i % 8}`); seg.style.flexGrow = String(Math.max(g.share, 0.01)); stack.append(seg); });
       rw.append(stack);
